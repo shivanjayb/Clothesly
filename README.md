@@ -1,17 +1,1 @@
-# shivanjay
-
-A new Flutter project.
-
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+"Clothesly" is a premium, AI-powered wardrobe management and styling assistant. It helps users decide what to wear based on real-time weather forecasts, personal thermal sensitivity, and fashion style preferences. The app aims to solve the "what should I wear today" dilemma by providing hyper-local, personalized recommendations.
