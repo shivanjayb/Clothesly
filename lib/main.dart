@@ -1,0 +1,86 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'theme/app_theme.dart';
+import 'screens/signin_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/forecast_screen.dart';
+import 'screens/wardrobe_screen.dart';
+import 'screens/profile_screen.dart';
+import 'widgets/bottom_nav.dart';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'services/auth_service.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  
+  // Initialize Supabase
+  await Supabase.initialize(
+    url: 'https://cmfllxmnkyepzgvzwuub.supabase.co',
+    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNtZmxseG1ua3llcHpndnp3dXViIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcxOTA0NTcsImV4cCI6MjA5Mjc2NjQ1N30.sWd8Q5m_-u4976ypHkTEILtDAS1GM61-55QG7_9qGXM',
+  );
+
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Color(0xFF232F3E),
+      statusBarIconBrightness: Brightness.light,
+    ),
+  );
+  runApp(const ClotheslyApp());
+}
+
+class ClotheslyApp extends StatelessWidget {
+  const ClotheslyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final session = Supabase.instance.client.auth.currentSession;
+
+    return MaterialApp(
+      title: 'Clothesly',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.theme,
+      home: session != null ? const MainShell() : const SignInScreen(),
+    );
+  }
+}
+
+/// Main navigation shell that holds the bottom-nav tabs.
+class MainShell extends StatefulWidget {
+  const MainShell({super.key});
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  NavTab _activeTab = NavTab.home;
+
+  void _onNavTap(NavTab tab) {
+    setState(() => _activeTab = tab);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      child: _buildScreen(),
+    );
+  }
+
+  Widget _buildScreen() {
+    switch (_activeTab) {
+      case NavTab.home:
+        return HomeScreen(key: const ValueKey('home'), onNavTap: _onNavTap);
+      case NavTab.forecast:
+        return ForecastScreen(
+            key: const ValueKey('forecast'), onNavTap: _onNavTap);
+      case NavTab.wardrobe:
+        return WardrobeScreen(
+            key: const ValueKey('wardrobe'), onNavTap: _onNavTap);
+      case NavTab.profile:
+        return ProfileScreen(
+            key: const ValueKey('profile'), onNavTap: _onNavTap);
+    }
+  }
+}
