@@ -1,11 +1,13 @@
-import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import '../theme/app_theme.dart';
-import '../widgets/app_bar.dart';
-import '../widgets/bottom_nav.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+
+import '../services/ai_service.dart';
 import '../services/database_service.dart';
 import '../services/weather_service.dart';
-import '../services/ai_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/bottom_nav.dart';
+import '../widgets/ui.dart';
 
 class HomeScreen extends StatefulWidget {
   final ValueChanged<NavTab> onNavTap;
@@ -25,8 +27,11 @@ class _HomeScreenState extends State<HomeScreen> {
   WeatherData? _weather;
   RecommendationResult? _recommendation;
   bool _loadingRecommend = true;
-  int _styleIndex = 0;
-  final List<String> _styles = ['Casual', 'Formal', 'Sporty', 'Minimalist'];
+  bool _rainDismissed = false;
+  String _style = 'Casual';
+  static const _styles = ['Casual', 'Formal', 'Sporty', 'Minimalist'];
+
+  bool get _celsius => _profile?['temp_unit'] != 'Fahrenheit';
 
   @override
   void initState() {
@@ -35,614 +40,525 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadAll() async {
-    final profile = await _db.getProfile();
-    if (mounted) setState(() => _profile = profile);
+    try {
+      final profile = await _db.getProfile();
+      if (mounted) setState(() => _profile = profile);
 
-    if (profile != null) {
-      final weather = await _weatherService.getWeather(profile['location'] ?? 'Seattle');
+      final weather = await _weatherService.getWeather(profile?['location'] ?? 'Seattle');
       if (mounted) setState(() => _weather = weather);
 
-      final wardrobe = await _db.getClothes();
-      final recommend = await _aiService.predictClothes(
-        weather: weather,
-        wardrobe: wardrobe,
-        sensitivity: profile['temp_sensitivity'] ?? 0.5,
-      );
-      if (mounted) {
-        setState(() {
-          _recommendation = recommend;
-          _loadingRecommend = false;
-        });
-      }
+      await _recommend();
+    } catch (_) {
+      if (mounted) setState(() => _loadingRecommend = false);
     }
+  }
+
+  Future<void> _recommend() async {
+    if (_weather == null) {
+      setState(() => _loadingRecommend = false);
+      return;
+    }
+    setState(() => _loadingRecommend = true);
+    final wardrobe = await _db.getClothes();
+    final result = await _aiService.predictClothes(
+      weather: _weather!,
+      wardrobe: wardrobe,
+      style: _style,
+      sensitivity: _profile?['temp_sensitivity'] ?? 0.5,
+    );
+    if (mounted) {
+      setState(() {
+        _recommendation = result;
+        _loadingRecommend = false;
+      });
+    }
+  }
+
+  void _setStyle(String style) {
+    if (style == _style) return;
+    setState(() => _style = style);
+    _recommend();
   }
 
   void _showReasoning() {
-    if (_recommendation == null) return;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('AI Reasoning', style: headlineMd()),
-        content: Text(_recommendation!.reasoning, style: bodyMd()),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Got it')),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _changeStyle() async {
-    setState(() {
-      _loadingRecommend = true;
-      _styleIndex = (_styleIndex + 1) % _styles.length;
-    });
-    final wardrobe = await _db.getClothes();
-    if (_weather != null) {
-      final recommend = await _aiService.predictClothes(
-        weather: _weather!,
-        wardrobe: wardrobe,
-        style: _styles[_styleIndex],
-        sensitivity: _profile?['temp_sensitivity'] ?? 0.5,
-      );
-      if (mounted) {
-        setState(() {
-          _recommendation = recommend;
-          _loadingRecommend = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFEAEDED),
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(56),
-        child: ClotheslyAppBar(
-          showProfile: true, 
-          showSearch: true,
-          locationLabel: _weather?.cityName ?? _profile?['location'] ?? 'Current Location',
-          sublabel: 'Deliver to ${_profile?['full_name'] ?? 'User'}',
-        ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+    final reasoning = _recommendation?.reasoning;
+    if (reasoning == null) return;
+    showAppSheet<void>(
+      context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(Space.xxl, Space.lg, Space.xxl, Space.lg),
         child: Column(
-          children: [
-            // Alert Banner
-            _AlertBanner(),
-            const SizedBox(height: 10),
-
-            // Weather Summary Card
-            _WeatherCard(
-              location: _weather?.cityName ?? _profile?['location'] ?? 'Current Location',
-              temp: _weather?.temp.toStringAsFixed(0) ?? '...',
-              condition: _weather?.condition ?? '...',
-              description: _weather?.description ?? 'Loading weather...',
-              onViewForecast: () => widget.onNavTap(NavTab.forecast),
-            ),
-            const SizedBox(height: 10),
-
-            // Quick Actions
-            _QuickActions(onAction: (a) {
-              if (a == 'add') widget.onNavTap(NavTab.wardrobe);
-              if (a == 'location_on') widget.onNavTap(NavTab.profile);
-              if (a == 'styler') _changeStyle();
-              if (a == 'refresh') _loadAll();
-            }),
-            const SizedBox(height: 10),
-
-            // Recommended Outfit Card
-            _RecommendedCard(
-              items: _recommendation?.items ?? [],
-              loading: _loadingRecommend,
-              onWhy: _showReasoning,
-              onChangeStyle: _changeStyle,
-              isRainy: _weather != null && (_weather!.condition.toLowerCase().contains('rain') || _weather!.rainChance > 40),
-            ),
-            const SizedBox(height: 10),
-
-            // Weekly Preview
-            _WeeklyPreview(daily: _weather?.daily ?? []),
-          ],
-        ),
-      ),
-      bottomNavigationBar: ClotheslyBottomNav(
-        activeTab: NavTab.home,
-        onTap: widget.onNavTap,
-      ),
-    );
-  }
-}
-
-class _AlertBanner extends StatefulWidget {
-  @override
-  State<_AlertBanner> createState() => _AlertBannerState();
-}
-
-class _AlertBannerState extends State<_AlertBanner> {
-  bool _visible = true;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_visible) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFEF2F2),
-        border: Border.all(color: const Color(0xFFFECACA)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: Colors.red.shade100,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(Icons.warning_amber_rounded,
-                color: Colors.red.shade600, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Rain expected soon',
-                    style: bodyMd(
-                        color: const Color(0xFF111827),
-                        weight: FontWeight.w700)),
-                Text("Don't forget to grab your umbrella.",
-                    style: bodySm(color: const Color(0xFF4B5563))),
-              ],
-            ),
-          ),
-          GestureDetector(
-            onTap: () => setState(() => _visible = false),
-            child: const Icon(Icons.close, color: Color(0xFF9CA3AF), size: 16),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WeatherCard extends StatelessWidget {
-  final String location;
-  final String temp;
-  final String condition;
-  final String description;
-  final VoidCallback onViewForecast;
-
-  const _WeatherCard({
-    required this.location,
-    required this.temp,
-    required this.condition,
-    required this.description,
-    required this.onViewForecast,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return _AmazonCard(
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(location,
-                          style: labelBold(color: AppColors.secondary)),
-                      const SizedBox(height: 4),
-                      Text('$temp°C',
-                          style: headlineLg(color: const Color(0xFF111827))),
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Text(condition,
-                              style: bodyMd(color: const Color(0xFF4B5563))),
-                          const SizedBox(width: 6),
-                          Text('•',
-                              style: bodyMd(color: const Color(0xFF9CA3AF))),
-                          const SizedBox(width: 6),
-                          Text(description,
-                              style: bodyMd(color: const Color(0xFF4B5563))),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  condition.toLowerCase().contains('cloud')
-                      ? Icons.cloud_outlined
-                      : condition.toLowerCase().contains('rain')
-                          ? Icons.grain
-                          : Icons.wb_sunny,
-                  color: AppColors.orange,
-                  size: 52,
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, color: Color(0xFFEAEDED)),
-          InkWell(
-            onTap: onViewForecast,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('View full forecast',
-                      style: labelBold(color: AppColors.primary)),
-                  const Icon(Icons.chevron_right,
-                      color: AppColors.primary, size: 16),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuickActions extends StatelessWidget {
-  final Function(String) onAction;
-  const _QuickActions({required this.onAction});
-
-  final _actions = const [
-    ('location_on', Icons.location_on_outlined, 'Change location'),
-    ('styler', Icons.style_outlined, 'Switch style'),
-    ('add', Icons.add, 'Add clothing'),
-    ('refresh', Icons.refresh, 'Refresh'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 44,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: _actions
-            .map((a) => Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: _QuickChip(
-                    icon: a.$2,
-                    label: a.$3,
-                    onTap: () => onAction(a.$1),
-                  ),
-                ))
-            .toList(),
-      ),
-    );
-  }
-}
-
-class _QuickChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  const _QuickChip({required this.icon, required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: AppColors.cardBorder),
-          borderRadius: BorderRadius.circular(8),
-          boxShadow: const [
-            BoxShadow(
-                color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1)),
-          ],
-        ),
-        child: Row(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 16, color: const Color(0xFF374151)),
-            const SizedBox(width: 6),
-            Text(label, style: labelBold(color: const Color(0xFF374151))),
+            Row(
+              children: [
+                const IconTile(CupertinoIcons.sparkles),
+                const SizedBox(width: Space.md),
+                Text('Why this outfit', style: AppText.title3()),
+              ],
+            ),
+            const SizedBox(height: Space.lg),
+            Text(reasoning, style: AppText.body(color: AppColors.inkSecondary)),
+            const SizedBox(height: Space.xxl),
+            AppButton(label: 'Done', onPressed: () => Navigator.pop(ctx)),
           ],
         ),
       ),
     );
   }
-}
-
-class _RecommendedCard extends StatelessWidget {
-  final List<Map<String, dynamic>> items;
-  final bool loading;
-  final VoidCallback onWhy;
-  final VoidCallback onChangeStyle;
-  final bool isRainy;
-
-  const _RecommendedCard({
-    required this.items,
-    required this.loading,
-    required this.onWhy,
-    required this.onChangeStyle,
-    this.isRainy = false,
-  });
 
   @override
   Widget build(BuildContext context) {
-    return _AmazonCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (isRainy)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-              decoration: const BoxDecoration(
-                color: Color(0xFFFFF7ED),
-                border: Border(bottom: BorderSide(color: Color(0xFFFFEDD5))),
+    final weather = _weather;
+    final rainy = weather != null && (isRainy(weather.condition) || weather.rainChance > 40);
+    final items = _recommendation?.items ?? const <Map<String, dynamic>>[];
+
+    return LargeTitlePage(
+      title: 'Today',
+      subtitle: _dateLine(DateTime.now()),
+      onRefresh: _loadAll,
+      actions: [
+        IconCircleButton(
+          icon: CupertinoIcons.plus,
+          semanticLabel: 'Add clothing',
+          onPressed: () => widget.onNavTap(NavTab.wardrobe),
+        ),
+      ],
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
+            child: _Entrance(
+              child: _WeatherHero(
+                weather: weather,
+                location: weather?.cityName ?? _profile?['location'] ?? 'Your location',
+                celsius: _celsius,
+                onForecast: () => widget.onNavTap(NavTab.forecast),
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.umbrella_outlined, color: AppColors.orange, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text('Rain expected today. Stay dry!', 
-                        style: labelBold(color: AppColors.orange).copyWith(fontSize: 12)),
-                  ),
-                ],
+            ),
+          ),
+        ),
+        if (rainy && !_rainDismissed)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
+              child: _RainNotice(
+                chance: weather.rainChance.round(),
+                onDismiss: () => setState(() => _rainDismissed = true),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Recommended for Today',
-                    style: headlineMd(color: const Color(0xFF111827))),
-                const SizedBox(height: 2),
-                Text('Based on current weather in your area',
-                    style: bodySm(color: const Color(0xFF6B7280))),
-                const SizedBox(height: 16),
-                if (loading)
-                  const SizedBox(
-                    height: 120,
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (items.isEmpty)
-                  Container(
-                    height: 120,
-                    alignment: Alignment.center,
-                    child: Text('Add more items to your wardrobe for better AI picks!',
-                        textAlign: TextAlign.center,
-                        style: bodyMd(color: AppColors.secondary)),
-                  )
-                else
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 1.0,
-                    ),
-                    itemCount: items.length,
-                    itemBuilder: (_, i) {
-                      final item = items[i];
-                      return _OutfitTile(
-                        imageUrl: item['image_url'] ??
-                            'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?q=80&w=800',
-                        name: item['name'],
-                        sub: item['category'].toString().split('-').first.trim(),
-                        isAddon: false,
-                      );
-                    },
-                  ),
-              ],
+          ),
+        SliverToBoxAdapter(
+          child: SectionHeader(
+            "Today's outfit",
+            action: items.isNotEmpty && !_loadingRecommend ? 'Why this?' : null,
+            onAction: _showReasoning,
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            child: AppSegmented<String>(
+              segments: {for (final s in _styles) s: s},
+              value: _style,
+              onChanged: _setStyle,
             ),
           ),
-          const SizedBox(height: 12),
-          Container(
-            color: const Color(0xFFF9FAFB),
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: loading ? null : onWhy,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF1F2937),
-                      side: const BorderSide(color: AppColors.cardBorder),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(4)),
-                    ),
-                    child: Text('Why this?', style: labelBold()),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: loading ? null : onChangeStyle,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.orange,
-                      foregroundColor: const Color(0xFF131921),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(4)),
-                    ),
-                    child: Text('Change style', style: labelBold()),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OutfitTile extends StatelessWidget {
-  final String imageUrl;
-  final String name;
-  final String sub;
-  final bool isAddon;
-
-  const _OutfitTile({
-    required this.imageUrl,
-    required this.name,
-    required this.sub,
-    required this.isAddon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: isAddon ? const Color(0xFFF0FDFA) : AppColors.surfaceContainer,
-        border: isAddon
-            ? Border.all(color: const Color(0xFFCCFBF1))
-            : null,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Column(
-        children: [
-          Expanded(
-            child: CachedNetworkImage(
-              imageUrl: imageUrl,
-              fit: BoxFit.contain,
-              placeholder: (_, __) => const Center(
-                  child: CircularProgressIndicator(strokeWidth: 2)),
-              errorWidget: (_, __, ___) =>
-                  const Icon(Icons.image_not_supported),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(name,
-              style: labelBold(color: const Color(0xFF1F2937)),
-              textAlign: TextAlign.center),
-          Text(sub,
-              style: TextStyle(
-                fontSize: 10,
-                color: isAddon
-                    ? const Color(0xFF0F766E)
-                    : const Color(0xFF6B7280),
-                fontWeight: isAddon ? FontWeight.w700 : FontWeight.w400,
-              ),
-              textAlign: TextAlign.center),
-        ],
-      ),
-    );
-  }
-}
-
-class _WeeklyPreview extends StatelessWidget {
-  final List<DailyForecast> daily;
-  const _WeeklyPreview({required this.daily});
-
-  @override
-  Widget build(BuildContext context) {
-    if (daily.isEmpty) return const SizedBox.shrink();
-
-    return _AmazonCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Text('Next Few Days',
-                style: headlineMd(color: const Color(0xFF111827))),
-          ),
-          const Divider(height: 1, color: Color(0xFFEAEDED)),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: daily
-                  .map((d) => Padding(
-                        padding: const EdgeInsets.only(right: 24),
-                        child: _DayPreview(
-                          day: d.day.toUpperCase(),
-                          icon: d.condition.toLowerCase().contains('rain') ? Icons.grain : Icons.wb_sunny,
-                          iconColor: d.condition.toLowerCase().contains('rain') ? AppColors.secondary : AppColors.orange,
-                          temp: '${d.maxTemp.toInt()}°C',
-                          cond: d.condition,
+        ),
+        SliverToBoxAdapter(
+          child: AnimatedSwitcher(
+            duration: Motion.of(context, Motion.base),
+            switchInCurve: Motion.out,
+            child: _loadingRecommend
+                ? const _OutfitSkeleton(key: ValueKey('loading'))
+                : items.isEmpty
+                    ? Padding(
+                        key: const ValueKey('empty'),
+                        padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
+                        child: SurfaceCard(
+                          child: EmptyState(
+                            icon: CupertinoIcons.square_grid_2x2,
+                            title: 'Nothing to pick from yet',
+                            message: 'Add a few pieces and Clothesly will match them to the weather.',
+                            actionLabel: 'Add clothes',
+                            onAction: () => widget.onNavTap(NavTab.wardrobe),
+                          ),
                         ),
-                      ))
-                  .toList(),
+                      )
+                    : _OutfitRow(key: ValueKey('$_style-${items.length}'), items: items),
+          ),
+        ),
+        if ((weather?.daily ?? const []).isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: SectionHeader(
+              'Next few days',
+              action: 'Forecast',
+              onAction: () => widget.onNavTap(NavTab.forecast),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+              child: _DaysCard(daily: weather!.daily, celsius: _celsius),
             ),
           ),
         ],
-      ),
+      ],
     );
   }
 }
 
-class _DayPreview extends StatelessWidget {
-  final String day;
-  final IconData icon;
-  final Color iconColor;
-  final String temp;
-  final String cond;
-
-  const _DayPreview({
-    required this.day,
-    required this.icon,
-    required this.iconColor,
-    required this.temp,
-    required this.cond,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 60,
-      child: Column(
-        children: [
-          Text(day,
-              style: labelCaps(color: const Color(0xFF6B7280))),
-          const SizedBox(height: 6),
-          Icon(icon, color: iconColor, size: 28),
-          const SizedBox(height: 6),
-          Text(temp,
-              style: labelBold(color: const Color(0xFF111827))),
-          const SizedBox(height: 2),
-          Text(cond,
-              style: TextStyle(
-                  fontSize: 10, color: const Color(0xFF6B7280))),
-        ],
-      ),
-    );
-  }
+String _dateLine(DateTime d) {
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const months = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+  return '${days[d.weekday - 1]}, ${d.day} ${months[d.month - 1]}';
 }
 
-class _AmazonCard extends StatelessWidget {
+/// One-time entrance: fade up 10pt. Skipped under Reduce Motion.
+class _Entrance extends StatelessWidget {
   final Widget child;
-  const _AmazonCard({required this.child});
+  const _Entrance({required this.child});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: AppColors.cardBorder),
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1)),
-        ],
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Motion.of(context, const Duration(milliseconds: 520)),
+      curve: Motion.out,
+      builder: (_, t, c) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, (1 - t) * 10), child: c),
       ),
       child: child,
+    );
+  }
+}
+
+// ─── Weather hero ─────────────────────────────────────────────────────────────
+
+class _WeatherHero extends StatelessWidget {
+  final WeatherData? weather;
+  final String location;
+  final bool celsius;
+  final VoidCallback onForecast;
+
+  const _WeatherHero({
+    required this.weather,
+    required this.location,
+    required this.celsius,
+    required this.onForecast,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final w = weather;
+    final sky = Sky.of(w?.condition ?? 'clear');
+    final today = (w?.daily.isNotEmpty ?? false) ? w!.daily.first : null;
+    final fg = sky.dark ? Colors.white : AppColors.ink;
+    final fgSoft = sky.dark ? Colors.white.withValues(alpha: 0.82) : AppColors.inkSecondary;
+
+    return Semantics(
+      container: true,
+      label: w == null
+          ? 'Loading weather'
+          : '$location, ${formatTemp(w.temp, useCelsius: celsius)}, ${w.condition}',
+      child: AnimatedContainer(
+        duration: Motion.of(context, const Duration(milliseconds: 600)),
+        curve: Motion.inOut,
+        decoration: BoxDecoration(
+          gradient: sky.gradient,
+          borderRadius: BorderRadius.circular(Radii.xl),
+          boxShadow: [
+            BoxShadow(color: sky.colors.first.withValues(alpha: 0.28), blurRadius: 30, offset: const Offset(0, 14)),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(Radii.xl),
+          child: Stack(
+            children: [
+              // Soft sun/cloud glyph bleeding off the corner — gives the glass something to refract.
+              Positioned(
+                right: -28,
+                top: -24,
+                child: Icon(
+                  weatherIcon(w?.condition ?? 'clear'),
+                  size: 190,
+                  color: Colors.white.withValues(alpha: sky.dark ? 0.22 : 0.5),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.xl, Space.xl, Space.xl, Space.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(CupertinoIcons.location_fill, size: 14, color: fgSoft),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(location,
+                              style: AppText.headline(color: fg), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: Space.sm),
+                    if (w == null)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40),
+                        child: CupertinoActivityIndicator(color: Colors.white),
+                      )
+                    else ...[
+                      Text(formatTemp(w.temp, useCelsius: celsius), style: AppText.hero(color: fg)),
+                      Text(w.condition, style: AppText.title3(color: fg)),
+                      const SizedBox(height: 2),
+                      Text(
+                        today == null
+                            ? w.description
+                            : 'H ${formatTemp(today.maxTemp, useCelsius: celsius)}   L ${formatTemp(today.minTemp, useCelsius: celsius)}',
+                        style: AppText.callout(color: fgSoft, weight: FontWeight.w500),
+                      ),
+                    ],
+                    const SizedBox(height: Space.lg),
+                    Glass(
+                      onDark: sky.dark,
+                      borderRadius: BorderRadius.circular(Radii.lg),
+                      shadow: false,
+                      child: Pressable(
+                        onTap: onForecast,
+                        semanticLabel: 'Open full forecast',
+                        scale: 0.98,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: 12),
+                          child: Row(
+                            children: [
+                              Icon(CupertinoIcons.drop, size: 16, color: fg),
+                              const SizedBox(width: 6),
+                              Text(
+                                w == null ? 'Rain –' : 'Rain ${w.rainChance.round()}%',
+                                style: AppText.subhead(color: fg, weight: FontWeight.w600),
+                              ),
+                              const Spacer(),
+                              Text('Full forecast', style: AppText.subhead(color: fg, weight: FontWeight.w600)),
+                              const SizedBox(width: 2),
+                              Icon(CupertinoIcons.chevron_right, size: 14, color: fg),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RainNotice extends StatelessWidget {
+  final int chance;
+  final VoidCallback onDismiss;
+  const _RainNotice({required this.chance, required this.onDismiss});
+
+  @override
+  Widget build(BuildContext context) {
+    return SurfaceCard(
+      padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.xs, Space.md),
+      child: Row(
+        children: [
+          const IconTile(CupertinoIcons.umbrella_fill, color: AppColors.rain),
+          const SizedBox(width: Space.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Rain likely today', style: AppText.callout(weight: FontWeight.w600)),
+                Text('$chance% chance — pack an umbrella.', style: AppText.footnote()),
+              ],
+            ),
+          ),
+          Pressable(
+            onTap: onDismiss,
+            semanticLabel: 'Dismiss rain notice',
+            child: const SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(CupertinoIcons.xmark, size: 15, color: AppColors.inkTertiary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Outfit ───────────────────────────────────────────────────────────────────
+
+class _OutfitRow extends StatelessWidget {
+  final List<Map<String, dynamic>> items;
+  const _OutfitRow({super.key, required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 262,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(Space.gutter, Space.lg, Space.gutter, 0),
+        itemCount: items.length,
+        separatorBuilder: (_, _) => const SizedBox(width: Space.md),
+        itemBuilder: (_, i) {
+          final item = items[i];
+          final category = (item['category'] ?? '').toString().split('-').first.trim();
+          return _OutfitCard(
+            imageUrl: item['image_url'] as String?,
+            name: (item['name'] ?? '').toString(),
+            category: category,
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _OutfitCard extends StatelessWidget {
+  final String? imageUrl;
+  final String name;
+  final String category;
+  const _OutfitCard({required this.imageUrl, required this.name, required this.category});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 156,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 196,
+            width: 156,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(Radii.lg),
+              border: Border.all(color: AppColors.hairline, width: 0.5),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: _ClothImage(url: imageUrl, fit: BoxFit.cover),
+          ),
+          const SizedBox(height: Space.sm),
+          Text(name, style: AppText.callout(weight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(category, style: AppText.footnote()),
+        ],
+      ),
+    );
+  }
+}
+
+class _OutfitSkeleton extends StatelessWidget {
+  const _OutfitSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 262,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(Space.gutter, Space.lg, Space.gutter, 0),
+        children: const [
+          _SkeletonCard(),
+          SizedBox(width: Space.md),
+          _SkeletonCard(),
+          SizedBox(width: Space.md),
+          _SkeletonCard(),
+        ],
+      ),
+    );
+  }
+}
+
+class _SkeletonCard extends StatelessWidget {
+  const _SkeletonCard();
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+        width: 156,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SkeletonBox(height: 196, radius: Radii.lg),
+            SizedBox(height: Space.sm),
+            SkeletonBox(height: 14, width: 110, radius: 6),
+            SizedBox(height: 6),
+            SkeletonBox(height: 12, width: 64, radius: 6),
+          ],
+        ),
+      );
+}
+
+class _ClothImage extends StatelessWidget {
+  final String? url;
+  final BoxFit fit;
+  const _ClothImage({required this.url, this.fit = BoxFit.cover});
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      color: AppColors.surfaceMuted,
+      alignment: Alignment.center,
+      child: const Icon(CupertinoIcons.photo, color: AppColors.inkTertiary),
+    );
+    if (url == null || url!.isEmpty) return fallback;
+    return CachedNetworkImage(
+      imageUrl: url!,
+      fit: fit,
+      fadeInDuration: Motion.of(context, Motion.base),
+      placeholder: (_, _) => Container(color: AppColors.surfaceMuted),
+      errorWidget: (_, _, _) => fallback,
+    );
+  }
+}
+
+// ─── Days ─────────────────────────────────────────────────────────────────────
+
+class _DaysCard extends StatelessWidget {
+  final List<DailyForecast> daily;
+  final bool celsius;
+  const _DaysCard({required this.daily, required this.celsius});
+
+  @override
+  Widget build(BuildContext context) {
+    return SurfaceCard(
+      padding: const EdgeInsets.symmetric(vertical: Space.lg, horizontal: Space.sm),
+      child: Row(
+        children: [
+          for (final d in daily)
+            Expanded(
+              child: Semantics(
+                label: '${d.day}, ${d.condition}, high ${formatTemp(d.maxTemp, useCelsius: celsius)}, '
+                    'low ${formatTemp(d.minTemp, useCelsius: celsius)}',
+                excludeSemantics: true,
+                child: Column(
+                  children: [
+                    Text(d.day, style: AppText.footnote(weight: FontWeight.w600)),
+                    const SizedBox(height: Space.sm),
+                    Icon(weatherIcon(d.condition), size: 26, color: weatherTint(d.condition)),
+                    const SizedBox(height: Space.sm),
+                    Text(formatTemp(d.maxTemp, useCelsius: celsius), style: AppText.numeric()),
+                    Text(formatTemp(d.minTemp, useCelsius: celsius),
+                        style: AppText.numeric(color: AppColors.inkTertiary, size: 15, weight: FontWeight.w500)),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
