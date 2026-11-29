@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -22,64 +23,121 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _db = DatabaseService();
+  final _locationCtrl = TextEditingController();
+  final _cityFocus = FocusNode();
 
-  bool _locating = false;
-  bool _morningNotif = true;
-  bool _rainAlerts = true;
   double _tempSensitivity = 0.5;
   bool _celsius = true;
-  final _locationCtrl = TextEditingController();
+  String _savedCity = '';
+
+  bool _locating = false;
+  bool _checkingCity = false;
+  String? _cityError;
+  String? _cityStatus;
+  String? _prefsError;
 
   @override
   void initState() {
     super.initState();
     _loadProfile();
+    // Save a typed city when the field loses focus, not only on "Done".
+    _cityFocus.addListener(() {
+      if (!_cityFocus.hasFocus) _saveCity();
+    });
   }
 
   Future<void> _loadProfile() async {
-    final data = await _db.getProfile();
-    if (data != null && mounted) {
+    try {
+      final data = await _db.getProfile();
+      if (data == null || !mounted) return;
       setState(() {
         _tempSensitivity = (data['temp_sensitivity'] as num?)?.toDouble() ?? 0.5;
         _celsius = data['temp_unit'] != 'Fahrenheit';
-        _locationCtrl.text = data['location'] ?? '';
+        _savedCity = (data['location'] as String?) ?? '';
+        _locationCtrl.text = _savedCity;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _prefsError = "Couldn't load your settings. Pull down to try again.");
+    }
+  }
+
+  String _saveFailure(Object e) =>
+      e is NotSignedInException ? 'Sign in to save your settings.' : "Couldn't save. Check your connection.";
+
+  Future<void> _savePrefs({double? sensitivity, bool? celsius}) async {
+    final previous = (_tempSensitivity, _celsius);
+    setState(() {
+      _prefsError = null;
+      if (sensitivity != null) _tempSensitivity = sensitivity;
+      if (celsius != null) _celsius = celsius;
+    });
+    try {
+      await _db.updateProfile(
+        tempSensitivity: sensitivity,
+        tempUnit: celsius == null ? null : (celsius ? 'Celsius' : 'Fahrenheit'),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _tempSensitivity = previous.$1; // revert the control
+        _celsius = previous.$2;
+        _prefsError = _saveFailure(e);
       });
     }
   }
 
-  Future<void> _saveSettings() async {
-    await _db.updateProfile(
-      tempSensitivity: _tempSensitivity,
-      tempUnit: _celsius ? 'Celsius' : 'Fahrenheit',
-      location: _locationCtrl.text.trim(),
-    );
+  /// Validates the city against the weather service, then saves it.
+  Future<void> _saveCity({String? city}) async {
+    final value = (city ?? _locationCtrl.text).trim();
+    if (value.isEmpty || value == _savedCity || _checkingCity) return;
+    setState(() {
+      _checkingCity = true;
+      _cityError = null;
+      _cityStatus = null;
+    });
+    try {
+      await WeatherService().getWeather(value);
+      await _db.updateProfile(location: value);
+      if (!mounted) return;
+      setState(() {
+        _savedCity = value;
+        _locationCtrl.text = value;
+        _cityStatus = 'Saved. Weather will use $value.';
+      });
+      SemanticsService.sendAnnouncement(View.of(context), 'Location saved', TextDirection.ltr);
+    } on WeatherException {
+      if (mounted) setState(() => _cityError = "Couldn't find weather for “$value”. Check the spelling.");
+    } catch (e) {
+      if (mounted) setState(() => _cityError = _saveFailure(e));
+    } finally {
+      if (mounted) setState(() => _checkingCity = false);
+    }
   }
 
-  void _toast(String msg) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
-
   Future<void> _detectLocation() async {
-    setState(() => _locating = true);
+    setState(() {
+      _locating = true;
+      _cityError = null;
+      _cityStatus = null;
+    });
     try {
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
       if (permission != LocationPermission.whileInUse && permission != LocationPermission.always) {
-        throw 'Location access is off. You can type a city instead.';
+        throw const WeatherException('Location access is off. Type your city instead.');
       }
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 10),
-        ),
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)),
       );
       final city = await WeatherService().getPreciseCityName(pos.latitude, pos.longitude);
-      setState(() => _locationCtrl.text = city);
-      await _saveSettings();
-      if (mounted) _toast('Location set to $city');
-    } catch (e) {
-      if (mounted) _toast(e is String ? e : "Couldn't find your location. Type a city instead.");
+      if (!mounted) return;
+      await _saveCity(city: city);
+    } on WeatherException catch (e) {
+      if (mounted) setState(() => _cityError = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _cityError = "Couldn't find your location. Type your city instead.");
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -103,56 +161,157 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
-    if (confirmed != true) return;
-    await AuthService().signOut();
-    if (mounted) {
+    if (confirmed != true || !mounted) return;
+    try {
+      await AuthService().signOut();
+      if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const SignInScreen()),
         (route) => false,
       );
+    } catch (_) {
+      if (mounted) setState(() => _prefsError = "Couldn't sign out. Check your connection and try again.");
     }
   }
+
+  void _openSignIn() => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const SignInScreen()));
 
   @override
   void dispose() {
     _locationCtrl.dispose();
+    _cityFocus.dispose();
     super.dispose();
   }
 
   String get _modeText {
-    if (_tempSensitivity < 0.4) return 'You run cold — expect an extra layer even on mild days.';
-    if (_tempSensitivity > 0.6) return 'You run warm — lighter fabrics show up sooner.';
-    return 'Balanced — suggestions follow the forecast as-is.';
+    if (_tempSensitivity < 0.4) return 'You run cold: expect an extra layer even on mild days.';
+    if (_tempSensitivity > 0.6) return 'You run warm: lighter fabrics show up sooner.';
+    return 'Balanced: suggestions follow the forecast as-is.';
   }
 
   @override
   Widget build(BuildContext context) {
     final user = AuthService().currentUser;
+    final signedIn = user != null;
     final name = (user?.userMetadata?['full_name'] as String?)?.trim();
-    final displayName = (name == null || name.isEmpty) ? 'Guest' : name;
+    final displayName = !signedIn ? 'Guest' : ((name == null || name.isEmpty) ? 'Clothesly member' : name);
 
     return LargeTitlePage(
       title: 'Profile',
+      onRefresh: _loadProfile,
       slivers: [
         // Account
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
             child: SurfaceCard(
-              child: Row(
+              child: Column(
                 children: [
-                  InitialsAvatar(name: displayName),
-                  const SizedBox(width: Space.lg),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(displayName, style: AppText.title3(), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        const SizedBox(height: 2),
-                        Text(user?.email ?? 'Not signed in',
-                            style: AppText.subhead(), maxLines: 1, overflow: TextOverflow.ellipsis),
-                      ],
+                  Row(
+                    children: [
+                      InitialsAvatar(name: displayName),
+                      const SizedBox(width: Space.lg),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(displayName, style: AppText.title3(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            const SizedBox(height: Space.xxs),
+                            Text(user?.email ?? 'Not signed in: changes here are not saved',
+                                style: AppText.subhead(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (!signedIn) ...[
+                    const SizedBox(height: Space.lg),
+                    AppButton(label: 'Sign in or create account', onPressed: _openSignIn),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        if (_prefsError != null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
+              child: FormMessage(_prefsError!),
+            ),
+          ),
+
+        // Thermal comfort + units
+        SliverToBoxAdapter(
+          child: InsetSection(
+            header: 'How you feel temperature',
+            child: SurfaceCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const ExcludeSemantics(child: Icon(CupertinoIcons.snow, color: AppColors.cold, size: 20)),
+                      Expanded(
+                        child: Semantics(
+                          label: 'Temperature sensitivity, from runs cold to runs warm',
+                          child: CupertinoSlider(
+                            value: _tempSensitivity,
+                            activeColor: AppColors.accent,
+                            onChanged: (v) {
+                              final crossed = (v < 0.4) != (_tempSensitivity < 0.4) ||
+                                  (v > 0.6) != (_tempSensitivity > 0.6);
+                              if (crossed) HapticFeedback.selectionClick();
+                              setState(() => _tempSensitivity = v);
+                            },
+                            onChangeEnd: (v) => _savePrefs(sensitivity: v),
+                          ),
+                        ),
+                      ),
+                      const ExcludeSemantics(
+                        child: Icon(CupertinoIcons.sun_max_fill, color: AppColors.warm, size: 20),
+                      ),
+                    ],
+                  ),
+                  ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.xxs),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('I run cold', style: AppText.caption()),
+                          Text('I run warm', style: AppText.caption()),
+                        ],
+                      ),
                     ),
+                  ),
+                  const SizedBox(height: Space.md),
+                  Semantics(
+                    liveRegion: true,
+                    child: AnimatedSwitcher(
+                      duration: Motion.of(context, Motion.quick),
+                      child: Text(_modeText, key: ValueKey(_modeText), style: AppText.subhead(color: AppColors.ink)),
+                    ),
+                  ),
+                  const SizedBox(height: Space.lg),
+                  const Divider(),
+                  const SizedBox(height: Space.md),
+                  Row(
+                    children: [
+                      Expanded(child: Text('Units', style: AppText.body())),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 132, maxWidth: 180),
+                        child: Semantics(
+                          label: 'Temperature units',
+                          child: AppSegmented<bool>(
+                            segments: const {true: '°C', false: '°F'},
+                            value: _celsius,
+                            onChanged: (v) => _savePrefs(celsius: v),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -160,167 +319,56 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
 
-        // Thermal comfort
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.lg, Space.xxl, Space.lg, Space.sm),
-                  child: Text('HOW YOU FEEL TEMPERATURE', style: AppText.overline()),
-                ),
-                SurfaceCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(CupertinoIcons.snow, color: AppColors.cold, size: 20),
-                          Expanded(
-                            child: Semantics(
-                              label: 'Temperature sensitivity',
-                              value: _tempSensitivity < 0.4
-                                  ? 'Runs cold'
-                                  : _tempSensitivity > 0.6
-                                      ? 'Runs warm'
-                                      : 'Balanced',
-                              child: CupertinoSlider(
-                                value: _tempSensitivity,
-                                activeColor: AppColors.accent,
-                                onChanged: (v) {
-                                  final crossed = (v < 0.4) != (_tempSensitivity < 0.4) ||
-                                      (v > 0.6) != (_tempSensitivity > 0.6);
-                                  if (crossed) HapticFeedback.selectionClick();
-                                  setState(() => _tempSensitivity = v);
-                                },
-                                onChangeEnd: (_) => _saveSettings(),
-                              ),
-                            ),
-                          ),
-                          const Icon(CupertinoIcons.sun_max_fill, color: AppColors.warm, size: 20),
-                        ],
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('I run cold', style: AppText.caption()),
-                            Text('I run warm', style: AppText.caption()),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: Space.md),
-                      AnimatedSwitcher(
-                        duration: Motion.of(context, Motion.quick),
-                        child: Text(_modeText,
-                            key: ValueKey(_modeText), style: AppText.subhead(color: AppColors.ink)),
-                      ),
-                      const SizedBox(height: Space.lg),
-                      const Divider(),
-                      const SizedBox(height: Space.md),
-                      Row(
-                        children: [
-                          Expanded(child: Text('Units', style: AppText.body())),
-                          SizedBox(
-                            width: 132,
-                            child: AppSegmented<bool>(
-                              segments: const {true: '°C', false: '°F'},
-                              value: _celsius,
-                              onChanged: (v) {
-                                setState(() => _celsius = v);
-                                _saveSettings();
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-
         // Location
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.lg, Space.xxl, Space.lg, Space.sm),
-                  child: Text('LOCATION', style: AppText.overline()),
-                ),
-                SurfaceCard(
-                  child: Column(
-                    children: [
-                      AppTextField(
-                        label: 'City',
-                        controller: _locationCtrl,
-                        hint: 'e.g. London',
-                        capitalization: TextCapitalization.words,
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) async {
-                          await _saveSettings();
-                          if (mounted) _toast('Location saved');
-                        },
-                      ),
-                      const SizedBox(height: Space.md),
-                      AppButton(
-                        label: 'Use my current location',
-                        icon: CupertinoIcons.location_fill,
-                        variant: ButtonVariant.tinted,
-                        loading: _locating,
-                        onPressed: _detectLocation,
-                      ),
-                    ],
+          child: InsetSection(
+            header: 'Location',
+            footer: 'Your location is only used to fetch local weather.',
+            child: SurfaceCard(
+              child: Column(
+                children: [
+                  AppTextField(
+                    label: 'City',
+                    controller: _locationCtrl,
+                    focusNode: _cityFocus,
+                    hint: 'e.g. London',
+                    capitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.done,
+                    error: _cityError,
+                    helper: _checkingCity ? 'Checking…' : _cityStatus,
+                    onChanged: (_) {
+                      if (_cityError != null || _cityStatus != null) {
+                        setState(() {
+                          _cityError = null;
+                          _cityStatus = null;
+                        });
+                      }
+                    },
+                    onSubmitted: (_) => _saveCity(),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
-                  child: Text('Your location is only used to fetch local weather.', style: AppText.footnote()),
-                ),
-              ],
+                  const SizedBox(height: Space.md),
+                  AppButton(
+                    label: 'Use my current location',
+                    icon: CupertinoIcons.location_fill,
+                    variant: ButtonVariant.tinted,
+                    loading: _locating,
+                    onPressed: _detectLocation,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
 
-        // Notifications
-        SliverToBoxAdapter(
-          child: InsetGroup(
-            header: 'Notifications',
-            children: [
-              ListRow(
-                leading: const IconTile(CupertinoIcons.sunrise_fill, color: AppColors.warm),
-                title: 'Morning outfit',
-                subtitle: 'Every day at 7:00',
-                trailing: AppSwitch(value: _morningNotif, onChanged: (v) => setState(() => _morningNotif = v)),
-              ),
-              ListRow(
-                leading: const IconTile(CupertinoIcons.cloud_rain_fill, color: AppColors.rain),
-                title: 'Rain alerts',
-                subtitle: 'When rain moves in unexpectedly',
-                trailing: AppSwitch(value: _rainAlerts, onChanged: (v) => setState(() => _rainAlerts = v)),
-              ),
-            ],
-          ),
-        ),
-
-        // Sign out
+        // Account actions
         SliverToBoxAdapter(
           child: InsetGroup(
             footer: 'Your data is only used to personalise outfit suggestions and is never sold or shared.',
             children: [
-              ListRow(
-                title: 'Sign out',
-                titleColor: AppColors.danger,
-                onTap: _signOut,
-              ),
+              if (signedIn)
+                ListRow(title: 'Sign out', titleColor: AppColors.danger, onTap: _signOut)
+              else
+                ListRow(title: 'Sign in or create account', titleColor: AppColors.accent, onTap: _openSignIn),
             ],
           ),
         ),

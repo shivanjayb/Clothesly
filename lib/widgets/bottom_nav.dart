@@ -26,9 +26,16 @@ class ClotheslyBottomNav extends StatelessWidget {
     final index = _items.indexWhere((i) => i.$1 == activeTab);
     final bottom = MediaQuery.paddingOf(context).bottom;
 
-    return Padding(
+    // Chrome text may grow, but only so far: the bar must stay one row.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Padding(
       padding: EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, bottom > 0 ? bottom : Space.md),
-      child: Glass(
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Glass(
         borderRadius: BorderRadius.circular(Radii.pill),
         padding: const EdgeInsets.all(5),
         child: SizedBox(
@@ -72,6 +79,9 @@ class ClotheslyBottomNav extends StatelessWidget {
           ),
         ),
       ),
+      ),
+      ),
+      ),
     );
   }
 }
@@ -94,15 +104,15 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = active ? AppColors.accent : AppColors.inkSecondary;
-    return Semantics(
+    return Pressable(
+      onTap: onTap,
+      haptic: false,
+      scale: 0.9,
       selected: active,
-      button: true,
-      label: '$label tab',
-      excludeSemantics: true,
-      child: Pressable(
-        onTap: onTap,
-        haptic: false,
-        scale: 0.9,
+      semanticLabel: label,
+      focusRadius: BorderRadius.circular(Radii.pill),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -113,9 +123,8 @@ class _NavItem extends StatelessWidget {
             const SizedBox(height: 3),
             AnimatedDefaultTextStyle(
               duration: Motion.of(context, Motion.quick),
-              style: AppText.caption(color: color, weight: active ? FontWeight.w600 : FontWeight.w500)
-                  .copyWith(fontSize: 11),
-              child: Text(label),
+              style: AppText.tabLabel(color: color, selected: active),
+              child: Text(label, maxLines: 1, overflow: TextOverflow.fade, softWrap: false),
             ),
           ],
         ),

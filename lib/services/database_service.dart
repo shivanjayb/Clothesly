@@ -1,6 +1,16 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// Thrown when a write needs an account but nobody is signed in.
+class NotSignedInException implements Exception {
+  const NotSignedInException();
+  @override
+  String toString() => 'Sign in to save your changes.';
+}
+
 class DatabaseService {
+  /// True when a real account is signed in (guests can browse but not save).
+  static bool get isSignedIn => client.auth.currentUser != null;
+
   static final client = Supabase.instance.client;
 
   // ─── Profile Logic ─────────────────────────────────────────────────────────
@@ -26,7 +36,7 @@ class DatabaseService {
     String? location,
   }) async {
     final user = client.auth.currentUser;
-    if (user == null) return;
+    if (user == null) throw const NotSignedInException();
 
     final updates = {
       if (fullName != null) 'full_name': fullName,
@@ -63,7 +73,7 @@ class DatabaseService {
     List<String> weatherTags = const [],
   }) async {
     final user = client.auth.currentUser;
-    if (user == null) return;
+    if (user == null) throw const NotSignedInException();
 
     await client.from('clothes').insert({
       'user_id': user.id,
@@ -76,13 +86,14 @@ class DatabaseService {
 
   /// Delete a clothing item
   Future<void> deleteCloth(String id) async {
+    if (client.auth.currentUser == null) throw const NotSignedInException();
     await client.from('clothes').delete().eq('id', id);
   }
 
   /// Seed initial wardrobe with 30+ varied items
   Future<void> seedWardrobe() async {
     final user = client.auth.currentUser;
-    if (user == null) return;
+    if (user == null) throw const NotSignedInException();
 
     final items = [
       // TOPS
@@ -124,13 +135,16 @@ class DatabaseService {
       {'name': 'Baseball Cap', 'category': 'Accessory', 'url': 'https://images.unsplash.com/photo-1588850561407-ed78c282e89b?q=80&w=800'},
     ];
 
-    for (final item in items) {
-      await addCloth(
-        name: item['name']!,
-        category: item['category']!,
-        imageUrl: item['url'],
-        weatherTags: [item['category']!.toLowerCase()],
-      );
-    }
+    // One batched insert instead of 30 round trips.
+    await client.from('clothes').insert([
+      for (final item in items)
+        {
+          'user_id': user.id,
+          'name': item['name'],
+          'category': item['category'],
+          'image_url': item['url'],
+          'weather_tags': [item['category']!.toLowerCase()],
+        },
+    ]);
   }
 }

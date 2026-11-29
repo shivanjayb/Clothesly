@@ -1,4 +1,8 @@
+import 'dart:math';
+
 import '../services/weather_service.dart';
+import '../theme/app_theme.dart' show formatTemp, isRainy;
+import 'catalog.dart';
 
 class RecommendationResult {
   final List<Map<String, dynamic>> items;
@@ -7,105 +11,97 @@ class RecommendationResult {
   RecommendationResult({required this.items, required this.reasoning});
 }
 
+/// Rule-based outfit picker.
+///
+/// Picks are deterministic for a given day + style, so leaving and coming back
+/// shows the same outfit; [shuffle] asks for a different combination.
+/// The explanation describes only what was actually picked.
 class AIService {
   Future<RecommendationResult> predictClothes({
     required WeatherData weather,
     required List<Map<String, dynamic>> wardrobe,
     String style = 'Casual',
     double sensitivity = 0.5,
+    bool useCelsius = true,
+    int shuffle = 0,
   }) async {
-    // Simulate real LLM API call
-    await Future.delayed(const Duration(milliseconds: 1000));
-
     if (wardrobe.isEmpty) {
-      return RecommendationResult(
-        items: [],
-        reasoning: "I'd love to help, but your wardrobe is empty! Add some clothes so I can style you.",
-      );
+      return RecommendationResult(items: [], reasoning: 'Your wardrobe is empty, so there is nothing to pick from yet.');
     }
 
-    final perceivedTemp = weather.temp + (sensitivity - 0.5) * 10;
-    final isCold = perceivedTemp < 18;
-    final isRainy = weather.condition.toLowerCase().contains('rain') || weather.rainChance > 40;
+    final now = DateTime.now();
+    final rng = Random(Object.hash(now.year, now.month, now.day, style, shuffle));
+    T? pick<T>(List<T> list) => list.isEmpty ? null : list[rng.nextInt(list.length)];
 
-    List<Map<String, dynamic>> selected = [];
+    // Sensitivity shifts how warm it "feels": 0 = runs cold (feels 5° colder), 1 = runs warm.
+    final shift = (sensitivity - 0.5) * 10;
+    final feels = weather.temp + shift;
+    final isCold = feels < 18;
+    final rainy = isRainy(weather.condition) || weather.rainChance > 40;
 
-    // Base Category filtering
-    final tops = wardrobe.where((e) => e['category'].toString().toLowerCase().contains('top') || 
-                                     e['category'].toString().toLowerCase().contains('t-shirt') ||
-                                     e['category'].toString().toLowerCase().contains('hoodie') ||
-                                     e['category'].toString().toLowerCase().contains('jacket')).toList();
-    final bottoms = wardrobe.where((e) => e['category'].toString().toLowerCase().contains('pants') || 
-                                        e['category'].toString().toLowerCase().contains('jeans') ||
-                                        e['category'].toString().toLowerCase().contains('shorts')).toList();
-    final shoes = wardrobe.where((e) => e['category'].toString().toLowerCase().contains('shoes')).toList();
-    final accessories = wardrobe.where((e) => e['category'].toString().toLowerCase().contains('accessory') || 
-                                             e['category'].toString().toLowerCase().contains('umbrella')).toList();
-
-    // Style Specific pools
-    final filteredTops = tops.where((e) => e['category'].toString().toLowerCase().contains(style.toLowerCase())).toList();
-    final filteredBottoms = bottoms.where((e) => e['category'].toString().toLowerCase().contains(style.toLowerCase())).toList();
-    final filteredShoes = shoes.where((e) => e['category'].toString().toLowerCase().contains(style.toLowerCase())).toList();
-
-    // Use filtered lists if they exist, otherwise fallback
-    final topPool = filteredTops.isNotEmpty ? filteredTops : tops;
-    final bottomPool = filteredBottoms.isNotEmpty ? filteredBottoms : bottoms;
-    final shoePool = filteredShoes.isNotEmpty ? filteredShoes : shoes;
-
-    // Helper to get random item from list
-    Map<String, dynamic>? getRandom(List<Map<String, dynamic>> list) {
-      if (list.isEmpty) return null;
-      final copy = List<Map<String, dynamic>>.from(list);
-      copy.shuffle();
-      return copy.first;
+    String lc(Map<String, dynamic> e) => '${e['category']} ${e['name']}'.toLowerCase();
+    bool ofType(Map<String, dynamic> e, List<String> keys) => keys.any(lc(e).contains);
+    List<Map<String, dynamic>> inStyle(List<Map<String, dynamic>> pool) {
+      final styled = pool.where((e) => Catalog.normaliseStyle(Catalog.styleOf(e)) == style).toList();
+      return styled.isNotEmpty ? styled : pool;
     }
 
-    // Pick top based on temp
-    if (topPool.isNotEmpty) {
-      if (isCold) {
-        final warmTops = topPool.where((e) => e['name'].toString().toLowerCase().contains('hoodie') || 
-                                              e['name'].toString().toLowerCase().contains('jacket') ||
-                                              e['name'].toString().toLowerCase().contains('flannel')).toList();
-        final picked = getRandom(warmTops.isNotEmpty ? warmTops : topPool);
-        if (picked != null) selected.add(picked);
-      } else {
-        final lightTops = topPool.where((e) => e['name'].toString().toLowerCase().contains('t-shirt') || 
-                                               e['name'].toString().toLowerCase().contains('shirt') ||
-                                               e['name'].toString().toLowerCase().contains('vest')).toList();
-        final picked = getRandom(lightTops.isNotEmpty ? lightTops : topPool);
-        if (picked != null) selected.add(picked);
-      }
+    final tops = inStyle(wardrobe.where((e) => ofType(e, ['top', 't-shirt', 'hoodie', 'outerwear', 'jacket'])).toList());
+    final bottoms = inStyle(wardrobe.where((e) => ofType(e, ['pants', 'jeans', 'shorts', 'trousers'])).toList());
+    final shoes = inStyle(wardrobe.where((e) => ofType(e, ['shoes', 'sneakers', 'boots'])).toList());
+    final accessories = wardrobe.where((e) => ofType(e, ['accessory'])).toList();
+
+    const warmWords = ['hoodie', 'jacket', 'sweater', 'flannel', 'outerwear', 'knit'];
+    final warmTops = tops.where((e) => warmWords.any(lc(e).contains)).toList();
+    final lightTops = tops.where((e) => !warmWords.any(lc(e).contains)).toList();
+
+    final selected = <Map<String, dynamic>>[];
+    final top = pick(isCold && warmTops.isNotEmpty ? warmTops : (!isCold && lightTops.isNotEmpty ? lightTops : tops));
+    if (top != null) selected.add(top);
+
+    final noShorts = isCold || rainy;
+    final bottomPool = noShorts ? bottoms.where((e) => !lc(e).contains('shorts')).toList() : bottoms;
+    final bottom = pick(bottomPool.isNotEmpty ? bottomPool : bottoms);
+    if (bottom != null) selected.add(bottom);
+
+    final shoe = pick(shoes);
+    if (shoe != null) selected.add(shoe);
+
+    Map<String, dynamic>? umbrella;
+    if (rainy) {
+      umbrella = pick(accessories.where((e) => lc(e).contains('umbrella') || lc(e).contains('rain')).toList());
+      if (umbrella != null) selected.add(umbrella);
+    }
+    Map<String, dynamic>? warmAccessory;
+    if (feels < 8) {
+      warmAccessory = pick(accessories.where((e) => ['beanie', 'scarf', 'glove'].any(lc(e).contains)).toList());
+      if (warmAccessory != null) selected.add(warmAccessory);
     }
 
-    // Pick bottom
-    final pickedBottom = getRandom(bottomPool);
-    if (pickedBottom != null) selected.add(pickedBottom);
+    // ─── Explanation built from the actual picks ──────────────────────────────
+    final t = formatTemp(weather.temp, useCelsius: useCelsius, showUnit: true);
+    final parts = <String>['It’s ${weather.condition.toLowerCase()} and $t in ${weather.cityName}.'];
 
-    // Pick shoes
-    final pickedShoe = getRandom(shoePool);
-    if (pickedShoe != null) selected.add(pickedShoe);
-
-    // RAIN LOGIC
-    if (isRainy) {
-      final rainGear = accessories.where((e) => e['name'].toString().toLowerCase().contains('umbrella') || 
-                                               e['name'].toString().toLowerCase().contains('rain')).toList();
-      final pickedRain = getRandom(rainGear);
-      if (pickedRain != null) selected.add(pickedRain);
+    if (shift.abs() >= 1.5) {
+      final f = formatTemp(feels, useCelsius: useCelsius, showUnit: true);
+      parts.add(shift < 0
+          ? 'You run cold, so I treated it like $f.'
+          : 'You run warm, so I treated it like $f.');
     }
-
-    String reasoning = "As your AI Stylist, I've selected a **$style** outfit for you. ";
-    reasoning += "Today in ${weather.cityName}, it's ${weather.condition} (${weather.temp}°C). ";
-    
-    if (isRainy) {
-      reasoning += "With a ${weather.rainChance.toStringAsFixed(0)}% chance of rain, I've included an umbrella. ";
+    if (top != null) {
+      parts.add(isCold
+          ? 'That calls for a warmer layer: ${top['name']}.'
+          : 'That’s mild enough for something light: ${top['name']}.');
     }
-    
-    if (isCold) {
-      reasoning += "Since you're sensitive to cold, I picked a warmer **$style** layering option. ";
-    } else {
-      reasoning += "It's warm out, so I went with breathable **$style** fabrics. ";
+    if (rainy) {
+      final chance = weather.rainChance.round();
+      parts.add(umbrella != null
+          ? 'Rain is likely ($chance%), so I added your ${umbrella['name']}.'
+          : 'Rain is likely ($chance%). You don’t have an umbrella in your wardrobe yet.');
     }
+    if (warmAccessory != null) parts.add('It’s cold enough for your ${warmAccessory['name']} too.');
+    if (selected.length < 3) parts.add('Add more $style pieces for fuller outfits.');
 
-    return RecommendationResult(items: selected, reasoning: reasoning);
+    return RecommendationResult(items: selected, reasoning: parts.join(' '));
   }
 }

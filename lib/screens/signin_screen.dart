@@ -13,6 +13,24 @@ import 'create_account_screen.dart';
 const _heroImage =
     'https://lh3.googleusercontent.com/aida-public/AB6AXuDC0MVMcKspyDH3ggtVbJv_aUEpopy7V-Ut89E57t_jVk4phUdOxHHmOt9X5K0q0N1W0MqhI_zuXpgRmCEfJzEF6ww9xvwrOYrKDG1Lh630U8AUMfsOODLmVJkAm44zik79RKemTnVdmhpiyK7zZ-JEPGgDKpevayQSaPrCV1GBofitT1DK1y-aOEdG9f0zArhw6rMQpSNf-Q_qr_he2GsjGI9fr0Z3NsGLRVghSY_d5XkixyaBjNbezppLysYn-1wQQLvTW1D-Ejg';
 
+final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+/// Basic email check shared by sign in and sign up.
+String? validateEmail(String email) {
+  if (email.isEmpty) return 'Enter your email.';
+  if (!_emailPattern.hasMatch(email)) return 'That doesn’t look like an email address.';
+  return null;
+}
+
+/// Replaces the whole stack with the app (works whether sign-in was the first
+/// screen or was opened from inside the app by a guest).
+void goToApp(BuildContext context) {
+  Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => const MainShell()),
+    (route) => false,
+  );
+}
+
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
 
@@ -23,45 +41,57 @@ class SignInScreen extends StatefulWidget {
 class _SignInScreenState extends State<SignInScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
+  final _emailFocus = FocusNode();
+  final _passFocus = FocusNode();
   bool _loading = false;
-  String? _error;
+  String? _emailError;
+  String? _passError;
+  String? _formError;
   final _authService = AuthService();
 
   @override
   void dispose() {
     _emailCtrl.dispose();
     _passCtrl.dispose();
+    _emailFocus.dispose();
+    _passFocus.dispose();
     super.dispose();
   }
 
   Future<void> _signIn() async {
+    if (_loading) return; // keyboard "Go" can't double-submit
     final email = _emailCtrl.text.trim();
-    final password = _passCtrl.text.trim();
-    if (email.isEmpty || password.isEmpty) {
-      setState(() => _error = 'Enter your email and password.');
+    final password = _passCtrl.text; // never trim passwords
+
+    final emailError = validateEmail(email);
+    final passError = password.isEmpty ? 'Enter your password.' : null;
+    if (emailError != null || passError != null) {
+      setState(() {
+        _emailError = emailError;
+        _passError = passError;
+        _formError = null;
+      });
       HapticFeedback.heavyImpact();
+      (emailError != null ? _emailFocus : _passFocus).requestFocus();
       return;
     }
 
     setState(() {
       _loading = true;
-      _error = null;
+      _emailError = _passError = _formError = null;
     });
     try {
       await _authService.signIn(email, password);
-      if (mounted) _goToMain();
+      if (mounted) goToApp(context);
     } on AuthException catch (e) {
-      setState(() => _error = e.message);
+      if (!mounted) return;
+      setState(() => _formError = e.message);
       HapticFeedback.heavyImpact();
     } catch (_) {
-      setState(() => _error = "Couldn't sign in. Check your connection and try again.");
+      if (mounted) setState(() => _formError = "Couldn't sign in. Check your connection and try again.");
     } finally {
       if (mounted) setState(() => _loading = false);
     }
-  }
-
-  void _goToMain() {
-    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const MainShell()));
   }
 
   void _goToCreate() {
@@ -70,115 +100,107 @@ class _SignInScreenState extends State<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canGoBack = Navigator.of(context).canPop();
     return Scaffold(
       backgroundColor: AppColors.canvas,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
-        child: CustomScrollView(
-          physics: const ClampingScrollPhysics(),
-          slivers: [
-            const SliverToBoxAdapter(child: AuthHero(headline: 'Dress for the weather\nyou’ll actually get.')),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(Space.xxl, Space.xxl, Space.xxl, 0),
-                child: AutofillGroup(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('Sign in', style: AppText.title1()),
-                      const SizedBox(height: 4),
-                      Text('Get outfit picks for your forecast and your closet.', style: AppText.subhead()),
-                      const SizedBox(height: Space.xxl),
-                      AppTextField(
-                        label: 'Email',
-                        controller: _emailCtrl,
-                        hint: 'you@example.com',
-                        keyboardType: TextInputType.emailAddress,
-                        autofillHints: const [AutofillHints.email],
-                        textInputAction: TextInputAction.next,
-                      ),
-                      const SizedBox(height: Space.lg),
-                      AppTextField(
-                        label: 'Password',
-                        controller: _passCtrl,
-                        obscure: true,
-                        showVisibilityToggle: true,
-                        autofillHints: const [AutofillHints.password],
-                        textInputAction: TextInputAction.go,
-                        onSubmitted: (_) => _signIn(),
-                      ),
-                      AnimatedSize(
-                        duration: Motion.of(context, Motion.quick),
-                        curve: Motion.out,
-                        child: _error == null
-                            ? const SizedBox(width: double.infinity)
-                            : Padding(
-                                padding: const EdgeInsets.only(top: Space.md),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Icon(CupertinoIcons.exclamationmark_circle_fill,
-                                        size: 16, color: AppColors.danger),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(_error!, style: AppText.footnote(color: AppColors.danger)),
-                                    ),
-                                  ],
-                                ),
+        child: ContentWidth(
+          child: CustomScrollView(
+            physics: const ClampingScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: AuthHero(
+                  headline: 'Dress for the weather\nyou’ll actually get.',
+                  leading: canGoBack
+                      ? IconCircleButton(
+                          icon: CupertinoIcons.chevron_back,
+                          onDark: true,
+                          semanticLabel: 'Back',
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        )
+                      : null,
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.xxl, Space.xxl, Space.xxl, 0),
+                  child: AutofillGroup(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Semantics(header: true, child: Text('Sign in', style: AppText.title1())),
+                        const SizedBox(height: Space.xs),
+                        Text('Get outfit picks for your forecast and your closet.', style: AppText.subhead()),
+                        const SizedBox(height: Space.xxl),
+                        AppTextField(
+                          label: 'Email',
+                          controller: _emailCtrl,
+                          focusNode: _emailFocus,
+                          hint: 'you@example.com',
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [AutofillHints.email],
+                          textInputAction: TextInputAction.next,
+                          error: _emailError,
+                          onChanged: (_) {
+                            if (_emailError != null) setState(() => _emailError = null);
+                          },
+                          onSubmitted: (_) => _passFocus.requestFocus(),
+                        ),
+                        const SizedBox(height: Space.lg),
+                        AppTextField(
+                          label: 'Password',
+                          controller: _passCtrl,
+                          focusNode: _passFocus,
+                          obscure: true,
+                          showVisibilityToggle: true,
+                          autofillHints: const [AutofillHints.password],
+                          textInputAction: TextInputAction.go,
+                          error: _passError,
+                          onChanged: (_) {
+                            if (_passError != null || _formError != null) {
+                              setState(() => _passError = _formError = null);
+                            }
+                          },
+                          onSubmitted: (_) => _signIn(),
+                        ),
+                        if (_formError != null) ...[
+                          const SizedBox(height: Space.lg),
+                          FormMessage(_formError!),
+                        ],
+                        const SizedBox(height: Space.xxl),
+                        AppButton(label: 'Sign in', loading: _loading, onPressed: _signIn),
+                        const SizedBox(height: Space.md),
+                        AppButton(
+                          label: 'Create an account',
+                          variant: ButtonVariant.secondary,
+                          onPressed: _goToCreate,
+                        ),
+                        const SizedBox(height: Space.sm),
+                        Center(
+                          child: Pressable(
+                            onTap: () => canGoBack ? Navigator.of(context).maybePop() : goToApp(context),
+                            semanticLabel: 'Browse as a guest without saving',
+                            focusRadius: BorderRadius.circular(Radii.pill),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 44),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.md),
+                                child: Text('Browse as a guest', style: AppText.subhead(weight: FontWeight.w600)),
                               ),
-                      ),
-                      const SizedBox(height: Space.xxl),
-                      AppButton(label: 'Continue', loading: _loading, onPressed: _signIn),
-                      const SizedBox(height: Space.xl),
-                      const _OrDivider(),
-                      const SizedBox(height: Space.xl),
-                      _SocialButton(
-                        label: 'Continue with Apple',
-                        icon: Icons.apple,
-                        dark: true,
-                        onTap: _goToMain,
-                      ),
-                      const SizedBox(height: Space.md),
-                      _SocialButton(
-                        label: 'Continue with Google',
-                        icon: Icons.g_mobiledata_rounded,
-                        onTap: _goToMain,
-                      ),
-                      const SizedBox(height: Space.xxl),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text('New to Clothesly?', style: AppText.callout(color: AppColors.inkSecondary)),
-                          Pressable(
-                            onTap: _goToCreate,
-                            semanticLabel: 'Create an account',
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-                              child: Text('Create an account',
-                                  style: AppText.callout(color: AppColors.accent, weight: FontWeight.w600)),
                             ),
                           ),
-                        ],
-                      ),
-                      Center(
-                        child: Pressable(
-                          onTap: _goToMain,
-                          semanticLabel: 'Skip for now',
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            child: Text('Skip for now', style: AppText.subhead(weight: FontWeight.w600)),
-                          ),
                         ),
-                      ),
-                      const SizedBox(height: Space.lg),
-                      const LegalNote(prefix: 'By continuing, you agree to the'),
-                      SizedBox(height: MediaQuery.paddingOf(context).bottom + Space.xxl),
-                    ],
+                        const SizedBox(height: Space.lg),
+                        const LegalNote(prefix: 'By continuing, you agree to the'),
+                        SizedBox(height: MediaQuery.paddingOf(context).bottom + Space.xxl),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -197,16 +219,19 @@ class AuthHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
+    final fallback = DecoratedBox(decoration: BoxDecoration(gradient: Sky.clear.gradient));
     return SizedBox(
       height: height + top,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          CachedNetworkImage(
-            imageUrl: _heroImage,
-            fit: BoxFit.cover,
-            placeholder: (_, _) => const DecoratedBox(decoration: BoxDecoration(gradient: _fallbackSky)),
-            errorWidget: (_, _, _) => const DecoratedBox(decoration: BoxDecoration(gradient: _fallbackSky)),
+          ExcludeSemantics(
+            child: CachedNetworkImage(
+              imageUrl: _heroImage,
+              fit: BoxFit.cover,
+              placeholder: (_, _) => fallback,
+              errorWidget: (_, _, _) => fallback,
+            ),
           ),
           // Legibility scrim: dark at the top for the status bar, canvas at the bottom.
           const DecoratedBox(
@@ -215,7 +240,7 @@ class AuthHero extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 stops: [0, 0.35, 0.78, 1],
-                colors: [Color(0x66000000), Color(0x00000000), Color(0x33000000), AppColors.canvas],
+                colors: [AppColors.scrim, Color(0x00000000), Color(0x33000000), AppColors.canvas],
               ),
             ),
           ),
@@ -226,8 +251,10 @@ class AuthHero extends StatelessWidget {
             child: Row(
               children: [
                 if (leading != null) ...[leading!, const SizedBox(width: Space.md)],
-                Text('Clothesly',
-                    style: AppText.title3(color: Colors.white).copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.6)),
+                Semantics(
+                  header: true,
+                  child: Text('Clothesly', style: AppText.title3(color: Colors.white).copyWith(fontWeight: FontWeight.w700)),
+                ),
               ],
             ),
           ),
@@ -248,82 +275,18 @@ class AuthHero extends StatelessWidget {
   }
 }
 
-const _fallbackSky = LinearGradient(
-  begin: Alignment.topCenter,
-  end: Alignment.bottomCenter,
-  colors: [Color(0xFF3F86D6), Color(0xFF7DB4EA), Color(0xFFF2C99A)],
-);
-
+/// Plain text: there are no Terms / Privacy pages to link to yet, so nothing
+/// here pretends to be tappable.
 class LegalNote extends StatelessWidget {
   final String prefix;
   const LegalNote({super.key, required this.prefix});
 
   @override
   Widget build(BuildContext context) {
-    final link = AppText.footnote(color: AppColors.ink, weight: FontWeight.w600);
-    return Text.rich(
-      TextSpan(
-        style: AppText.footnote(),
-        children: [
-          TextSpan(text: '$prefix '),
-          TextSpan(text: 'Terms', style: link),
-          const TextSpan(text: ' and '),
-          TextSpan(text: 'Privacy Policy', style: link),
-          const TextSpan(text: '.'),
-        ],
-      ),
+    return Text(
+      '$prefix Clothesly Terms and Privacy Policy.',
+      style: AppText.footnote(),
       textAlign: TextAlign.center,
-    );
-  }
-}
-
-class _OrDivider extends StatelessWidget {
-  const _OrDivider();
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        const Expanded(child: Divider()),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.md),
-          child: Text('or', style: AppText.footnote()),
-        ),
-        const Expanded(child: Divider()),
-      ],
-    );
-  }
-}
-
-class _SocialButton extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool dark;
-  final VoidCallback onTap;
-
-  const _SocialButton({required this.label, required this.icon, required this.onTap, this.dark = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = dark ? Colors.white : AppColors.ink;
-    return Pressable(
-      onTap: onTap,
-      semanticLabel: label,
-      child: Container(
-        height: 52,
-        decoration: BoxDecoration(
-          color: dark ? Colors.black : AppColors.surface,
-          borderRadius: BorderRadius.circular(Radii.pill),
-          border: dark ? null : Border.all(color: AppColors.hairline),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: fg, size: dark ? 22 : 28),
-            const SizedBox(width: 6),
-            Text(label, style: AppText.headline(color: fg)),
-          ],
-        ),
-      ),
     );
   }
 }

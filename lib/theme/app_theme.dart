@@ -17,10 +17,10 @@ class AppColors {
   // Ink (text)
   static const Color ink = Color(0xFF15171C);
   static const Color inkSecondary = Color(0xFF5D6168);
-  static const Color inkTertiary = Color(0xFF8C9097);
+  static const Color inkTertiary = Color(0xFF71757C); // 4.6:1 on surface: safe for small text
 
   // Accent (clay) — used sparingly: selection, links, one highlight per screen.
-  static const Color accent = Color(0xFFB9502A);
+  static const Color accent = Color(0xFFA3461F); // 5.4:1 on canvas, 5.0:1 on accentSoft
   static const Color accentSoft = Color(0xFFF6E5DB);
 
   // Semantic
@@ -29,6 +29,9 @@ class AppColors {
   static const Color cold = Color(0xFF3A74BE);
   static const Color warm = Color(0xFFD27A22);
   static const Color rain = Color(0xFF3B6FB6);
+
+  /// Photo legibility scrim and sheet barrier.
+  static const Color scrim = Color(0x66000000);
 }
 
 /// Skies behind the weather heroes. One gradient per condition family.
@@ -37,11 +40,14 @@ class Sky {
   final bool dark; // whether text on top should be light
   const Sky(this.colors, {this.dark = true});
 
-  static const clear = Sky([Color(0xFF3F86D6), Color(0xFF7DB4EA), Color(0xFFF2C99A)]);
-  static const cloudy = Sky([Color(0xFF5E6E82), Color(0xFF8B9AAC), Color(0xFFC9D0D8)]);
-  static const rain = Sky([Color(0xFF2E3D55), Color(0xFF4A5F7D), Color(0xFF7D8FA8)]);
+  /// Text on this sky. Every stop keeps white text at >= 4.5:1 (snow uses ink).
+  Color get fg => dark ? Colors.white : AppColors.ink;
+
+  static const clear = Sky([Color(0xFF2B64A8), Color(0xFF3D74B6), Color(0xFF4A7FBF)]);
+  static const cloudy = Sky([Color(0xFF4E5D72), Color(0xFF5A697E), Color(0xFF647387)]);
+  static const rain = Sky([Color(0xFF2E3D55), Color(0xFF4A5F7D), Color(0xFF5B6F8C)]);
   static const snow = Sky([Color(0xFF8FA6C2), Color(0xFFBFCFE0), Color(0xFFEDF2F7)], dark: false);
-  static const storm = Sky([Color(0xFF1E2433), Color(0xFF363F56), Color(0xFF5B6680)]);
+  static const storm = Sky([Color(0xFF1E2433), Color(0xFF363F56), Color(0xFF4B5670)]);
 
   static Sky of(String condition) {
     final c = condition.toLowerCase();
@@ -100,13 +106,13 @@ String formatTemp(num? celsius, {bool useCelsius = true, bool showUnit = false})
 
 /// Spacing scale (4pt grid).
 class Space {
-  static const double xs = 4, sm = 8, md = 12, lg = 16, xl = 20, xxl = 24, xxxl = 32;
+  static const double xxs = 2, xs = 4, sm = 8, md = 12, lg = 16, xl = 20, xxl = 24, xxxl = 32;
   static const double gutter = 20; // screen side margin
 }
 
 /// Corner radii. Concentric: inner radius = outer radius − padding.
 class Radii {
-  static const double sm = 10, md = 14, lg = 20, xl = 28;
+  static const double xs = 6, tile = 8, sm = 10, md = 14, lg = 20, xl = 28;
   static const double pill = 999;
 }
 
@@ -115,6 +121,8 @@ class Motion {
   static const Duration press = Duration(milliseconds: 110);
   static const Duration quick = Duration(milliseconds: 180);
   static const Duration base = Duration(milliseconds: 260);
+  static const Duration entrance = Duration(milliseconds: 520);
+  static const Duration slow = Duration(milliseconds: 600);
   static const Curve out = Cubic(0.23, 1, 0.32, 1); // strong ease-out
   static const Curve inOut = Cubic(0.77, 0, 0.175, 1);
   static const Curve drawer = Cubic(0.32, 0.72, 0, 1); // iOS sheet curve
@@ -136,7 +144,8 @@ class AppText {
         color: c,
       );
 
-  static TextStyle hero({Color color = AppColors.ink}) => _s(88, FontWeight.w200, -4, 1.0, color);
+  static TextStyle hero({Color color = AppColors.ink, double size = 88}) =>
+      _s(size, FontWeight.w200, -size * 0.045, 1.0, color);
   static TextStyle largeTitle({Color color = AppColors.ink}) =>
       _s(34, FontWeight.w700, -0.9, 1.12, color);
   static TextStyle title1({Color color = AppColors.ink}) => _s(28, FontWeight.w700, -0.6, 1.15, color);
@@ -154,8 +163,10 @@ class AppText {
       _s(13, weight, 0, 1.35, color);
   static TextStyle caption({Color color = AppColors.inkSecondary, FontWeight weight = FontWeight.w500}) =>
       _s(12, weight, 0.1, 1.3, color);
-  static TextStyle overline({Color color = AppColors.inkSecondary}) =>
-      _s(12, FontWeight.w600, 0.6, 1.3, color);
+  static TextStyle overline({Color color = AppColors.inkSecondary, double size = 12}) =>
+      _s(size, FontWeight.w600, 0.6, 1.3, color);
+  static TextStyle tabLabel({Color color = AppColors.inkSecondary, bool selected = false}) =>
+      _s(11, selected ? FontWeight.w600 : FontWeight.w500, 0.1, 1.2, color);
   static TextStyle numeric({Color color = AppColors.ink, double size = 17, FontWeight weight = FontWeight.w600}) =>
       _s(size, weight, -0.2, 1.2, color).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 }
