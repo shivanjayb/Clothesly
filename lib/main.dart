@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'theme/app_theme.dart';
 import 'screens/signin_screen.dart';
@@ -28,6 +30,8 @@ Future<void> main() async {
     ),
   );
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  // Flutter web keeps its accessibility tree off unless asked; screen readers need it.
+  if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
   runApp(const ClotheslyApp());
 }
 

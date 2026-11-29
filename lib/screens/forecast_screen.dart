@@ -24,6 +24,7 @@ class _ForecastScreenState extends State<ForecastScreen> {
   Map<String, dynamic>? _profile;
   WeatherData? _weather;
   bool _loading = true;
+  String? _error;
 
   bool get _celsius => _profile?['temp_unit'] != 'Fahrenheit';
 
@@ -34,15 +35,24 @@ class _ForecastScreenState extends State<ForecastScreen> {
   }
 
   Future<void> _loadAll() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final profile = await _db.getProfile();
       final weather = await _weatherService.getWeather(profile?['location'] ?? 'Seattle');
-      if (mounted) {
-        setState(() {
-          _profile = profile;
-          _weather = weather;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _profile = profile;
+        _weather = weather;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _weather = null;
+        _error = e is WeatherException ? e.message : "Couldn't load the forecast. Check your connection.";
+      });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -62,6 +72,8 @@ class _ForecastScreenState extends State<ForecastScreen> {
             child: _SkyHeader(
               weather: w,
               loading: _loading,
+              error: _error,
+              onRetry: _loadAll,
               location: w?.cityName ?? _profile?['location'] ?? 'Your location',
               celsius: _celsius,
             ),
@@ -81,7 +93,7 @@ class _ForecastScreenState extends State<ForecastScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-                child: _WearTips(daily: w.daily),
+                child: _WearTips(daily: w.daily, celsius: _celsius),
               ),
             ),
           ],
@@ -97,12 +109,16 @@ class _ForecastScreenState extends State<ForecastScreen> {
 class _SkyHeader extends StatelessWidget {
   final WeatherData? weather;
   final bool loading;
+  final String? error;
+  final VoidCallback onRetry;
   final String location;
   final bool celsius;
 
   const _SkyHeader({
     required this.weather,
     required this.loading,
+    required this.error,
+    required this.onRetry,
     required this.location,
     required this.celsius,
   });
@@ -110,14 +126,15 @@ class _SkyHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = weather;
-    final sky = Sky.of(w?.condition ?? 'clear');
-    final fg = sky.dark ? Colors.white : AppColors.ink;
-    final fgSoft = sky.dark ? Colors.white.withValues(alpha: 0.82) : AppColors.inkSecondary;
+    final sky = error != null ? Sky.cloudy : Sky.of(w?.condition ?? 'clear');
+    final fg = sky.fg;
+    final fgSoft = sky.fg;
     final top = MediaQuery.paddingOf(context).top;
+    final scale = MediaQuery.textScalerOf(context);
     final today = (w?.daily.isNotEmpty ?? false) ? w!.daily.first : null;
 
     return AnimatedContainer(
-      duration: Motion.of(context, const Duration(milliseconds: 600)),
+      duration: Motion.of(context, Motion.slow),
       curve: Motion.inOut,
       decoration: BoxDecoration(
         gradient: sky.gradient,
@@ -131,7 +148,7 @@ class _SkyHeader extends StatelessWidget {
               right: -40,
               top: top - 10,
               child: Icon(weatherIcon(w?.condition ?? 'clear'),
-                  size: 230, color: Colors.white.withValues(alpha: sky.dark ? 0.18 : 0.45)),
+                  size: 230, color: Colors.white.withValues(alpha: sky.dark ? 0.14 : 0.45)),
             ),
             Padding(
               padding: EdgeInsets.fromLTRB(Space.gutter, top + Space.xl, Space.gutter, Space.gutter),
@@ -142,14 +159,33 @@ class _SkyHeader extends StatelessWidget {
                       overflow: TextOverflow.ellipsis),
                   if (w == null)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 64),
+                      padding: const EdgeInsets.symmetric(vertical: 48),
                       child: loading
-                          ? CupertinoActivityIndicator(color: fg)
-                          : Text("Couldn't load the forecast. Pull to retry.",
-                              style: AppText.callout(color: fgSoft)),
+                          ? Semantics(label: 'Loading forecast', child: CupertinoActivityIndicator(color: fg))
+                          : Semantics(
+                              liveRegion: true,
+                              child: Column(
+                                children: [
+                                  Icon(CupertinoIcons.wifi_exclamationmark, size: 28, color: fg),
+                                  const SizedBox(height: Space.sm),
+                                  Text('Forecast unavailable', style: AppText.title3(color: fg)),
+                                  const SizedBox(height: Space.xs),
+                                  Text(error ?? "Couldn't load the forecast.",
+                                      style: AppText.callout(color: fgSoft), textAlign: TextAlign.center),
+                                  const SizedBox(height: Space.lg),
+                                  AppButton(
+                                    label: 'Try again',
+                                    variant: ButtonVariant.glass,
+                                    height: 44,
+                                    expand: false,
+                                    onPressed: onRetry,
+                                  ),
+                                ],
+                              ),
+                            ),
                     )
                   else ...[
-                    Text(formatTemp(w.temp, useCelsius: celsius), style: AppText.hero(color: fg).copyWith(fontSize: 96)),
+                    Text(formatTemp(w.temp, useCelsius: celsius), style: AppText.hero(color: fg, size: 96)),
                     Text(w.condition, style: AppText.title3(color: fgSoft)),
                     if (today != null)
                       Padding(
@@ -174,7 +210,7 @@ class _SkyHeader extends StatelessWidget {
                                   Icon(CupertinoIcons.clock, size: 13, color: fgSoft),
                                   const SizedBox(width: 6),
                                   Text('HOURLY · RAIN ${w.rainChance.round()}%',
-                                      style: AppText.overline(color: fgSoft).copyWith(fontSize: 11)),
+                                      style: AppText.overline(color: fgSoft, size: 11)),
                                 ],
                               ),
                             ),
@@ -183,7 +219,7 @@ class _SkyHeader extends StatelessWidget {
                               child: Divider(color: fg.withValues(alpha: 0.18)),
                             ),
                             SizedBox(
-                              height: 104,
+                              height: 48 + scale.scale(13 * 1.35 + 17 * 1.2),
                               child: ListView.builder(
                                 scrollDirection: Axis.horizontal,
                                 physics: const BouncingScrollPhysics(),
@@ -192,7 +228,7 @@ class _SkyHeader extends StatelessWidget {
                                 itemBuilder: (_, i) {
                                   final h = w.hourly[i];
                                   return SizedBox(
-                                    width: 64,
+                                    width: scale.scale(64).clamp(64, 96).toDouble(),
                                     child: Semantics(
                                       label: '${h.time}, ${formatTemp(h.temp, useCelsius: celsius)}, ${h.condition}',
                                       excludeSemantics: true,
@@ -255,14 +291,18 @@ class _DailyList extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: 14),
                 child: Row(
                   children: [
-                    SizedBox(width: 92, child: Text(daily[i].day, style: AppText.body(weight: FontWeight.w600))),
+                    SizedBox(
+                      width: MediaQuery.textScalerOf(context).scale(92).clamp(92, 140).toDouble(),
+                      child: Text(daily[i].day,
+                          style: AppText.body(weight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
                     Icon(weatherIcon(daily[i].condition), size: 22, color: weatherTint(daily[i].condition)),
                     const SizedBox(width: Space.md),
                     SizedBox(
-                      width: 36,
+                      width: MediaQuery.textScalerOf(context).scale(36).clamp(36, 64).toDouble(),
                       child: Text(formatTemp(daily[i].minTemp, useCelsius: celsius),
                           textAlign: TextAlign.right,
-                          style: AppText.numeric(color: AppColors.inkTertiary, weight: FontWeight.w500)),
+                          style: AppText.numeric(color: AppColors.inkSecondary, weight: FontWeight.w500)),
                     ),
                     const SizedBox(width: Space.sm),
                     Expanded(
@@ -273,7 +313,7 @@ class _DailyList extends StatelessWidget {
                     ),
                     const SizedBox(width: Space.sm),
                     SizedBox(
-                      width: 36,
+                      width: MediaQuery.textScalerOf(context).scale(36).clamp(36, 64).toDouble(),
                       child: Text(formatTemp(daily[i].maxTemp, useCelsius: celsius), style: AppText.numeric()),
                     ),
                   ],
@@ -303,7 +343,7 @@ class _RangeBar extends StatelessWidget {
         child: Stack(
           children: [
             Container(
-              decoration: BoxDecoration(color: AppColors.surfaceMuted, borderRadius: BorderRadius.circular(3)),
+              decoration: BoxDecoration(color: AppColors.surfaceMuted, borderRadius: BorderRadius.circular(Radii.pill)),
             ),
             Positioned(
               left: left,
@@ -312,8 +352,8 @@ class _RangeBar extends StatelessWidget {
               bottom: 0,
               child: Container(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(3),
-                  gradient: const LinearGradient(colors: [Color(0xFF6FA8DC), AppColors.warm]),
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                  gradient: const LinearGradient(colors: [AppColors.cold, AppColors.warm]),
                 ),
               ),
             ),
@@ -328,7 +368,8 @@ class _RangeBar extends StatelessWidget {
 
 class _WearTips extends StatelessWidget {
   final List<DailyForecast> daily;
-  const _WearTips({required this.daily});
+  final bool celsius;
+  const _WearTips({required this.daily, required this.celsius});
 
   (IconData, Color, String) _tip(DailyForecast d) {
     if (isRainy(d.condition)) return (CupertinoIcons.umbrella_fill, AppColors.rain, 'Waterproof layer and closed shoes');
@@ -340,39 +381,20 @@ class _WearTips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InsetGroupCard(
+    return InsetGroup(
+      gutter: false,
+      topGap: false,
       children: [
         for (final d in daily)
           () {
             final (icon, color, text) = _tip(d);
             return ListRow(
-              leading: IconTile(icon, color: color),
-              title: d.day,
+              leading: ExcludeSemantics(child: IconTile(icon, color: color)),
+              title: '${d.day} · up to ${formatTemp(d.maxTemp, useCelsius: celsius)}',
               subtitle: text,
             );
           }(),
       ],
-    );
-  }
-}
-
-/// Grouped rows inside a card (no outer gutter — caller supplies it).
-class InsetGroupCard extends StatelessWidget {
-  final List<Widget> children;
-  const InsetGroupCard({super.key, required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    return SurfaceCard(
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const Padding(padding: EdgeInsets.only(left: 58), child: Divider()),
-            children[i],
-          ],
-        ],
-      ),
     );
   }
 }

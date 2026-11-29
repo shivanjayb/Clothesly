@@ -3,11 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../main.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
-import 'signin_screen.dart' show AuthHero, LegalNote;
+import 'signin_screen.dart' show AuthHero, LegalNote, goToApp, validateEmail;
 
 class CreateAccountScreen extends StatefulWidget {
   const CreateAccountScreen({super.key});
@@ -21,52 +20,77 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   final _pass2Ctrl = TextEditingController();
+  final _focus = List.generate(4, (_) => FocusNode());
   bool _loading = false;
-  String? _error;
+  bool _awaitingConfirmation = false;
+  final Map<String, String?> _errors = {};
+  String? _formError;
   final _authService = AuthService();
 
   @override
   void dispose() {
-    _nameCtrl.dispose();
-    _emailCtrl.dispose();
-    _passCtrl.dispose();
-    _pass2Ctrl.dispose();
+    for (final c in [_nameCtrl, _emailCtrl, _passCtrl, _pass2Ctrl]) {
+      c.dispose();
+    }
+    for (final f in _focus) {
+      f.dispose();
+    }
     super.dispose();
   }
 
-  void _fail(String message) {
-    setState(() => _error = message);
-    HapticFeedback.heavyImpact();
+  void _clear(String key) {
+    if (_errors[key] != null || _formError != null) {
+      setState(() {
+        _errors[key] = null;
+        _formError = null;
+      });
+    }
   }
 
   Future<void> _signUp() async {
+    if (_loading) return;
     final name = _nameCtrl.text.trim();
     final email = _emailCtrl.text.trim();
-    final pass = _passCtrl.text.trim();
-    final pass2 = _pass2Ctrl.text.trim();
+    final pass = _passCtrl.text; // never trim passwords
+    final pass2 = _pass2Ctrl.text;
 
-    if (name.isEmpty || email.isEmpty || pass.isEmpty) return _fail('Fill in your name, email and a password.');
-    if (pass.length < 6) return _fail('Use at least 6 characters for your password.');
-    if (pass != pass2) return _fail('The two passwords don’t match.');
+    final errors = <String, String?>{
+      'name': name.isEmpty ? 'Enter your name.' : null,
+      'email': validateEmail(email),
+      'pass': pass.length < 6 ? 'Use at least 6 characters.' : null,
+      'pass2': pass2 != pass ? 'Passwords don’t match.' : null,
+    };
+    final firstInvalid = ['name', 'email', 'pass', 'pass2'].indexWhere((k) => errors[k] != null);
+    if (firstInvalid != -1) {
+      setState(() {
+        _errors
+          ..clear()
+          ..addAll(errors);
+        _formError = null;
+      });
+      HapticFeedback.heavyImpact();
+      _focus[firstInvalid].requestFocus();
+      return;
+    }
 
     setState(() {
       _loading = true;
-      _error = null;
+      _errors.clear();
+      _formError = null;
     });
     try {
-      await _authService.client.auth.signUp(email: email, password: pass, data: {'full_name': name});
+      final res = await _authService.client.auth.signUp(email: email, password: pass, data: {'full_name': name});
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Account created. Check your email to confirm it.')),
-      );
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const MainShell()),
-        (route) => false,
-      );
+      if (res.session != null) {
+        goToApp(context); // email confirmation is off: signed in straight away
+      } else {
+        setState(() => _awaitingConfirmation = true); // must confirm before signing in
+      }
     } on AuthException catch (e) {
-      _fail(e.message);
+      if (mounted) setState(() => _formError = e.message);
+      HapticFeedback.heavyImpact();
     } catch (_) {
-      _fail("Couldn't create your account. Check your connection and try again.");
+      if (mounted) setState(() => _formError = "Couldn't create your account. Check your connection and try again.");
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -78,113 +102,127 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       backgroundColor: AppColors.canvas,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
-        child: CustomScrollView(
-          physics: const ClampingScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: AuthHero(
-                height: 260,
-                headline: 'Your closet, matched\nto every forecast.',
-                leading: IconCircleButton(
-                  icon: CupertinoIcons.chevron_back,
-                  onDark: true,
-                  semanticLabel: 'Back to sign in',
-                  onPressed: () => Navigator.of(context).maybePop(),
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(Space.xxl, Space.xxl, Space.xxl, 0),
-                child: AutofillGroup(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('Create account', style: AppText.title1()),
-                      const SizedBox(height: Space.xxl),
-                      AppTextField(
-                        label: 'Name',
-                        controller: _nameCtrl,
-                        hint: 'First and last name',
-                        capitalization: TextCapitalization.words,
-                        autofillHints: const [AutofillHints.name],
-                        textInputAction: TextInputAction.next,
-                      ),
-                      const SizedBox(height: Space.lg),
-                      AppTextField(
-                        label: 'Email',
-                        controller: _emailCtrl,
-                        hint: 'you@example.com',
-                        keyboardType: TextInputType.emailAddress,
-                        autofillHints: const [AutofillHints.email],
-                        textInputAction: TextInputAction.next,
-                      ),
-                      const SizedBox(height: Space.lg),
-                      AppTextField(
-                        label: 'Password',
-                        controller: _passCtrl,
-                        obscure: true,
-                        showVisibilityToggle: true,
-                        helper: 'At least 6 characters.',
-                        autofillHints: const [AutofillHints.newPassword],
-                        textInputAction: TextInputAction.next,
-                      ),
-                      const SizedBox(height: Space.lg),
-                      AppTextField(
-                        label: 'Confirm password',
-                        controller: _pass2Ctrl,
-                        obscure: true,
-                        showVisibilityToggle: true,
-                        autofillHints: const [AutofillHints.newPassword],
-                        textInputAction: TextInputAction.go,
-                        onSubmitted: (_) => _signUp(),
-                      ),
-                      AnimatedSize(
-                        duration: Motion.of(context, Motion.quick),
-                        curve: Motion.out,
-                        child: _error == null
-                            ? const SizedBox(width: double.infinity)
-                            : Padding(
-                                padding: const EdgeInsets.only(top: Space.md),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Icon(CupertinoIcons.exclamationmark_circle_fill,
-                                        size: 16, color: AppColors.danger),
-                                    const SizedBox(width: 6),
-                                    Expanded(child: Text(_error!, style: AppText.footnote(color: AppColors.danger))),
-                                  ],
-                                ),
-                              ),
-                      ),
-                      const SizedBox(height: Space.xxl),
-                      AppButton(label: 'Create account', loading: _loading, onPressed: _signUp),
-                      const SizedBox(height: Space.md),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text('Already have an account?', style: AppText.callout(color: AppColors.inkSecondary)),
-                          Pressable(
-                            onTap: () => Navigator.of(context).maybePop(),
-                            semanticLabel: 'Sign in',
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-                              child: Text('Sign in',
-                                  style: AppText.callout(color: AppColors.accent, weight: FontWeight.w600)),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: Space.md),
-                      const LegalNote(prefix: 'By creating an account, you agree to the'),
-                      SizedBox(height: MediaQuery.paddingOf(context).bottom + Space.xxl),
-                    ],
+        child: ContentWidth(
+          child: CustomScrollView(
+            physics: const ClampingScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: AuthHero(
+                  height: 260,
+                  headline: 'Your closet, matched\nto every forecast.',
+                  leading: IconCircleButton(
+                    icon: CupertinoIcons.chevron_back,
+                    onDark: true,
+                    semanticLabel: 'Back to sign in',
+                    onPressed: () => Navigator.of(context).maybePop(),
                   ),
                 ),
               ),
-            ),
-          ],
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.xxl, Space.xxl, Space.xxl, 0),
+                  child: _awaitingConfirmation ? _confirmation() : _form(),
+                ),
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _confirmation() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(header: true, child: Text('Check your inbox', style: AppText.title1())),
+        const SizedBox(height: Space.lg),
+        FormMessage(
+          'We sent a confirmation link to ${_emailCtrl.text.trim()}. Open it, then sign in to start saving your wardrobe.',
+          isError: false,
+        ),
+        const SizedBox(height: Space.xxl),
+        AppButton(label: 'Back to sign in', onPressed: () => Navigator.of(context).maybePop()),
+        SizedBox(height: MediaQuery.paddingOf(context).bottom + Space.xxl),
+      ],
+    );
+  }
+
+  Widget _form() {
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(header: true, child: Text('Create account', style: AppText.title1())),
+          const SizedBox(height: Space.xxl),
+          AppTextField(
+            label: 'Name',
+            controller: _nameCtrl,
+            focusNode: _focus[0],
+            hint: 'First and last name',
+            capitalization: TextCapitalization.words,
+            autofillHints: const [AutofillHints.name],
+            textInputAction: TextInputAction.next,
+            error: _errors['name'],
+            onChanged: (_) => _clear('name'),
+            onSubmitted: (_) => _focus[1].requestFocus(),
+          ),
+          const SizedBox(height: Space.lg),
+          AppTextField(
+            label: 'Email',
+            controller: _emailCtrl,
+            focusNode: _focus[1],
+            hint: 'you@example.com',
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            textInputAction: TextInputAction.next,
+            error: _errors['email'],
+            onChanged: (_) => _clear('email'),
+            onSubmitted: (_) => _focus[2].requestFocus(),
+          ),
+          const SizedBox(height: Space.lg),
+          AppTextField(
+            label: 'Password',
+            controller: _passCtrl,
+            focusNode: _focus[2],
+            obscure: true,
+            showVisibilityToggle: true,
+            helper: 'At least 6 characters.',
+            autofillHints: const [AutofillHints.newPassword],
+            textInputAction: TextInputAction.next,
+            error: _errors['pass'],
+            onChanged: (_) => _clear('pass'),
+            onSubmitted: (_) => _focus[3].requestFocus(),
+          ),
+          const SizedBox(height: Space.lg),
+          AppTextField(
+            label: 'Confirm password',
+            controller: _pass2Ctrl,
+            focusNode: _focus[3],
+            obscure: true,
+            showVisibilityToggle: true,
+            autofillHints: const [AutofillHints.newPassword],
+            textInputAction: TextInputAction.go,
+            error: _errors['pass2'],
+            onChanged: (_) => _clear('pass2'),
+            onSubmitted: (_) => _signUp(),
+          ),
+          if (_formError != null) ...[
+            const SizedBox(height: Space.lg),
+            FormMessage(_formError!),
+          ],
+          const SizedBox(height: Space.xxl),
+          AppButton(label: 'Create account', loading: _loading, onPressed: _signUp),
+          const SizedBox(height: Space.md),
+          AppButton(
+            label: 'I already have an account',
+            variant: ButtonVariant.secondary,
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          const SizedBox(height: Space.lg),
+          const LegalNote(prefix: 'By creating an account, you agree to the'),
+          SizedBox(height: MediaQuery.paddingOf(context).bottom + Space.xxl),
+        ],
       ),
     );
   }
