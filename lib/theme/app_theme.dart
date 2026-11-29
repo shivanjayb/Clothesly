@@ -1,133 +1,212 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/services.dart';
 
+/// Clothesly design tokens.
+///
+/// Direction: calm, iOS-native. A warm paper canvas, ink text, one clay
+/// accent, and weather-tinted skies that the Liquid Glass chrome floats over.
+/// Every value here is deliberate; screens must not hardcode colours.
 class AppColors {
-  // Primary brand colors
-  static const Color primary = Color(0xFF8A5100);
-  static const Color primaryContainer = Color(0xFFFF9900);
-  static const Color onPrimary = Color(0xFFFFFFFF);
-  static const Color onPrimaryContainer = Color(0xFF653A00);
+  // Canvas & surfaces
+  static const Color canvas = Color(0xFFF3F1ED);
+  static const Color surface = Color(0xFFFFFFFF);
+  static const Color surfaceMuted = Color(0xFFECE9E3);
+  static const Color hairline = Color(0xFFE2DED6);
 
-  // Surface colors
-  static const Color surface = Color(0xFFF7FAFA);
-  static const Color surfaceContainer = Color(0xFFEBEEEE);
-  static const Color surfaceContainerLow = Color(0xFFF1F4F4);
-  static const Color surfaceContainerHigh = Color(0xFFE6E9E9);
-  static const Color surfaceContainerHighest = Color(0xFFE0E3E3);
-  static const Color surfaceContainerLowest = Color(0xFFFFFFFF);
-  static const Color surfaceDim = Color(0xFFD7DBDB);
-  static const Color surfaceBright = Color(0xFFF7FAFA);
-  static const Color surfaceVariant = Color(0xFFE0E3E3);
+  // Ink (text)
+  static const Color ink = Color(0xFF15171C);
+  static const Color inkSecondary = Color(0xFF5D6168);
+  static const Color inkTertiary = Color(0xFF8C9097);
 
-  // On-surface colors
-  static const Color onSurface = Color(0xFF181C1D);
-  static const Color onSurfaceVariant = Color(0xFF554434);
-  static const Color onBackground = Color(0xFF181C1D);
+  // Accent (clay) — used sparingly: selection, links, one highlight per screen.
+  static const Color accent = Color(0xFFB9502A);
+  static const Color accentSoft = Color(0xFFF6E5DB);
 
-  // Secondary
-  static const Color secondary = Color(0xFF535F70);
-  static const Color secondaryContainer = Color(0xFFD4E1F5);
-  static const Color onSecondary = Color(0xFFFFFFFF);
-  static const Color onSecondaryContainer = Color(0xFF576474);
+  // Semantic
+  static const Color success = Color(0xFF2F7D5B);
+  static const Color danger = Color(0xFFC0362C);
+  static const Color cold = Color(0xFF3A74BE);
+  static const Color warm = Color(0xFFD27A22);
+  static const Color rain = Color(0xFF3B6FB6);
+}
 
-  // Tertiary
-  static const Color tertiary = Color(0xFF595F68);
-  static const Color tertiaryContainer = Color(0xFFACB2BD);
-  static const Color onTertiary = Color(0xFFFFFFFF);
-  static const Color onTertiaryContainer = Color(0xFF3F454E);
+/// Skies behind the weather heroes. One gradient per condition family.
+class Sky {
+  final List<Color> colors;
+  final bool dark; // whether text on top should be light
+  const Sky(this.colors, {this.dark = true});
 
-  // Background / scaffold
-  static const Color background = Color(0xFFF7FAFA);
-  static const Color scaffoldBg = Color(0xFFEAEDED);
+  static const clear = Sky([Color(0xFF3F86D6), Color(0xFF7DB4EA), Color(0xFFF2C99A)]);
+  static const cloudy = Sky([Color(0xFF5E6E82), Color(0xFF8B9AAC), Color(0xFFC9D0D8)]);
+  static const rain = Sky([Color(0xFF2E3D55), Color(0xFF4A5F7D), Color(0xFF7D8FA8)]);
+  static const snow = Sky([Color(0xFF8FA6C2), Color(0xFFBFCFE0), Color(0xFFEDF2F7)], dark: false);
+  static const storm = Sky([Color(0xFF1E2433), Color(0xFF363F56), Color(0xFF5B6680)]);
 
-  // Outline
-  static const Color outline = Color(0xFF887361);
-  static const Color outlineVariant = Color(0xFFDBC2AD);
+  static Sky of(String condition) {
+    final c = condition.toLowerCase();
+    if (c.contains('thunder') || c.contains('storm')) return storm;
+    if (c.contains('snow') || c.contains('sleet') || c.contains('ice')) return snow;
+    if (c.contains('rain') || c.contains('drizzle') || c.contains('shower')) return rain;
+    if (c.contains('cloud') || c.contains('overcast') || c.contains('mist') || c.contains('fog')) {
+      return cloudy;
+    }
+    return clear;
+  }
 
-  // Error
-  static const Color error = Color(0xFFBA1A1A);
-  static const Color errorContainer = Color(0xFFFFDAD6);
-  static const Color onError = Color(0xFFFFFFFF);
-  static const Color onErrorContainer = Color(0xFF93000A);
+  Gradient get gradient => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: colors,
+      );
+}
 
-  // App-specific
-  static const Color appBarBg = Color(0xFF232F3E);
-  static const Color orange = Color(0xFFFF9900);
-  static const Color cardBorder = Color(0xFFD5D9D9);
-  static const Color inputBorder = Color(0xFF888C8C);
-  static const Color linkColor = Color(0xFF0066C0);
-  static const Color divider = Color(0xFFE7E7E7);
-  static const Color teal = Color(0xFF007185);
-  static const Color alertBg = Color(0xFFFEF5F1);
-  static const Color alertBorder = Color(0xFFF5C0B8);
+IconData weatherIcon(String condition, {bool filled = true}) {
+  final c = condition.toLowerCase();
+  if (c.contains('thunder') || c.contains('storm')) return CupertinoIcons.cloud_bolt_rain_fill;
+  if (c.contains('snow') || c.contains('sleet')) return CupertinoIcons.cloud_snow_fill;
+  if (c.contains('rain') || c.contains('drizzle') || c.contains('shower')) {
+    return CupertinoIcons.cloud_rain_fill;
+  }
+  if (c.contains('fog') || c.contains('mist')) return CupertinoIcons.cloud_fog_fill;
+  if (c.contains('partly')) return CupertinoIcons.cloud_sun_fill;
+  if (c.contains('cloud') || c.contains('overcast')) return CupertinoIcons.cloud_fill;
+  return CupertinoIcons.sun_max_fill;
+}
+
+Color weatherTint(String condition) {
+  final c = condition.toLowerCase();
+  if (c.contains('rain') || c.contains('drizzle') || c.contains('shower') || c.contains('storm')) {
+    return AppColors.rain;
+  }
+  if (c.contains('cloud') || c.contains('overcast') || c.contains('fog') || c.contains('mist')) {
+    return AppColors.inkSecondary;
+  }
+  if (c.contains('snow')) return AppColors.cold;
+  return AppColors.warm;
+}
+
+bool isRainy(String condition) {
+  final c = condition.toLowerCase();
+  return c.contains('rain') || c.contains('drizzle') || c.contains('shower') || c.contains('storm');
+}
+
+/// Temperatures arrive in Celsius; honour the user's unit preference.
+String formatTemp(num? celsius, {bool useCelsius = true, bool showUnit = false}) {
+  if (celsius == null) return '–';
+  final v = useCelsius ? celsius : celsius * 9 / 5 + 32;
+  return '${v.round()}°${showUnit ? (useCelsius ? 'C' : 'F') : ''}';
+}
+
+/// Spacing scale (4pt grid).
+class Space {
+  static const double xs = 4, sm = 8, md = 12, lg = 16, xl = 20, xxl = 24, xxxl = 32;
+  static const double gutter = 20; // screen side margin
+}
+
+/// Corner radii. Concentric: inner radius = outer radius − padding.
+class Radii {
+  static const double sm = 10, md = 14, lg = 20, xl = 28;
+  static const double pill = 999;
+}
+
+/// Motion. Critically damped, fast, interruptible.
+class Motion {
+  static const Duration press = Duration(milliseconds: 110);
+  static const Duration quick = Duration(milliseconds: 180);
+  static const Duration base = Duration(milliseconds: 260);
+  static const Curve out = Cubic(0.23, 1, 0.32, 1); // strong ease-out
+  static const Curve inOut = Cubic(0.77, 0, 0.175, 1);
+  static const Curve drawer = Cubic(0.32, 0.72, 0, 1); // iOS sheet curve
+
+  /// Respect Reduce Motion: collapse movement to an instant change.
+  static Duration of(BuildContext context, Duration d) =>
+      MediaQuery.maybeDisableAnimationsOf(context) == true ? Duration.zero : d;
+}
+
+/// Type ramp — system font (SF Pro on iOS) with size-specific tracking:
+/// tighter as it grows, neutral for body.
+class AppText {
+  static TextStyle _s(double size, FontWeight w, double tracking, double height, Color c) =>
+      TextStyle(
+        fontSize: size,
+        fontWeight: w,
+        letterSpacing: tracking,
+        height: height,
+        color: c,
+      );
+
+  static TextStyle hero({Color color = AppColors.ink}) => _s(88, FontWeight.w200, -4, 1.0, color);
+  static TextStyle largeTitle({Color color = AppColors.ink}) =>
+      _s(34, FontWeight.w700, -0.9, 1.12, color);
+  static TextStyle title1({Color color = AppColors.ink}) => _s(28, FontWeight.w700, -0.6, 1.15, color);
+  static TextStyle title2({Color color = AppColors.ink}) => _s(22, FontWeight.w600, -0.4, 1.2, color);
+  static TextStyle title3({Color color = AppColors.ink}) => _s(19, FontWeight.w600, -0.3, 1.25, color);
+  static TextStyle headline({Color color = AppColors.ink}) =>
+      _s(17, FontWeight.w600, -0.2, 1.3, color);
+  static TextStyle body({Color color = AppColors.ink, FontWeight weight = FontWeight.w400}) =>
+      _s(16, weight, -0.15, 1.4, color);
+  static TextStyle callout({Color color = AppColors.ink, FontWeight weight = FontWeight.w400}) =>
+      _s(15, weight, -0.1, 1.35, color);
+  static TextStyle subhead({Color color = AppColors.inkSecondary, FontWeight weight = FontWeight.w400}) =>
+      _s(14, weight, -0.05, 1.35, color);
+  static TextStyle footnote({Color color = AppColors.inkSecondary, FontWeight weight = FontWeight.w400}) =>
+      _s(13, weight, 0, 1.35, color);
+  static TextStyle caption({Color color = AppColors.inkSecondary, FontWeight weight = FontWeight.w500}) =>
+      _s(12, weight, 0.1, 1.3, color);
+  static TextStyle overline({Color color = AppColors.inkSecondary}) =>
+      _s(12, FontWeight.w600, 0.6, 1.3, color);
+  static TextStyle numeric({Color color = AppColors.ink, double size = 17, FontWeight weight = FontWeight.w600}) =>
+      _s(size, weight, -0.2, 1.2, color).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 }
 
 class AppTheme {
   static ThemeData get theme {
-    final base = ThemeData(
+    const scheme = ColorScheme(
+      brightness: Brightness.light,
+      primary: AppColors.ink,
+      onPrimary: Colors.white,
+      secondary: AppColors.accent,
+      onSecondary: Colors.white,
+      error: AppColors.danger,
+      onError: Colors.white,
+      surface: AppColors.surface,
+      onSurface: AppColors.ink,
+      surfaceContainerHighest: AppColors.surfaceMuted,
+      outline: AppColors.hairline,
+      outlineVariant: AppColors.hairline,
+    );
+
+    return ThemeData(
       useMaterial3: true,
-      colorScheme: const ColorScheme(
-        brightness: Brightness.light,
-        primary: AppColors.primary,
-        onPrimary: AppColors.onPrimary,
-        primaryContainer: AppColors.primaryContainer,
-        onPrimaryContainer: AppColors.onPrimaryContainer,
-        secondary: AppColors.secondary,
-        onSecondary: AppColors.onSecondary,
-        secondaryContainer: AppColors.secondaryContainer,
-        onSecondaryContainer: AppColors.onSecondaryContainer,
-        tertiary: AppColors.tertiary,
-        onTertiary: AppColors.onTertiary,
-        tertiaryContainer: AppColors.tertiaryContainer,
-        onTertiaryContainer: AppColors.onTertiaryContainer,
-        error: AppColors.error,
-        onError: AppColors.onError,
-        errorContainer: AppColors.errorContainer,
-        onErrorContainer: AppColors.onErrorContainer,
-        surface: AppColors.surface,
-        onSurface: AppColors.onSurface,
-        surfaceContainerHighest: AppColors.surfaceContainerHighest,
-        outline: AppColors.outline,
-        outlineVariant: AppColors.outlineVariant,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: AppColors.canvas,
+      splashFactory: NoSplash.splashFactory, // feedback comes from press-scale, not ink ripples
+      highlightColor: Colors.transparent,
+      platform: TargetPlatform.iOS,
+      textSelectionTheme: const TextSelectionThemeData(
+        cursorColor: AppColors.accent,
+        selectionColor: AppColors.accentSoft,
+        selectionHandleColor: AppColors.accent,
       ),
-      scaffoldBackgroundColor: AppColors.scaffoldBg,
-      fontFamily: GoogleFonts.inter().fontFamily,
-      appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.appBarBg,
-        foregroundColor: Colors.white,
+      progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.ink),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.ink,
+        contentTextStyle: AppText.callout(color: Colors.white),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
         elevation: 0,
-        titleTextStyle: GoogleFonts.inter(
-          color: Colors.white,
-          fontSize: 20,
-          fontWeight: FontWeight.w900,
-          letterSpacing: -0.5,
-        ),
+      ),
+      dividerTheme: const DividerThemeData(color: AppColors.hairline, thickness: 0.5, space: 0.5),
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+      }),
+      appBarTheme: const AppBarTheme(
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
       ),
     );
-    return base;
   }
 }
-
-// Text style helpers
-TextStyle headlineLg({Color color = AppColors.onSurface}) =>
-    GoogleFonts.inter(fontSize: 24, fontWeight: FontWeight.w700, color: color, height: 1.33);
-
-TextStyle headlineMd({Color color = AppColors.onSurface}) =>
-    GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w700, color: color, height: 1.33);
-
-TextStyle bodyMd({Color color = AppColors.onSurface, FontWeight weight = FontWeight.w400}) =>
-    GoogleFonts.inter(fontSize: 14, fontWeight: weight, color: color, height: 1.43);
-
-TextStyle bodySm({Color color = AppColors.onSurface, FontWeight weight = FontWeight.w400}) =>
-    GoogleFonts.inter(fontSize: 12, fontWeight: weight, color: color, height: 1.33);
-
-TextStyle labelBold({Color color = AppColors.onSurface, FontWeight weight = FontWeight.w700}) =>
-    GoogleFonts.inter(fontSize: 12, fontWeight: weight, color: color, height: 1.33);
-
-TextStyle labelCaps({Color color = AppColors.secondary}) =>
-    GoogleFonts.inter(
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        color: color,
-        letterSpacing: 0.55,
-        height: 1.27);

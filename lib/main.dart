@@ -9,7 +9,6 @@ import 'screens/profile_screen.dart';
 import 'widgets/bottom_nav.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'services/auth_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,10 +21,13 @@ Future<void> main() async {
 
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
-      statusBarColor: Color(0xFF232F3E),
-      statusBarIconBrightness: Brightness.light,
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
     ),
   );
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(const ClotheslyApp());
 }
 
@@ -62,9 +64,25 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 200),
-      child: _buildScreen(),
+    return Scaffold(
+      backgroundColor: AppColors.canvas,
+      extendBody: true,
+      resizeToAvoidBottomInset: false,
+      body: AnimatedSwitcher(
+        duration: Motion.of(context, Motion.base),
+        switchInCurve: Motion.out,
+        switchOutCurve: Motion.out,
+        // Fade-through with a hint of scale: the new tab settles into place.
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.985, end: 1).animate(anim),
+            child: child,
+          ),
+        ),
+        child: _buildScreen(),
+      ),
+      bottomNavigationBar: ClotheslyBottomNav(activeTab: _activeTab, onTap: _onNavTap),
     );
   }
 

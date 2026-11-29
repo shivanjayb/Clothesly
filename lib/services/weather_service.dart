@@ -91,7 +91,10 @@ class WeatherService {
           ));
         }
         
-        final cityName = data['request'][0]['query'] ?? '${area['areaName'][0]['value']}, ${area['country'][0]['value']}';
+        // wttr.in echoes coordinate lookups as "Lat 47.60 and Lon -122.33"; show the place name instead.
+        final query = data['request'][0]['query'] as String?;
+        final areaName = '${area['areaName'][0]['value']}, ${area['country'][0]['value']}';
+        final cityName = (query == null || query.startsWith('Lat ')) ? areaName : query;
         
         return WeatherData(
           temp: double.parse(current['temp_C']),

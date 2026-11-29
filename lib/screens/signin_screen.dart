@@ -1,11 +1,17 @@
-import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../theme/app_theme.dart';
-import 'create_account_screen.dart';
+
 import '../main.dart';
 import '../services/auth_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ui.dart';
+import 'create_account_screen.dart';
+
+const _heroImage =
+    'https://lh3.googleusercontent.com/aida-public/AB6AXuDC0MVMcKspyDH3ggtVbJv_aUEpopy7V-Ut89E57t_jVk4phUdOxHHmOt9X5K0q0N1W0MqhI_zuXpgRmCEfJzEF6ww9xvwrOYrKDG1Lh630U8AUMfsOODLmVJkAm44zik79RKemTnVdmhpiyK7zZ-JEPGgDKpevayQSaPrCV1GBofitT1DK1y-aOEdG9f0zArhw6rMQpSNf-Q_qr_he2GsjGI9fr0Z3NsGLRVghSY_d5XkixyaBjNbezppLysYn-1wQQLvTW1D-Ejg';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -17,8 +23,8 @@ class SignInScreen extends StatefulWidget {
 class _SignInScreenState extends State<SignInScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
-  bool _obscure = true;
   bool _loading = false;
+  String? _error;
   final _authService = AuthService();
 
   @override
@@ -31,460 +37,293 @@ class _SignInScreenState extends State<SignInScreen> {
   Future<void> _signIn() async {
     final email = _emailCtrl.text.trim();
     final password = _passCtrl.text.trim();
-
     if (email.isEmpty || password.isEmpty) {
-      _showError('Please enter email and password');
+      setState(() => _error = 'Enter your email and password.');
+      HapticFeedback.heavyImpact();
       return;
     }
 
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       await _authService.signIn(email, password);
       if (mounted) _goToMain();
     } on AuthException catch (e) {
-      _showError(e.message);
-    } catch (e) {
-      _showError('An unexpected error occurred');
+      setState(() => _error = e.message);
+      HapticFeedback.heavyImpact();
+    } catch (_) {
+      setState(() => _error = "Couldn't sign in. Check your connection and try again.");
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.red.shade800,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
   void _goToMain() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const MainShell()),
-    );
+    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const MainShell()));
   }
 
   void _goToCreate() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const CreateAccountScreen()),
-    );
+    Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const CreateAccountScreen()));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFEAEDED),
-      body: Column(
-        children: [
-          // Header
-          Container(
-            color: AppColors.appBarBg,
-            width: double.infinity,
-            height: 56 + MediaQuery.of(context).padding.top,
-            padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
-            child: Center(
-              child: Text(
-                'Clothesly',
-                style: GoogleFonts.inter(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.5,
-                ),
-              ),
-            ),
-          ),
-          // Body
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
-              child: Column(
-                children: [
-                  // Sign-in card
-                  _Card(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Sign in for personalized outfit suggestions',
-                          style: headlineLg(color: const Color(0xFF111111)),
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Email
-                        _FieldLabel('Email or mobile phone number'),
-                        const SizedBox(height: 4),
-                        _AuthInput(controller: _emailCtrl),
-                        const SizedBox(height: 16),
-
-                        // Password
-                        _FieldLabel('Password'),
-                        const SizedBox(height: 4),
-                        _AuthInput(
-                          controller: _passCtrl,
-                          obscureText: _obscure,
-                          suffix: GestureDetector(
-                            onTap: () => setState(() => _obscure = !_obscure),
-                            child: Icon(
-                              _obscure ? Icons.visibility_off : Icons.visibility,
-                              size: 18,
-                              color: AppColors.secondary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Continue button
-                        _OrangeButton(
-                          label: _loading ? 'Signing in...' : 'Continue',
-                          onTap: _loading ? () {} : _signIn,
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Legal
-                        Text.rich(
-                          TextSpan(
-                            style: bodySm(color: const Color(0xFF111111)),
-                            children: [
-                              const TextSpan(
-                                  text: "By continuing, you agree to Clothesly's "),
-                              TextSpan(
-                                text: 'Conditions of Use',
-                                style: bodySm(color: AppColors.linkColor),
-                              ),
-                              const TextSpan(text: ' and '),
-                              TextSpan(
-                                text: 'Privacy Notice',
-                                style: bodySm(color: AppColors.linkColor),
-                              ),
-                              const TextSpan(text: '.'),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Divider
-                        _OrDivider(),
-                        const SizedBox(height: 16),
-
-                        // Google
-                        _SocialButton(
-                          icon: Icons.g_mobiledata,
-                          label: 'Continue with Google',
-                          onTap: _goToMain,
-                        ),
-                        const SizedBox(height: 10),
-
-                        // Apple
-                        _AppleButton(onTap: _goToMain),
-
-                        const SizedBox(height: 32),
-                        const Divider(color: Color(0xFFE7E7E7)),
-                        const SizedBox(height: 20),
-
-                        // Skip
-                        _OutlinedBtn(label: 'Skip for now', onTap: _goToMain),
-                        const SizedBox(height: 16),
-                        Center(
-                          child: Text('New to Clothesly?',
-                              style: bodySm(color: const Color(0xFF767676))),
-                        ),
-                        const SizedBox(height: 8),
-                        _OutlinedBtn(
-                            label: 'Create your account', onTap: _goToCreate),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // Hero image card
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: SizedBox(
-                      height: 192,
-                      width: double.infinity,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          CachedNetworkImage(
-                            imageUrl:
-                                'https://lh3.googleusercontent.com/aida-public/AB6AXuDC0MVMcKspyDH3ggtVbJv_aUEpopy7V-Ut89E57t_jVk4phUdOxHHmOt9X5K0q0N1W0MqhI_zuXpgRmCEfJzEF6ww9xvwrOYrKDG1Lh630U8AUMfsOODLmVJkAm44zik79RKemTnVdmhpiyK7zZ-JEPGgDKpevayQSaPrCV1GBofitT1DK1y-aOEdG9f0zArhw6rMQpSNf-Q_qr_he2GsjGI9fr0Z3NsGLRVghSY_d5XkixyaBjNbezppLysYn-1wQQLvTW1D-Ejg',
-                            fit: BoxFit.cover,
-                            placeholder: (_, __) => Container(
-                                color: AppColors.surfaceContainerHigh),
-                            errorWidget: (_, __, ___) =>
-                                Container(color: AppColors.surfaceContainerHigh),
-                          ),
-                          Positioned(
-                            bottom: 0,
-                            left: 0,
-                            right: 0,
-                            child: Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: const BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.bottomCenter,
-                                  end: Alignment.topCenter,
-                                  colors: [
-                                    Color(0x99000000),
-                                    Colors.transparent
+      backgroundColor: AppColors.canvas,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: CustomScrollView(
+          physics: const ClampingScrollPhysics(),
+          slivers: [
+            const SliverToBoxAdapter(child: AuthHero(headline: 'Dress for the weather\nyou’ll actually get.')),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(Space.xxl, Space.xxl, Space.xxl, 0),
+                child: AutofillGroup(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('Sign in', style: AppText.title1()),
+                      const SizedBox(height: 4),
+                      Text('Get outfit picks for your forecast and your closet.', style: AppText.subhead()),
+                      const SizedBox(height: Space.xxl),
+                      AppTextField(
+                        label: 'Email',
+                        controller: _emailCtrl,
+                        hint: 'you@example.com',
+                        keyboardType: TextInputType.emailAddress,
+                        autofillHints: const [AutofillHints.email],
+                        textInputAction: TextInputAction.next,
+                      ),
+                      const SizedBox(height: Space.lg),
+                      AppTextField(
+                        label: 'Password',
+                        controller: _passCtrl,
+                        obscure: true,
+                        showVisibilityToggle: true,
+                        autofillHints: const [AutofillHints.password],
+                        textInputAction: TextInputAction.go,
+                        onSubmitted: (_) => _signIn(),
+                      ),
+                      AnimatedSize(
+                        duration: Motion.of(context, Motion.quick),
+                        curve: Motion.out,
+                        child: _error == null
+                            ? const SizedBox(width: double.infinity)
+                            : Padding(
+                                padding: const EdgeInsets.only(top: Space.md),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(CupertinoIcons.exclamationmark_circle_fill,
+                                        size: 16, color: AppColors.danger),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(_error!, style: AppText.footnote(color: AppColors.danger)),
+                                    ),
                                   ],
                                 ),
                               ),
-                              child: Text(
-                                'Your weather-ready wardrobe awaits.',
-                                style: headlineMd(color: Colors.white),
-                              ),
+                      ),
+                      const SizedBox(height: Space.xxl),
+                      AppButton(label: 'Continue', loading: _loading, onPressed: _signIn),
+                      const SizedBox(height: Space.xl),
+                      const _OrDivider(),
+                      const SizedBox(height: Space.xl),
+                      _SocialButton(
+                        label: 'Continue with Apple',
+                        icon: Icons.apple,
+                        dark: true,
+                        onTap: _goToMain,
+                      ),
+                      const SizedBox(height: Space.md),
+                      _SocialButton(
+                        label: 'Continue with Google',
+                        icon: Icons.g_mobiledata_rounded,
+                        onTap: _goToMain,
+                      ),
+                      const SizedBox(height: Space.xxl),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('New to Clothesly?', style: AppText.callout(color: AppColors.inkSecondary)),
+                          Pressable(
+                            onTap: _goToCreate,
+                            semanticLabel: 'Create an account',
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+                              child: Text('Create an account',
+                                  style: AppText.callout(color: AppColors.accent, weight: FontWeight.w600)),
                             ),
                           ),
                         ],
                       ),
-                    ),
+                      Center(
+                        child: Pressable(
+                          onTap: _goToMain,
+                          semanticLabel: 'Skip for now',
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            child: Text('Skip for now', style: AppText.subhead(weight: FontWeight.w600)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: Space.lg),
+                      const LegalNote(prefix: 'By continuing, you agree to the'),
+                      SizedBox(height: MediaQuery.paddingOf(context).bottom + Space.xxl),
+                    ],
                   ),
-                ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Full-bleed photo that melts into the canvas, with the wordmark and a
+/// glass-backed headline. Shared by sign-in and sign-up.
+class AuthHero extends StatelessWidget {
+  final String headline;
+  final double height;
+  final Widget? leading;
+
+  const AuthHero({super.key, required this.headline, this.height = 360, this.leading});
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return SizedBox(
+      height: height + top,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          CachedNetworkImage(
+            imageUrl: _heroImage,
+            fit: BoxFit.cover,
+            placeholder: (_, _) => const DecoratedBox(decoration: BoxDecoration(gradient: _fallbackSky)),
+            errorWidget: (_, _, _) => const DecoratedBox(decoration: BoxDecoration(gradient: _fallbackSky)),
+          ),
+          // Legibility scrim: dark at the top for the status bar, canvas at the bottom.
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0, 0.35, 0.78, 1],
+                colors: [Color(0x66000000), Color(0x00000000), Color(0x33000000), AppColors.canvas],
               ),
             ),
           ),
-
-          // Footer
-          _Footer(),
+          Positioned(
+            top: top + Space.md,
+            left: Space.xl,
+            right: Space.xl,
+            child: Row(
+              children: [
+                if (leading != null) ...[leading!, const SizedBox(width: Space.md)],
+                Text('Clothesly',
+                    style: AppText.title3(color: Colors.white).copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.6)),
+              ],
+            ),
+          ),
+          Positioned(
+            left: Space.xl,
+            right: Space.xl,
+            bottom: Space.xxxl,
+            child: Glass(
+              onDark: true,
+              borderRadius: BorderRadius.circular(Radii.lg),
+              padding: const EdgeInsets.fromLTRB(Space.xl, Space.lg, Space.xl, Space.lg),
+              child: Text(headline, style: AppText.title2(color: Colors.white)),
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-// ─── Sub-widgets ────────────────────────────────────────────────────────────
+const _fallbackSky = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [Color(0xFF3F86D6), Color(0xFF7DB4EA), Color(0xFFF2C99A)],
+);
 
-class _Card extends StatelessWidget {
-  final Widget child;
-  const _Card({required this.child});
+class LegalNote extends StatelessWidget {
+  final String prefix;
+  const LegalNote({super.key, required this.prefix});
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: AppColors.cardBorder),
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: const [
-          BoxShadow(color: Color(0x0D000000), blurRadius: 4, offset: Offset(0, 1)),
+    final link = AppText.footnote(color: AppColors.ink, weight: FontWeight.w600);
+    return Text.rich(
+      TextSpan(
+        style: AppText.footnote(),
+        children: [
+          TextSpan(text: '$prefix '),
+          TextSpan(text: 'Terms', style: link),
+          const TextSpan(text: ' and '),
+          TextSpan(text: 'Privacy Policy', style: link),
+          const TextSpan(text: '.'),
         ],
       ),
-      child: child,
-    );
-  }
-}
-
-class _FieldLabel extends StatelessWidget {
-  final String text;
-  const _FieldLabel(this.text);
-  @override
-  Widget build(BuildContext context) =>
-      Text(text, style: labelBold(color: const Color(0xFF111111)));
-}
-
-class _AuthInput extends StatelessWidget {
-  final TextEditingController controller;
-  final bool obscureText;
-  final Widget? suffix;
-
-  const _AuthInput({
-    required this.controller,
-    this.obscureText = false,
-    this.suffix,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 36,
-      child: TextField(
-        controller: controller,
-        obscureText: obscureText,
-        style: bodyMd(),
-        decoration: InputDecoration(
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(3),
-            borderSide: const BorderSide(color: AppColors.inputBorder),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(3),
-            borderSide: const BorderSide(color: AppColors.inputBorder),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(3),
-            borderSide:
-                const BorderSide(color: Color(0xFFE77600), width: 1.5),
-          ),
-          suffixIcon: suffix,
-          suffixIconConstraints:
-              const BoxConstraints(minWidth: 36, minHeight: 36),
-          isDense: true,
-        ),
-      ),
-    );
-  }
-}
-
-class _OrangeButton extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-  const _OrangeButton({required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton(
-        onPressed: onTap,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.orange,
-          foregroundColor: const Color(0xFF111111),
-          elevation: 1,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          textStyle: bodyMd(color: const Color(0xFF111111)),
-        ),
-        child: Text(label, style: bodyMd(color: const Color(0xFF111111))),
-      ),
-    );
-  }
-}
-
-class _OutlinedBtn extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-  const _OutlinedBtn({required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton(
-        onPressed: onTap,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFF131921),
-          backgroundColor: const Color(0xFFF0F2F2),
-          side: const BorderSide(color: AppColors.cardBorder),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-        ),
-        child: Text(label, style: bodyMd(color: const Color(0xFF131921))),
-      ),
+      textAlign: TextAlign.center,
     );
   }
 }
 
 class _OrDivider extends StatelessWidget {
+  const _OrDivider();
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Expanded(child: Divider(color: Color(0xFFE7E7E7))),
+        const Expanded(child: Divider()),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Text('Or',
-              style: labelCaps(color: const Color(0xFF767676))
-                  .copyWith(textBaseline: TextBaseline.alphabetic)),
+          padding: const EdgeInsets.symmetric(horizontal: Space.md),
+          child: Text('or', style: AppText.footnote()),
         ),
-        const Expanded(child: Divider(color: Color(0xFFE7E7E7))),
+        const Expanded(child: Divider()),
       ],
     );
   }
 }
 
 class _SocialButton extends StatelessWidget {
-  final IconData icon;
   final String label;
+  final IconData icon;
+  final bool dark;
   final VoidCallback onTap;
-  const _SocialButton(
-      {required this.icon, required this.label, required this.onTap});
+
+  const _SocialButton({required this.label, required this.icon, required this.onTap, this.dark = false});
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        onPressed: onTap,
-        icon: Icon(icon, size: 20),
-        label: Text(label),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFF131921),
-          side: const BorderSide(color: AppColors.cardBorder),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          textStyle: bodyMd(),
+    final fg = dark ? Colors.white : AppColors.ink;
+    return Pressable(
+      onTap: onTap,
+      semanticLabel: label,
+      child: Container(
+        height: 52,
+        decoration: BoxDecoration(
+          color: dark ? Colors.black : AppColors.surface,
+          borderRadius: BorderRadius.circular(Radii.pill),
+          border: dark ? null : Border.all(color: AppColors.hairline),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: fg, size: dark ? 22 : 28),
+            const SizedBox(width: 6),
+            Text(label, style: AppText.headline(color: fg)),
+          ],
         ),
       ),
     );
   }
-}
-
-class _AppleButton extends StatelessWidget {
-  final VoidCallback onTap;
-  const _AppleButton({required this.onTap});
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton.icon(
-        onPressed: onTap,
-        icon: const Icon(Icons.apple, color: Colors.white, size: 20),
-        label: Text('Continue with Apple ID',
-            style: bodyMd(color: Colors.white)),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF131921),
-          foregroundColor: Colors.white,
-          elevation: 1,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-        ),
-      ),
-    );
-  }
-}
-
-class _Footer extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: const Color(0xFFF3F3F3),
-      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _FooterLink('Conditions of Use'),
-              const SizedBox(width: 20),
-              _FooterLink('Privacy Notice'),
-              const SizedBox(width: 20),
-              _FooterLink('Help'),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            '© 2024-2025, Clothesly.com, Inc. or its affiliates',
-            style: bodySm(color: const Color(0xFF555555)),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FooterLink extends StatelessWidget {
-  final String text;
-  const _FooterLink(this.text);
-  @override
-  Widget build(BuildContext context) =>
-      Text(text, style: bodySm(color: AppColors.linkColor));
 }

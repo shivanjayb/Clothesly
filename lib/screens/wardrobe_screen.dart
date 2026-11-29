@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../theme/app_theme.dart';
-import '../widgets/bottom_nav.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 
 import '../services/database_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/bottom_nav.dart';
+import '../widgets/ui.dart';
 
 class WardrobeScreen extends StatefulWidget {
   final ValueChanged<NavTab> onNavTap;
@@ -19,6 +20,13 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   final _db = DatabaseService();
   List<Map<String, dynamic>> _clothes = [];
   bool _loading = true;
+  String _filter = 'All';
+
+  bool _avoidShorts = true;
+  bool _lightColors = false;
+  String _primaryStyle = 'Minimalist';
+
+  static const _types = ['T-shirt', 'Hoodie', 'Pants', 'Shoes'];
 
   @override
   void initState() {
@@ -27,8 +35,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   }
 
   Future<void> _loadClothes() async {
-    setState(() => _loading = true);
     final data = await _db.getClothes();
+    if (!mounted) return;
     setState(() {
       _clothes = data;
       _loading = false;
@@ -41,617 +49,409 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     await _loadClothes();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFEAEDED),
-      body: Column(
-        children: [
-          _WardrobeAppBar(),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Add Item Section
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text('Inventory Management', style: headlineMd()),
-                      TextButton.icon(
-                        onPressed: _loading ? null : _seed,
-                        icon: const Icon(Icons.auto_awesome, size: 16),
-                        label: const Text('Seed Default Wardrobe'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.primary,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _AmazonCard(child: _AddItemPanel(onAdded: _loadClothes)),
-                  const SizedBox(height: 20),
+  static String _typeOf(Map<String, dynamic> item) =>
+      (item['category'] ?? '').toString().split('-').first.trim();
+  static String _occasionOf(Map<String, dynamic> item) {
+    final parts = (item['category'] ?? '').toString().split('-');
+    return parts.length > 1 ? parts.last.trim() : '';
+  }
 
-                  // My Clothes grid
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('My Clothes', style: headlineMd()),
-                      Text('${_clothes.length} Items Total',
-                          style: bodySm(
-                              color: AppColors.secondary,
-                              weight: FontWeight.w500)),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _ClothesGrid(
-                          items: _clothes,
-                          onDelete: (id) async {
-                            await _db.deleteCloth(id);
-                            _loadClothes();
-                          },
-                        ),
-                  const SizedBox(height: 20),
+  List<Map<String, dynamic>> get _visible =>
+      _filter == 'All' ? _clothes : _clothes.where((c) => _typeOf(c) == _filter).toList();
 
-                  // Style Preferences
-                  Text('Style Preferences', style: headlineMd()),
-                  const SizedBox(height: 12),
-                  _StylePrefs(),
-                ],
-              ),
-            ),
+  Future<void> _openAddSheet() async {
+    final added = await showAppSheet<bool>(context, builder: (_) => const _AddItemSheet());
+    if (added == true) {
+      await _loadClothes();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Added to your wardrobe')));
+      }
+    }
+  }
+
+  void _confirmDelete(Map<String, dynamic> item) {
+    showCupertinoModalPopup<void>(
+      context: context,
+      builder: (ctx) => CupertinoActionSheet(
+        title: Text('Remove “${item['name']}”?'),
+        message: const Text('It will no longer be used in outfit suggestions.'),
+        actions: [
+          CupertinoActionSheetAction(
+            isDestructiveAction: true,
+            onPressed: () async {
+              Navigator.pop(ctx);
+              setState(() => _clothes.removeWhere((c) => c['id'] == item['id'])); // optimistic
+              await _db.deleteCloth(item['id'] as String);
+              _loadClothes();
+            },
+            child: const Text('Remove from wardrobe'),
           ),
         ],
-      ),
-      bottomNavigationBar: ClotheslyBottomNav(
-        activeTab: NavTab.wardrobe,
-        onTap: widget.onNavTap,
-      ),
-    );
-  }
-}
-
-// ─── AppBar ───────────────────────────────────────────────────────────────────
-class _WardrobeAppBar extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 56 + MediaQuery.of(context).padding.top,
-      color: AppColors.appBarBg,
-      padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top, left: 16, right: 16),
-      child: Row(
-        children: [
-          const Icon(Icons.location_on_outlined, color: Colors.white, size: 20),
-          const SizedBox(width: 8),
-          Text(
-            'Clothesly',
-            style: GoogleFonts.inter(
-              color: Colors.white,
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.5,
-            ),
-          ),
-          const Spacer(),
-          const Icon(Icons.search, color: Colors.white, size: 22),
-          const SizedBox(width: 12),
-          ClipOval(
-            child: CachedNetworkImage(
-              imageUrl:
-                  'https://lh3.googleusercontent.com/aida-public/AB6AXuDA2g8X8FaStmZE8pBcRavTu3VzsPMgb6cK_B8m-HRr952aLCIS7CkhDHvUnb9mLnmQ1reASqI3PLnKj3qqoeOlOpD6xj6hJd06nPoonkh-E99aYwve4VarGZX05bKQPvU3_-Tit7-qSg4F6KcebUC3KNmyIZu3iEkcfE8TJXxHGKf5rt1613FeDE715oemJpKCau9pjMuyn6-4ybOBFod7zGuWKdEty_R2WPkwxJ3jfT3ZpQM-nEmZfTutF3X9TuaVJJrqujj2RNE',
-              width: 32,
-              height: 32,
-              fit: BoxFit.cover,
-              placeholder: (_, __) =>
-                  Container(width: 32, height: 32, color: Colors.grey),
-              errorWidget: (_, __, ___) =>
-                  const CircleAvatar(radius: 16, child: Icon(Icons.person)),
-            ),
-          ),
-        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Cancel'),
+        ),
       ),
     );
-  }
-}
-
-// ─── Add Item Panel ───────────────────────────────────────────────────────────
-class _AddItemPanel extends StatefulWidget {
-  final VoidCallback onAdded;
-  const _AddItemPanel({required this.onAdded});
-  @override
-  State<_AddItemPanel> createState() => _AddItemPanelState();
-}
-
-class _AddItemPanelState extends State<_AddItemPanel> {
-  final _nameCtrl = TextEditingController();
-  String _type = 'T-shirt';
-  String _category = 'Casual';
-  bool _loading = false;
-
-  Future<void> _submit() async {
-    final name = _nameCtrl.text.trim();
-    if (name.isEmpty) return;
-
-    setState(() => _loading = true);
-    await DatabaseService().addCloth(
-      name: name,
-      category: '$_type - $_category',
-      weatherTags: _type == 'Hoodie' ? ['cold', 'rainy'] : ['warm'],
-    );
-    _nameCtrl.clear();
-    setState(() => _loading = false);
-    widget.onAdded();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            onPressed: _loading ? null : _submit,
-            icon: _loading
-                ? const SizedBox(
-                    width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.add_circle_outline, size: 18),
-            label: Text(_loading ? 'Adding...' : '+ Add Clothing'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.orange,
-              foregroundColor: const Color(0xFF131921),
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
-              textStyle: labelBold(),
+    final visible = _visible;
+    final count = _clothes.length;
+
+    return LargeTitlePage(
+      title: 'Wardrobe',
+      subtitle: _loading ? ' ' : '$count ${count == 1 ? 'piece' : 'pieces'}',
+      onRefresh: _loadClothes,
+      actions: [
+        IconCircleButton(
+          icon: CupertinoIcons.plus,
+          filled: true,
+          semanticLabel: 'Add a piece',
+          onPressed: _openAddSheet,
+        ),
+      ],
+      slivers: [
+        // Type filters (interactive chips)
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 52,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
+              children: [
+                for (final f in ['All', ..._types])
+                  Padding(
+                    padding: const EdgeInsets.only(right: Space.sm),
+                    child: _FilterChip(
+                      label: f,
+                      selected: _filter == f,
+                      onTap: () => setState(() => _filter = f),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Type', style: labelBold()),
-                  const SizedBox(height: 4),
-                  _Dropdown(
-                    items: const ['T-shirt', 'Hoodie', 'Pants', 'Shoes'],
-                    onChanged: (v) => setState(() => _type = v),
-                  ),
-                ],
-              ),
+        const SliverToBoxAdapter(child: SizedBox(height: Space.lg)),
+        if (_loading)
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            sliver: SliverGrid.count(
+              crossAxisCount: 2,
+              mainAxisSpacing: Space.lg,
+              crossAxisSpacing: Space.md,
+              childAspectRatio: 0.7,
+              children: List.generate(4, (_) => const SkeletonBox(height: 200, radius: Radii.lg)),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Category', style: labelBold()),
-                  const SizedBox(height: 4),
-                  _Dropdown(
-                    items: const ['Casual', 'Formal', 'Sport'],
-                    onChanged: (v) => setState(() => _category = v),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Name', style: labelBold()),
-                  const SizedBox(height: 4),
-                  TextField(
-                    controller: _nameCtrl,
-                    style: bodyMd(),
-                    decoration: InputDecoration(
-                      hintText: 'e.g. Navy Tee',
-                      hintStyle: bodyMd(color: Colors.grey),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 9),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide:
-                            const BorderSide(color: AppColors.inputBorder),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide:
-                            const BorderSide(color: AppColors.inputBorder),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(
-                            color: Color(0xFFE77600), width: 1.5),
-                      ),
-                      isDense: true,
+          )
+        else if (_clothes.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+              child: SurfaceCard(
+                child: Column(
+                  children: [
+                    const EmptyState(
+                      icon: CupertinoIcons.square_grid_2x2,
+                      title: 'Your wardrobe is empty',
+                      message: 'Add the pieces you own so outfit picks come from your closet.',
                     ),
-                  ),
-                ],
+                    AppButton(label: 'Add a piece', icon: CupertinoIcons.plus, onPressed: _openAddSheet),
+                    const SizedBox(height: Space.sm),
+                    AppButton(
+                      label: 'Load a sample wardrobe',
+                      variant: ButtonVariant.secondary,
+                      onPressed: _seed,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
+          )
+        else if (visible.isEmpty)
+          SliverToBoxAdapter(
+            child: EmptyState(
+              icon: CupertinoIcons.line_horizontal_3_decrease,
+              title: 'No ${_filter.toLowerCase()} yet',
+              message: 'Nothing in this category.',
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+            sliver: SliverGrid.builder(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: Space.xl,
+                crossAxisSpacing: Space.md,
+                childAspectRatio: 0.68,
+              ),
+              itemCount: visible.length,
+              itemBuilder: (_, i) {
+                final item = visible[i];
+                return _ClothingCard(
+                  imageUrl: item['image_url'] as String?,
+                  name: (item['name'] ?? '').toString(),
+                  type: _typeOf(item),
+                  occasion: _occasionOf(item),
+                  onMore: () => _confirmDelete(item),
+                );
+              },
+            ),
+          ),
+
+        // Preferences
+        SliverToBoxAdapter(
+          child: InsetGroup(
+            header: 'Style preferences',
+            children: [
+              ListRow(
+                leading: const IconTile(CupertinoIcons.nosign, color: AppColors.inkSecondary),
+                title: 'Avoid shorts',
+                subtitle: 'Leave shorts out of suggestions',
+                trailing: AppSwitch(value: _avoidShorts, onChanged: (v) => setState(() => _avoidShorts = v)),
+              ),
+              ListRow(
+                leading: const IconTile(CupertinoIcons.paintbrush_fill, color: AppColors.warm),
+                title: 'Prefer light colours',
+                subtitle: 'Favour bright and pastel pieces',
+                trailing: AppSwitch(value: _lightColors, onChanged: (v) => setState(() => _lightColors = v)),
+              ),
+            ],
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: InsetGroup(
+            header: 'Primary style',
+            footer: 'Used as the starting point for daily outfit picks.',
+            children: [
+              for (final (name, desc, icon) in const [
+                ('Minimalist', 'Clean lines, neutral tones', CupertinoIcons.circle_grid_hex),
+                ('Streetwear', 'Oversized, graphic, bold', CupertinoIcons.flame_fill),
+              ])
+                ListRow(
+                  leading: IconTile(icon, color: _primaryStyle == name ? AppColors.accent : AppColors.inkTertiary),
+                  title: name,
+                  subtitle: desc,
+                  onTap: () => setState(() => _primaryStyle = name),
+                  trailing: AnimatedOpacity(
+                    opacity: _primaryStyle == name ? 1 : 0,
+                    duration: Motion.of(context, Motion.quick),
+                    child: const Icon(CupertinoIcons.checkmark_alt, color: AppColors.accent, size: 22),
+                  ),
+                ),
+            ],
+          ),
         ),
       ],
     );
   }
 }
 
-class _Dropdown extends StatefulWidget {
-  final List<String> items;
-  final ValueChanged<String> onChanged;
-  const _Dropdown({required this.items, required this.onChanged});
-  @override
-  State<_Dropdown> createState() => _DropdownState();
-}
+// ─── Pieces ───────────────────────────────────────────────────────────────────
 
-class _DropdownState extends State<_Dropdown> {
-  late String _value;
-  @override
-  void initState() {
-    super.initState();
-    _value = widget.items.first;
-  }
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _FilterChip({required this.label, required this.selected, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        border: Border.all(color: AppColors.inputBorder),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: _value,
-          isExpanded: true,
-          style: bodyMd(),
-          isDense: true,
-          items: widget.items
-              .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-              .toList(),
-          onChanged: (v) {
-            setState(() => _value = v!);
-            widget.onChanged(v!);
-          },
+    return Semantics(
+      selected: selected,
+      child: Pressable(
+        onTap: onTap,
+        scale: 0.95,
+        child: AnimatedContainer(
+          duration: Motion.of(context, Motion.quick),
+          curve: Motion.out,
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.ink : AppColors.surface,
+            borderRadius: BorderRadius.circular(Radii.pill),
+            border: Border.all(color: selected ? AppColors.ink : AppColors.hairline),
+          ),
+          child: Text(
+            label,
+            style: AppText.subhead(color: selected ? Colors.white : AppColors.ink, weight: FontWeight.w600),
+          ),
         ),
       ),
-    );
-  }
-}
-
-// ─── Clothes Grid ─────────────────────────────────────────────────────────────
-class _ClothesGrid extends StatelessWidget {
-  final List<Map<String, dynamic>> items;
-  final Function(String) onDelete;
-
-  const _ClothesGrid({required this.items, required this.onDelete});
-
-  @override
-  Widget build(BuildContext context) {
-    if (items.isEmpty) {
-      return Container(
-        height: 120,
-        alignment: Alignment.center,
-        child: Text('No items in your wardrobe yet.',
-            style: bodyMd(color: AppColors.secondary)),
-      );
-    }
-
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 0.82,
-      ),
-      itemCount: items.length,
-      itemBuilder: (_, i) {
-        final item = items[i];
-        return _ClothingCard(
-          id: item['id'],
-          imageUrl: item['image_url'] ??
-              'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?q=80&w=800&auto=format&fit=crop',
-          name: item['name'],
-          color: (item['category'] as String).split('-').last.trim(),
-          category: (item['category'] as String).split('-').first.trim(),
-          isFormal: item['category'].toString().contains('Formal'),
-          onDelete: () => onDelete(item['id']),
-        );
-      },
     );
   }
 }
 
 class _ClothingCard extends StatelessWidget {
-  final String id;
-  final String imageUrl;
+  final String? imageUrl;
   final String name;
-  final String color;
-  final String category;
-  final bool isFormal;
-  final VoidCallback onDelete;
+  final String type;
+  final String occasion;
+  final VoidCallback onMore;
 
   const _ClothingCard({
-    required this.id,
     required this.imageUrl,
     required this.name,
-    required this.color,
-    required this.category,
-    required this.isFormal,
-    required this.onDelete,
+    required this.type,
+    required this.occasion,
+    required this.onMore,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: AppColors.cardBorder),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      clipBehavior: Clip.hardEdge,
+    final fallback = Container(
+      color: AppColors.surfaceMuted,
+      alignment: Alignment.center,
+      child: const Icon(CupertinoIcons.photo, color: AppColors.inkTertiary),
+    );
+    return Pressable(
+      onLongPress: onMore,
+      scale: 0.98,
+      semanticLabel: '$name, $type. Long press for options',
       child: Column(
-        children: [
-          if (isFormal)
-            Container(height: 3, color: const Color(0xFF0D9488)),
-          Expanded(
-            child: Stack(
-              children: [
-                SizedBox.expand(
-                  child: CachedNetworkImage(
-                    imageUrl: imageUrl,
-                    fit: BoxFit.cover,
-                    placeholder: (_, __) =>
-                        Container(color: AppColors.surfaceContainerLow),
-                    errorWidget: (_, __, ___) =>
-                        const Icon(Icons.image_not_supported),
-                  ),
-                ),
-                Positioned(
-                  top: 6,
-                  left: 6,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color:
-                          AppColors.surfaceContainerHighest.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                    child: Text(
-                      category.toUpperCase(),
-                      style: labelCaps().copyWith(fontSize: 9),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: IconButton(
-                    icon: const Icon(Icons.close, size: 16, color: Colors.red),
-                    onPressed: onDelete,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name,
-                    style: bodySm(
-                        color: const Color(0xFF111827),
-                        weight: FontWeight.w700),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                Text(color, style: bodySm(color: AppColors.secondary)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── Style Preferences ────────────────────────────────────────────────────────
-class _StylePrefs extends StatefulWidget {
-  @override
-  State<_StylePrefs> createState() => _StylePrefsState();
-}
-
-class _StylePrefsState extends State<_StylePrefs> {
-  bool _avoidShorts = true;
-  bool _lightColors = false;
-  String _selectedStyle = 'Minimalist';
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        // Toggles
-        _AmazonCard(
-          child: Column(
-            children: [
-              _ToggleRow(
-                title: 'Avoid shorts',
-                subtitle: 'Filter out leg-wear recommendations',
-                value: _avoidShorts,
-                onChanged: (v) => setState(() => _avoidShorts = v),
-              ),
-              const Divider(height: 1, color: AppColors.surfaceVariant),
-              _ToggleRow(
-                title: 'Prefer light colors',
-                subtitle: 'Suggest bright & pastel palettes',
-                value: _lightColors,
-                onChanged: (v) => setState(() => _lightColors = v),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Style Selection
-        _AmazonCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Primary Style Selection', style: labelBold()),
-              const SizedBox(height: 10),
-              _StyleOption(
-                icon: Icons.brush_outlined,
-                title: 'Minimalist',
-                subtitle: 'Clean lines, neutral tones',
-                selected: _selectedStyle == 'Minimalist',
-                onTap: () => setState(() => _selectedStyle = 'Minimalist'),
-              ),
-              const SizedBox(height: 8),
-              _StyleOption(
-                icon: Icons.directions_run,
-                title: 'Streetwear',
-                subtitle: 'Oversized, graphic, bold',
-                selected: _selectedStyle == 'Streetwear',
-                onTap: () => setState(() => _selectedStyle = 'Streetwear'),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 60),
-      ],
-    );
-  }
-}
-
-class _ToggleRow extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  const _ToggleRow({
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: bodyMd(weight: FontWeight.w700)),
-                Text(subtitle,
-                    style: bodySm(color: AppColors.secondary)),
-              ],
-            ),
-          ),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeThumbColor: AppColors.orange,
-            activeTrackColor: AppColors.orange.withValues(alpha: 0.5),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StyleOption extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _StyleOption({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFFF7ED) : Colors.white,
-          border: Border.all(
-            color: selected ? AppColors.orange : AppColors.cardBorder,
-            width: selected ? 2 : 1,
-          ),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          children: [
-            Icon(icon,
-                color: selected ? AppColors.orange : AppColors.secondary,
-                size: 22),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(Radii.lg),
+                border: Border.all(color: AppColors.hairline, width: 0.5),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Text(title, style: bodyMd(weight: FontWeight.w700)),
-                  Text(subtitle,
-                      style: TextStyle(
-                          fontSize: 10, color: AppColors.secondary)),
+                  if (imageUrl == null || imageUrl!.isEmpty)
+                    fallback
+                  else
+                    CachedNetworkImage(
+                      imageUrl: imageUrl!,
+                      fit: BoxFit.cover,
+                      fadeInDuration: Motion.of(context, Motion.base),
+                      placeholder: (_, _) => Container(color: AppColors.surfaceMuted),
+                      errorWidget: (_, _, _) => fallback,
+                    ),
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: IconCircleButton(
+                      icon: CupertinoIcons.ellipsis,
+                      semanticLabel: 'Options for $name',
+                      onPressed: onMore,
+                    ),
+                  ),
                 ],
               ),
             ),
-            if (selected)
-              const Icon(Icons.check_circle,
-                  color: AppColors.orange, size: 20),
-          ],
-        ),
+          ),
+          const SizedBox(height: Space.sm),
+          Text(name, style: AppText.callout(weight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(occasion.isEmpty ? type : '$type · $occasion', style: AppText.footnote(), maxLines: 1),
+        ],
       ),
     );
   }
 }
 
-// ─── Shared card ─────────────────────────────────────────────────────────────
-class _AmazonCard extends StatelessWidget {
-  final Widget child;
-  const _AmazonCard({required this.child});
+// ─── Add sheet ────────────────────────────────────────────────────────────────
+
+class _AddItemSheet extends StatefulWidget {
+  const _AddItemSheet();
+  @override
+  State<_AddItemSheet> createState() => _AddItemSheetState();
+}
+
+class _AddItemSheetState extends State<_AddItemSheet> {
+  final _nameCtrl = TextEditingController();
+  String _type = 'T-shirt';
+  String _occasion = 'Casual';
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Give the piece a name, like “Navy tee”.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await DatabaseService().addCloth(
+        name: name,
+        category: '$_type - $_occasion',
+        weatherTags: _type == 'Hoodie' ? ['cold', 'rainy'] : ['warm'],
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = "Couldn't save. Check your connection and try again.";
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: AppColors.cardBorder),
-        borderRadius: BorderRadius.circular(4),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1)),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(Space.xxl, Space.lg, Space.xxl, Space.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Add a piece', style: AppText.title2()),
+          const SizedBox(height: 4),
+          Text('Outfit picks only use what you add here.', style: AppText.subhead()),
+          const SizedBox(height: Space.xxl),
+          AppTextField(
+            label: 'Name',
+            controller: _nameCtrl,
+            hint: 'e.g. Navy tee',
+            capitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, top: 6),
+              child: Text(_error!, style: AppText.footnote(color: AppColors.danger)),
+            ),
+          const SizedBox(height: Space.xl),
+          Text('Type', style: AppText.footnote(color: AppColors.ink, weight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          AppSegmented<String>(
+            segments: const {'T-shirt': 'T-shirt', 'Hoodie': 'Hoodie', 'Pants': 'Pants', 'Shoes': 'Shoes'},
+            value: _type,
+            onChanged: (v) => setState(() => _type = v),
+          ),
+          const SizedBox(height: Space.xl),
+          Text('Occasion', style: AppText.footnote(color: AppColors.ink, weight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          AppSegmented<String>(
+            segments: const {'Casual': 'Casual', 'Formal': 'Formal', 'Sport': 'Sport'},
+            value: _occasion,
+            onChanged: (v) => setState(() => _occasion = v),
+          ),
+          const SizedBox(height: Space.xxxl),
+          AppButton(label: 'Add to wardrobe', loading: _saving, onPressed: _submit),
         ],
       ),
-      child: child,
     );
   }
 }

@@ -43,3 +43,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# graphify knowledge graph (local, regenerated)
+graphify-out/
+lib/graphify-out/
