@@ -37,6 +37,13 @@ Only open source files the graph points you to.
 Clothing `category` is stored as `"<Type> - <Style>"`, split on `' - '` because `T-shirt` has its own hyphen (e.g. `Hoodie - Casual`); use `Catalog` for every list of types/styles.
 Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profile['temp_unit'] != 'Fahrenheit')`.
 
+## Android and iOS
+- One Flutter codebase, native build for each. Flutter 3.50 or newer; Android minSdk 24; iOS 15. Plugins come through Swift Package Manager, so there is no Podfile.
+- `.github/workflows/apps.yml` builds both on every pull request, opens the app on an emulator and a simulator (`integration_test/app_test.dart`, sample data in `sample_backend.dart`) and uploads the APK and screenshots.
+- System bars: use `AppTheme.systemBars`, never `SystemUiOverlayStyle.light` (it paints Android's navigation bar black).
+- Launch screens and `@color/canvas` match `AppColors.canvas`. The app icon is drawn by `tool/icon.js`; change it there and re-run.
+- A new permission needs its line in both `AndroidManifest.xml` and `Info.plist`; iOS refuses without a usage string.
+
 ## The one signature: the clothesline
 - Clothes are always pegged to a line in front of the window. Use `Clothesline` / `HangingRow`; don't build other carousels or grids for pieces.
 - Things that hang move like things that hang: drive them with `Swing` (wind comes from the forecast's real `windKmh`), never a decorative loop. `Swing` sleeps when still.

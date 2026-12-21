@@ -103,7 +103,7 @@ class _SignInScreenState extends State<SignInScreen> {
     return Scaffold(
       backgroundColor: AppColors.canvas,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
+        value: AppTheme.systemBars,
         child: FoggyWindow(
           child: ContentWidth(
           child: CustomScrollView(
