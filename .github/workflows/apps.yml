@@ -78,7 +78,7 @@ jobs:
           adb install -g build/app/outputs/flutter-apk/app-debug.apk
           adb emu geo fix -122.33 47.61
           (while sleep 5; do adb emu geo fix -122.33 47.61; done) > /dev/null 2>&1 &
-          python3 .github/scripts/drive.py emulator-5554 10.0.2.2 "$RUNNER_TEMP/shot"
+          python3 .github/scripts/drive.py emulator-5554 "$RUNNER_TEMP/shot"
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -110,7 +110,7 @@ jobs:
           xcrun simctl install "$DEVICE" build/ios/iphonesimulator/Runner.app
           xcrun simctl privacy "$DEVICE" grant location com.example.shivanjay
           xcrun simctl location "$DEVICE" set 47.61,-122.33
-          python3 .github/scripts/drive.py "$DEVICE" 127.0.0.1 xcrun simctl io "$DEVICE" screenshot
+          python3 .github/scripts/drive.py "$DEVICE" xcrun simctl io "$DEVICE" screenshot
       - if: always()
         uses: actions/upload-artifact@v7
         with:
