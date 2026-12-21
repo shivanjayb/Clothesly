@@ -99,7 +99,7 @@ enum PhotoAnalysis {
     #if targetEnvironment(simulator)
       guard #available(iOS 17.0, *) else { return }
       for request in requests {
-        for (stage, devices) in try request.supportedComputeStageDevices() {
+        for (stage, devices) in try request.supportedComputeStageDevices {
           let cpu = devices.first { if case .cpu = $0 { return true } else { return false } }
           if let cpu { request.setComputeDevice(cpu, for: stage) }
         }
