@@ -3,6 +3,7 @@ import 'dart:math';
 import '../services/weather_service.dart';
 import '../theme/app_theme.dart' show formatTemp, isRainy;
 import 'catalog.dart';
+import 'style_rules.dart';
 
 class RecommendationResult {
   final List<Map<String, dynamic>> items;
@@ -26,6 +27,8 @@ class AIService {
     double sensitivity = 0.5,
     bool useCelsius = true,
     int shuffle = 0,
+    Palette? palette,
+    bool traditional = false,
   }) async {
     if (wardrobe.isEmpty) {
       return RecommendationResult(items: [], reasoning: 'Your wardrobe is empty, so there is nothing to pick from yet.');
@@ -37,7 +40,7 @@ class AIService {
 
     // Sensitivity shifts how warm it "feels": 0 = runs cold (feels 5° colder), 1 = runs warm.
     final shift = (sensitivity - 0.5) * 10;
-    final feels = weather.temp + shift;
+    final feels = weather.wearTemp + shift;
     final isCold = feels < 18;
     final rainy = isRainy(weather.condition) || weather.rainChance > 40;
 
@@ -73,19 +76,32 @@ class AIService {
             ? 'One of your $style $what.'
             : 'You have no $style $what yet, so this comes from the rest of your wardrobe.';
 
-    final top = pick(isCold && warmTops.isNotEmpty ? warmTops : (!isCold && lightTops.isNotEmpty ? lightTops : tops));
+    // A wedding or festival starts with traditional pieces, a dress stands in
+    // for top and trousers, and colours that suit the person come first.
+    final own = traditional ? wardrobe.where((e) => Catalog.typeOf(e) == 'Traditional').toList() : const <Map<String, dynamic>>[];
+    final dresses = inStyle(wardrobe.where((e) => Catalog.typeOf(e) == 'Dress').toList());
+    final whole = own.isNotEmpty ? own : (dresses.isNotEmpty && (tops.isEmpty || rng.nextInt(3) == 0) ? dresses : null);
+    List<Map<String, dynamic>> suited(List<Map<String, dynamic>> pool) {
+      final best = pool.where((e) => palette?.has('${e['name']}') ?? false).toList();
+      return best.isEmpty ? pool : best;
+    }
+
+    final one = whole == null ? null : pick(suited(whole));
+    add(one, own.isNotEmpty ? 'Traditional, from your own wardrobe.' : fromStyle(one, 'dresses'));
+
+    final top = one != null ? null : pick(suited(isCold && warmTops.isNotEmpty ? warmTops : (!isCold && lightTops.isNotEmpty ? lightTops : tops)));
     add(
       top,
       isCold
           ? (warmTops.isNotEmpty
               ? 'It’s $f for you, so this is your warm layer.'
               : 'It’s $f for you and there’s no warm layer in your wardrobe yet, so wear something under this.')
-          : 'Light enough for $f.',
+          : 'Light enough for $f.${palette?.has('${top?['name']}') ?? false ? ' The color suits you too.' : ''}',
     );
 
     final noShorts = isCold || rainy;
     final bottomPool = noShorts ? bottoms.where((e) => !lc(e).contains('shorts')).toList() : bottoms;
-    final bottom = pick(bottomPool.isNotEmpty ? bottomPool : bottoms);
+    final bottom = one != null ? null : pick(bottomPool.isNotEmpty ? bottomPool : bottoms);
     final covered = bottom != null && noShorts && !lc(bottom).contains('shorts');
     add(
       bottom,
@@ -109,8 +125,8 @@ class AIService {
     }
 
     // ─── Explanation built from the actual picks ──────────────────────────────
-    final t = formatTemp(weather.temp, useCelsius: useCelsius, showUnit: true);
-    final parts = <String>['It’s ${weather.condition.toLowerCase()} and $t in ${weather.cityName}.'];
+    final t = formatTemp(weather.wearTemp, useCelsius: useCelsius, showUnit: true);
+    final parts = <String>['It’s ${weather.condition.toLowerCase()} and feels like $t in ${weather.cityName}.'];
 
     if (shift.abs() >= 1.5) {
       final treated = formatTemp(feels, useCelsius: useCelsius, showUnit: true);

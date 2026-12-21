@@ -3,6 +3,7 @@ import 'dart:math';
 import '../theme/app_theme.dart' show formatTemp, isRainy;
 import 'ai_service.dart' show RecommendationResult;
 import 'catalog.dart';
+import 'outfit_photos.dart';
 import 'style_profile.dart';
 import 'style_rules.dart';
 import 'traditions.dart';
@@ -88,6 +89,7 @@ class Stylist {
     double sensitivity = 0.5,
     bool useCelsius = true,
     int shuffle = 0,
+    OutfitPhotos photos = PhotoLibrary.empty,
     DateTime? now,
   }) {
     final day = now ?? DateTime.now();
@@ -104,12 +106,15 @@ class Stylist {
 
     final items = <Map<String, dynamic>>[];
     final reasons = <String>[];
-    void add(String type, String name, String reason) {
+    void add(String type, String name, String reason, [StyleColor? colour]) {
+      final photo = photos.of(name, who: womens ? 'woman' : 'man', colour: colour?.name);
       items.add({
         'id': 'idea-${occasion.name}-$shuffle-$name',
         'name': name,
         'category': '$type - ${occasion.style}',
-        'for': womens ? 'woman' : 'man',
+        'image_url': photo?.url,
+        'image_credit': photo?.credit,
+        'image_source': photo?.source,
       });
       reasons.add(reason);
     }
@@ -121,11 +126,21 @@ class Stylist {
     final colours = palette?.wear ?? styleColors.where((c) => c.base || c.dressy).toList();
     final near = colours.where((c) => !occasion.dressy || c.dressy).toList();
     final quiet = colours.where((c) => c.base && (!occasion.dressy || c.dressy)).toList();
-    final accent = pick(near.isEmpty ? colours : near.take(6).toList());
+    final mains = near.isEmpty ? colours : near.take(6).toList();
+    final accent = pick(mains);
     final bases = [
       ...(quiet.isEmpty ? styleColors.where((c) => c.base && c.dressy) : quiet),
     ].where((c) => c != accent).toList();
     final base = pick(bases.isEmpty ? styleColors.take(2).toList() : bases);
+
+    /// [first] unless the garment has photos and none is in that colour; then
+    /// the next colour from [from] that can be shown.
+    StyleColor shown(String garment, StyleColor first, List<StyleColor> from) {
+      final has = photos.coloursOf(garment, who: womens ? 'woman' : 'man');
+      if (has.isEmpty || has.contains(first.name)) return first;
+      final options = from.where((c) => has.contains(c.name)).toList();
+      return options.isEmpty ? first : pick(options);
+    }
 
     // Weddings and festivals start with what's worn locally; "Another outfit"
     // then alternates with a modern one. `both` needs two turns of each.
@@ -135,14 +150,16 @@ class Stylist {
 
     if (local) {
       for (final (i, piece) in tradition.forWears(wears, odd: womens).indexed) {
-        final name = piece.colour ? '${accent.name} ${_lower(piece.name)}' : piece.name;
+        final c = piece.colour ? shown(_lower(piece.name), accent, colours) : null;
+        final name = c != null ? '${c.name} ${_lower(piece.name)}' : piece.name;
         add(
           piece.type,
           name,
           i == 0
               ? 'Traditional dress in ${tradition.place}, right for a ${occasion.label.toLowerCase()} here.'
-                  '${piece.colour ? flatters(accent) : ''}'
+                  '${c != null ? flatters(c) : ''}'
               : 'Goes with it in ${tradition.place}.',
+          c,
         );
       }
       if (feels < 14) add('Outerwear', '${base.name} wool shawl', 'It feels like $f for you, so carry a warm layer.');
@@ -169,30 +186,37 @@ class Stylist {
       final dresses = fits(_Slot.dress);
       if (womens && dresses.isNotEmpty && rng.nextBool()) {
         final g = pick(dresses);
-        add(g.type, named(g, accent, fit?.dress), '${_fabric(g.name, feels, f, weather)}${flatters(accent)}${cutWhy(g)}');
+        final c = shown(g.name, accent, mains);
+        add(g.type, named(g, c, fit?.dress), '${_fabric(g.name, feels, f, weather)}${flatters(c)}${cutWhy(g)}', c);
       } else {
         final top = pick(fits(_Slot.top));
+        final c = shown(top.name, accent, mains);
         final neck = necklineFor(style?.face);
         add(
           top.type,
-          named(top, accent, fit?.top),
-          '${_fabric(top.name, feels, f, weather)}${flatters(accent)}${cutWhy(top)}'
+          named(top, c, fit?.top),
+          '${_fabric(top.name, feels, f, weather)}${flatters(c)}${cutWhy(top)}'
               '${neck == null || occasion == Occasion.workout ? '' : ' $neck'}',
+          c,
         );
         final bottom = pick(fits(_Slot.bottom));
+        final b = shown(bottom.name, base, bases.where((x) => x != c).toList());
         add(
           bottom.type,
-          named(bottom, base, fit?.bottom),
+          named(bottom, b, fit?.bottom),
           '${bottom.name.contains('shorts') ? 'Warm enough for bare legs at $f.' : rainy ? 'Full length, because rain is likely.' : 'Full length, and comfortable at $f.'}'
-              '${bottom.colour == null ? ' ${base.name} lets the top stand out.' : ''}',
+              '${bottom.colour == null ? ' ${b.name} lets the top stand out.' : ''}',
+          bottom.colour == null ? b : null,
         );
       }
 
       final layers = fits(_Slot.layer);
       if (layers.isNotEmpty) {
         final g = pick(layers);
-        add(g.type, named(g, base, null),
-            occasion.dressy && feels >= 18 ? 'Finishes the look. Carry it if you get warm.' : 'It feels like $f for you, so add a layer.');
+        final c = shown(g.name, base, bases);
+        add(g.type, named(g, c, null),
+            occasion.dressy && feels >= 18 ? 'Finishes the look. Carry it if you get warm.' : 'It feels like $f for you, so add a layer.',
+            g.colour == null ? c : null);
       }
       add('Shoes', pick(fits(_Slot.shoes)).name,
           rainy ? 'Closed shoes, because rain is likely.' : 'Right for ${_dressedFor(occasion)}.');

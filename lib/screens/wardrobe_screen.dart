@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 
 import '../services/catalog.dart';
 import '../services/database_service.dart';
+import '../services/outfit_photos.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/clothesline.dart';
 import '../widgets/garment.dart';
+import '../widgets/links.dart';
 import '../widgets/motion.dart';
 import '../widgets/ui.dart';
 import 'signin_screen.dart';
@@ -163,6 +165,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         name: item['name'] as String,
         category: item['category'] as String,
         imageUrl: item['image_url'] as String?,
+        imageCredit: item['image_credit'] as String?,
+        imageSource: item['image_source'] as String?,
         weatherTags: List<String>.from(item['weather_tags'] ?? const <String>[]),
       );
       await _loadClothes();
@@ -400,6 +404,8 @@ class _PieceSheet extends StatelessWidget {
             Semantics(header: true, child: Text((item['name'] ?? '').toString(), style: AppText.title2())),
             const SizedBox(height: Space.xs),
             Text(_kind(item), style: AppText.body(color: AppColors.inkSecondary)),
+            if (item['image_credit'] != null && item['image_source'] != null)
+              CreditLink('Photo: ${item['image_credit']}', url: item['image_source'] as String),
             const SizedBox(height: Space.xxl),
             AppButton(label: 'Done', onPressed: () => Navigator.pop(context)),
             const SizedBox(height: Space.sm),
@@ -433,10 +439,20 @@ class _AddItemSheet extends StatefulWidget {
 class _AddItemSheetState extends State<_AddItemSheet> {
   final _nameCtrl = TextEditingController();
   String _type = 'T-shirt';
+  PhotoLibrary _library = PhotoLibrary.empty;
+  OutfitPhoto? _photo;
   String _style = 'Casual';
   bool _saving = false;
   String? _nameError;
   String? _formError;
+
+  @override
+  void initState() {
+    super.initState();
+    PhotoLibrary.load().then((l) {
+      if (mounted) setState(() => _library = l);
+    }).ignore();
+  }
 
   @override
   void dispose() {
@@ -456,10 +472,14 @@ class _AddItemSheetState extends State<_AddItemSheet> {
       _nameError = null;
       _formError = null;
     });
+    final photo = _photos.contains(_photo) ? _photo : null;
     try {
       await DatabaseService().addCloth(
         name: name,
         category: '$_type - $_style',
+        imageUrl: photo?.url,
+        imageCredit: photo?.credit,
+        imageSource: photo?.source,
         weatherTags: Catalog.weatherTagsFor(_type),
       );
       if (mounted) Navigator.pop(context, true);
@@ -473,6 +493,45 @@ class _AddItemSheetState extends State<_AddItemSheet> {
       });
     }
   }
+
+  /// Photos that fit what was typed so far.
+  List<OutfitPhoto> get _photos => _library.search('${_nameCtrl.text} ${_type == 'Pants' ? 'trousers' : _type}');
+
+  /// Real photos to stand in for the piece, on a line of their own.
+  Widget _photoLine(List<OutfitPhoto> photos) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Closest photo (optional)', style: AppText.footnote(color: AppColors.ink, weight: FontWeight.w600)),
+          HangingRow(
+            count: photos.length,
+            card: const Size(104, 132),
+            builder: (_, i) {
+              final p = photos[i];
+              final on = p == _photo;
+              return Pressable(
+                onTap: () => setState(() => _photo = on ? null : p),
+                selected: on,
+                semanticLabel: '${p.colour ?? ''} ${p.garment}'.trim(),
+                focusRadius: BorderRadius.circular(Radii.lg),
+                child: DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(Radii.lg),
+                    border: Border.all(color: on ? AppColors.accent : AppColors.hairline, width: on ? 3 : 1),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(Radii.lg),
+                    child: ColoredBox(
+                      color: AppColors.tintCool,
+                      child: GarmentPicture(imageUrl: p.url, name: p.garment, type: _type),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      );
 
   Widget _choices(String label, List<String> options, String value, ValueChanged<String> onChanged) {
     return Column(
@@ -508,7 +567,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
         children: [
           Semantics(header: true, child: Text('Add a piece', style: AppText.title2())),
           const SizedBox(height: Space.xs),
-          Text('Outfit picks only use what you add here.', style: AppText.subhead()),
+          Text('Outfits from “My clothes” only use what you add here.', style: AppText.subhead()),
           const SizedBox(height: Space.xxl),
           AppTextField(
             label: 'Name',
@@ -517,15 +576,17 @@ class _AddItemSheetState extends State<_AddItemSheet> {
             capitalization: TextCapitalization.sentences,
             textInputAction: TextInputAction.done,
             error: _nameError,
-            onChanged: (_) {
-              if (_nameError != null) setState(() => _nameError = null);
-            },
+            onChanged: (_) => setState(() => _nameError = null),
             onSubmitted: (_) => _submit(),
           ),
           const SizedBox(height: Space.xl),
           _choices('Type', Catalog.types, _type, (v) => _type = v),
           const SizedBox(height: Space.xl),
           _choices('Style', Catalog.styles, _style, (v) => _style = v),
+          if (_photos case final photos when photos.isNotEmpty) ...[
+            const SizedBox(height: Space.xl),
+            _photoLine(photos),
+          ],
           if (_formError != null) ...[
             const SizedBox(height: Space.xl),
             FormMessage(_formError!),

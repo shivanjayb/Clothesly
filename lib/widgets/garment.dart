@@ -6,10 +6,12 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../services/catalog.dart';
+import '../services/style_rules.dart';
 import '../theme/app_theme.dart';
 
 /// Colour of a piece, read from its name ("Navy tee") until its photo loads.
 Color garmentColor(String name, String type) {
+  if (styleColorIn(name) case final c?) return c.color;
   final words = name.toLowerCase();
   for (final MapEntry(:key, :value) in _named.entries) {
     if (words.contains(key)) return value;
@@ -274,19 +276,21 @@ class _StitchPainter extends CustomPainter {
 
 /// Drawings for pieces without a photo, on a 100 by 100 grid.
 enum GarmentShape {
-  tee, hoodie, jacket, trousers, shorts, shoe, umbrella, beanie, hanger; //
+  tee, hoodie, jacket, dress, trousers, shorts, shoe, umbrella, beanie, hanger; //
 
   static GarmentShape of(String name, String type) {
     final n = '$type $name'.toLowerCase();
     bool has(List<String> words) => words.any(n.contains);
     if (has(['umbrella'])) return umbrella;
     if (has(['beanie', 'hat', 'cap'])) return beanie;
+    if (has(['dhoti', 'churidar', 'salwar', 'mundu', 'veshti']) && !has(['suit', 'kameez'])) return trousers;
+    if (type == 'Dress' || (type == 'Traditional' && !has(['shirt', 'jacket']))) return dress;
     if (has(['short']) && has(['pants', 'shorts'])) return shorts;
-    if (has(['pants', 'jean', 'trouser', 'chino', 'jogger'])) return trousers;
-    if (has(['shoe', 'sneaker', 'boot', 'loafer', 'sandal'])) return shoe;
-    if (has(['hoodie', 'sweater', 'knit'])) return hoodie;
-    if (has(['jacket', 'coat', 'outerwear'])) return jacket;
-    if (has(['top', 'shirt', 'tee'])) return tee;
+    if (has(['pants', 'jean', 'trouser', 'chino', 'jogger', 'tights'])) return trousers;
+    if (has(['shoe', 'sneaker', 'boot', 'loafer', 'sandal', 'heel'])) return shoe;
+    if (has(['hoodie', 'sweater', 'jumper', 'knit'])) return hoodie;
+    if (has(['jacket', 'coat', 'blazer', 'outerwear'])) return jacket;
+    if (has(['top', 'shirt', 'tee', 'blouse'])) return tee;
     return hanger;
   }
 }
@@ -361,6 +365,28 @@ class _GarmentPainter extends CustomPainter {
           ..lineTo(44, 40)
           ..moveTo(55, 25)
           ..lineTo(56, 38));
+      case GarmentShape.dress:
+        body(Path()
+          ..moveTo(38, 8)
+          ..quadraticBezierTo(50, 24, 62, 8)
+          ..lineTo(74, 14)
+          ..lineTo(80, 34)
+          ..lineTo(67, 38)
+          ..lineTo(64, 46)
+          ..lineTo(82, 94)
+          ..lineTo(18, 94)
+          ..lineTo(36, 46)
+          ..lineTo(33, 38)
+          ..lineTo(20, 34)
+          ..lineTo(26, 14)
+          ..close());
+        stroke(Path()
+          ..moveTo(36, 46)
+          ..quadraticBezierTo(50, 51, 64, 46)
+          ..moveTo(43, 60)
+          ..lineTo(38, 84)
+          ..moveTo(57, 60)
+          ..lineTo(62, 84));
       case GarmentShape.jacket:
         body(sleeves(drop: 74, hem: 90));
         final collar = Path()

@@ -5,12 +5,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../main.dart';
 import '../services/auth_service.dart';
+import '../services/database_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/clothesline.dart';
 import '../widgets/foggy_window.dart';
 import '../widgets/motion.dart';
 import '../widgets/ui.dart';
 import 'create_account_screen.dart';
+import 'style_setup_screen.dart';
 
 final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
@@ -23,11 +25,20 @@ String? validateEmail(String email) {
 
 /// Replaces the whole stack with the app (works whether sign-in was the first
 /// screen or was opened from inside the app by a guest).
-void goToApp(BuildContext context) {
-  Navigator.of(context).pushAndRemoveUntil(
-    MaterialPageRoute(builder: (_) => const MainShell()),
-    (route) => false,
-  );
+///
+/// Someone signed in who has no style yet is asked for their photos first.
+Future<void> goToApp(BuildContext context) async {
+  final navigator = Navigator.of(context);
+  void open(Widget screen) =>
+      navigator.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => screen), (route) => false);
+
+  var ask = false;
+  if (DatabaseService.isSignedIn) {
+    try {
+      ask = !await DatabaseService().bringGuestStyle();
+    } catch (_) {} // offline: Today offers it later
+  }
+  open(ask ? StyleSetupScreen(onDone: (_) => open(const MainShell())) : const MainShell());
 }
 
 class SignInScreen extends StatefulWidget {
@@ -81,7 +92,7 @@ class _SignInScreenState extends State<SignInScreen> {
     });
     try {
       await _authService.signIn(email, password);
-      if (mounted) goToApp(context);
+      if (mounted) await goToApp(context);
     } on AuthException catch (e) {
       if (!mounted) return;
       setState(() => _formError = e.message);
