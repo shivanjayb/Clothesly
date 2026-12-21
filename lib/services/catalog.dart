@@ -1,9 +1,11 @@
 /// One vocabulary for clothing, shared by the Add sheet, Wardrobe filters,
-/// Today's style picker, the sample wardrobe and the outfit picker.
+/// Today's occasions, the sample wardrobe and the outfit pickers.
 ///
 /// Stored on each piece as `category = "<Type> - <Style>"`.
 class Catalog {
-  static const types = ['Top', 'T-shirt', 'Hoodie', 'Outerwear', 'Pants', 'Shoes', 'Accessory'];
+  static const types = [
+    'Top', 'T-shirt', 'Hoodie', 'Outerwear', 'Pants', 'Dress', 'Traditional', 'Shoes', 'Accessory', //
+  ];
   static const styles = ['Casual', 'Formal', 'Sporty', 'Minimalist', 'Streetwear'];
 
   static String typeOf(Map<String, dynamic> item) =>
@@ -19,7 +21,26 @@ class Catalog {
 
   static List<String> weatherTagsFor(String type) => switch (type) {
         'Hoodie' || 'Outerwear' => ['cold', 'rainy'],
-        'Accessory' => ['any'],
+        'Accessory' || 'Traditional' => ['any'],
         _ => ['warm'],
       };
+}
+
+/// What someone is dressing for, and the wardrobe style that goes with it.
+enum Occasion {
+  everyday('Everyday', 'Casual'),
+  office('Office', 'Formal'),
+  formal('Business formal', 'Formal'),
+  wedding('Wedding', 'Formal'),
+  festival('Festival', 'Formal'),
+  party('Party', 'Streetwear'),
+  date('Date', 'Minimalist'),
+  workout('Workout', 'Sporty'),
+  travel('Travel', 'Casual');
+
+  final String label, style;
+  const Occasion(this.label, this.style);
+
+  bool get dressy => this == office || this == formal || this == wedding;
+  bool get traditional => this == wedding || this == festival;
 }
