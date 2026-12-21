@@ -24,6 +24,7 @@ class WeatherData {
   final String description;
   final String cityName;
   final double rainChance;
+  final double? windKmh; // null when the station doesn't report it
   final List<HourlyForecast> hourly;
   final List<DailyForecast> daily;
 
@@ -33,9 +34,16 @@ class WeatherData {
     required this.description,
     required this.cityName,
     this.rainChance = 0.0,
+    this.windKmh,
     this.hourly = const [],
     this.daily = const [],
   });
+
+  /// "Now" as measured, then the forecast hours that follow.
+  late final List<HourlyForecast> timeline = [
+    HourlyForecast(time: 'Now', temp: temp, condition: condition),
+    ...hourly.skip(1),
+  ];
 }
 
 class WeatherService {
@@ -123,6 +131,7 @@ class WeatherService {
         description: 'Feels like ${current['FeelsLikeC']}°C',
         cityName: cityName,
         rainChance: rainChance,
+        windKmh: double.tryParse('${current['windspeedKmph']}'),
         hourly: hourly,
         daily: daily,
       );

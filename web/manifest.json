@@ -1,11 +1,11 @@
 {
-    "name": "shivanjay",
-    "short_name": "shivanjay",
+    "name": "Clothesly",
+    "short_name": "Clothesly",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#141A2C",
+    "theme_color": "#141A2C",
+    "description": "Outfit suggestions from your wardrobe and the local forecast.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

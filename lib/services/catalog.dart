@@ -7,10 +7,10 @@ class Catalog {
   static const styles = ['Casual', 'Formal', 'Sporty', 'Minimalist', 'Streetwear'];
 
   static String typeOf(Map<String, dynamic> item) =>
-      (item['category'] ?? '').toString().split('-').first.trim();
+      (item['category'] ?? '').toString().split(' - ').first.trim(); // "T-shirt" has a hyphen of its own
 
   static String styleOf(Map<String, dynamic> item) {
-    final parts = (item['category'] ?? '').toString().split('-');
+    final parts = (item['category'] ?? '').toString().split(' - ');
     return parts.length > 1 ? parts.last.trim() : '';
   }
 

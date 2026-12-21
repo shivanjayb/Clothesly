@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +9,7 @@ import 'screens/forecast_screen.dart';
 import 'screens/wardrobe_screen.dart';
 import 'screens/profile_screen.dart';
 import 'widgets/bottom_nav.dart';
+import 'widgets/foggy_window.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -21,15 +22,11 @@ Future<void> main() async {
     anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNtZmxseG1ua3llcHpndnp3dXViIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcxOTA0NTcsImV4cCI6MjA5Mjc2NjQ1N30.sWd8Q5m_-u4976ypHkTEILtDAS1GM61-55QG7_9qGXM',
   );
 
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      statusBarBrightness: Brightness.light,
-      systemNavigationBarColor: Colors.transparent,
-    ),
-  );
+  SystemChrome.setSystemUIOverlayStyle(AppTheme.systemBars);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(['Rubik'], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  });
   // Flutter web keeps its accessibility tree off unless asked; screen readers need it.
   if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
   runApp(const ClotheslyApp());
@@ -72,19 +69,23 @@ class _MainShellState extends State<MainShell> {
       backgroundColor: AppColors.canvas,
       extendBody: true,
       resizeToAvoidBottomInset: false,
-      body: AnimatedSwitcher(
-        duration: Motion.of(context, Motion.base),
-        switchInCurve: Motion.out,
-        switchOutCurve: Motion.out,
-        // Fade-through with a hint of scale: the new tab settles into place.
-        transitionBuilder: (child, anim) => FadeTransition(
-          opacity: anim,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.985, end: 1).animate(anim),
-            child: child,
+      // One window for every tab, so the weather carries on while content changes.
+      body: FoggyWindow(
+        child: AnimatedSwitcher(
+          duration: Motion.of(context, Motion.base),
+          // With no opaque page behind the text, the old tab must be gone before
+          // the new one appears.
+          switchInCurve: const Interval(0.35, 1, curve: Motion.out),
+          switchOutCurve: const Interval(0.6, 1, curve: Motion.out),
+          transitionBuilder: (child, anim) => FadeTransition(
+            opacity: anim,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.985, end: 1).animate(anim),
+              child: child,
+            ),
           ),
+          child: _buildScreen(),
         ),
-        child: _buildScreen(),
       ),
       bottomNavigationBar: ClotheslyBottomNav(activeTab: _activeTab, onTap: _onNavTap),
     );
