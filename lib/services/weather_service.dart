@@ -36,6 +36,12 @@ class WeatherData {
     this.hourly = const [],
     this.daily = const [],
   });
+
+  /// "Now" as measured, then the forecast hours that follow.
+  late final List<HourlyForecast> timeline = [
+    HourlyForecast(time: 'Now', temp: temp, condition: condition),
+    ...hourly.skip(1),
+  ];
 }
 
 class WeatherService {

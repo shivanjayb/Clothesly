@@ -139,7 +139,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       if (!mounted) return;
       _toast(
         'Removed “${item['name']}”',
-        action: SnackBarAction(label: 'Undo', textColor: AppColors.accentSoft, onPressed: () => _restore(item)),
+        action: SnackBarAction(label: 'Undo', textColor: AppColors.accent, onPressed: () => _restore(item)),
       );
     } catch (e) {
       if (!mounted) return;
@@ -181,7 +181,6 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       actions: [
         IconCircleButton(
           icon: CupertinoIcons.plus,
-          filled: true,
           semanticLabel: 'Add a piece',
           onPressed: signedIn ? _openAddSheet : _signIn,
         ),
@@ -375,6 +374,7 @@ class _ClothingCard extends StatelessWidget {
                       right: Space.xs + Space.xxs,
                       child: IconCircleButton(
                         icon: CupertinoIcons.ellipsis,
+                        overPhoto: true,
                         semanticLabel: 'Options for $name',
                         onPressed: onMore,
                       ),

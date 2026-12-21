@@ -29,80 +29,74 @@ class ContentWidth extends StatelessWidget {
       );
 }
 
-// ─── Liquid Glass ─────────────────────────────────────────────────────────────
+// ─── Glass ────────────────────────────────────────────────────────────────────
 
-/// A translucent, refractive surface. Content behind it is blurred and
-/// saturated; a bright rim and a soft top highlight read as light catching the
-/// edge of the material. With Increase Contrast on, it turns near-solid.
+/// A smoky pane with a light rim, brightest along its top edge.
+///
+/// The window behind is already fogged, so panes that sit on it need no blur of
+/// their own. Turn [blur] on only for chrome that content scrolls under (tab
+/// bar, collapsed title bar) or that covers a photo. With Increase Contrast on,
+/// the pane turns solid.
 class Glass extends StatelessWidget {
   final Widget child;
   final BorderRadius borderRadius;
   final EdgeInsetsGeometry padding;
-  final double blur;
-
-  /// `onDark` = sitting over a sky/photo; uses a smoky tint so white text on it
-  /// keeps >= 4.5:1, and a white rim.
-  final bool onDark;
-  final bool shadow;
+  final bool blur;
 
   const Glass({
     super.key,
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(Radii.lg)),
     this.padding = EdgeInsets.zero,
-    this.blur = 24,
-    this.onDark = false,
-    this.shadow = true,
+    this.blur = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final highContrast = MediaQuery.highContrastOf(context);
-    final fill = highContrast
-        ? (onDark ? const Color(0xE6202632) : const Color(0xF7FFFFFF))
-        : (onDark ? Colors.black.withValues(alpha: 0.18) : Colors.white.withValues(alpha: 0.68));
-    final rim = onDark ? Colors.white.withValues(alpha: 0.32) : Colors.white.withValues(alpha: 0.9);
-    final outerHairline = onDark ? Colors.black.withValues(alpha: 0.10) : Colors.black.withValues(alpha: 0.07);
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        border: Border.all(color: outerHairline, width: 0.5),
-        boxShadow: shadow
-            ? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: onDark ? 0.18 : 0.08),
-                  blurRadius: 30,
-                  offset: const Offset(0, 10),
-                ),
-              ]
-            : null,
-      ),
-      child: ClipRRect(
-        borderRadius: borderRadius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: borderRadius,
-              border: Border.all(color: rim, width: 0.75),
-            ),
-            foregroundDecoration: BoxDecoration(
-              borderRadius: borderRadius,
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.center,
-                colors: [Colors.white.withValues(alpha: onDark ? 0.14 : 0.35), Colors.white.withValues(alpha: 0)],
-              ),
-            ),
-            child: child,
-          ),
-        ),
+    final solid = MediaQuery.highContrastOf(context);
+    final pane = CustomPaint(
+      foregroundPainter: _RimPainter(borderRadius),
+      child: Container(
+        padding: padding,
+        decoration: BoxDecoration(color: solid ? AppColors.solid : (blur ? AppColors.surfaceDense : AppColors.surface), borderRadius: borderRadius),
+        child: child,
       ),
     );
+    if (!blur || solid) return pane;
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18), child: pane),
+    );
   }
+}
+
+/// Light catching the cut edge of the glass.
+class _RimPainter extends CustomPainter {
+  final BorderRadius radius;
+  const _RimPainter(this.radius);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRRect(
+      radius.toRRect(rect).deflate(0.5),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: 0.42),
+            Colors.white.withValues(alpha: 0.12),
+            Colors.white.withValues(alpha: 0.24),
+          ],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RimPainter old) => old.radius != radius;
 }
 
 // ─── Press feedback ───────────────────────────────────────────────────────────
@@ -215,7 +209,7 @@ class _PressableState extends State<Pressable> {
 
 // ─── Buttons ──────────────────────────────────────────────────────────────────
 
-enum ButtonVariant { primary, secondary, tinted, destructive, glass }
+enum ButtonVariant { primary, secondary, tinted }
 
 class AppButton extends StatelessWidget {
   final String label;
@@ -240,11 +234,9 @@ class AppButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, fg, border) = switch (variant) {
-      ButtonVariant.primary => (AppColors.ink, Colors.white, null),
+      ButtonVariant.primary => (AppColors.ink, AppColors.onInk, null),
       ButtonVariant.secondary => (AppColors.surface, AppColors.ink, AppColors.hairline),
       ButtonVariant.tinted => (AppColors.accentSoft, AppColors.accent, null),
-      ButtonVariant.destructive => (const Color(0xFFF9E3E1), AppColors.danger, null),
-      ButtonVariant.glass => (Colors.white.withValues(alpha: 0.2), Colors.white, Colors.white.withValues(alpha: 0.35)),
     };
 
     final content = AnimatedSwitcher(
@@ -285,58 +277,43 @@ class AppButton extends StatelessWidget {
       onTap: loading ? null : onPressed,
       semanticLabel: loading ? '$label, in progress' : label,
       focusRadius: BorderRadius.circular(Radii.pill),
-      child: variant == ButtonVariant.glass
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(Radii.pill),
-              child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16), child: box),
-            )
-          : box,
+      child: box,
     );
   }
 }
 
-/// Circular icon button for toolbars (44pt hit target).
+/// Small glass capsule with one icon, for toolbars (at least 44pt).
+/// Set [overPhoto] where a picture is behind it instead of the window.
 class IconCircleButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onPressed;
   final String semanticLabel;
-  final bool onDark;
-  final bool filled;
+  final bool overPhoto;
 
   const IconCircleButton({
     super.key,
     required this.icon,
     required this.onPressed,
     required this.semanticLabel,
-    this.onDark = false,
-    this.filled = false,
+    this.overPhoto = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final fg = filled ? Colors.white : (onDark ? Colors.white : AppColors.ink);
-    final inner = SizedBox(
-      width: 44,
-      height: 44,
-      child: Center(child: Icon(icon, size: 20, color: fg)),
-    );
     return Pressable(
       onTap: onPressed,
       scale: 0.92,
       semanticLabel: semanticLabel,
       focusRadius: BorderRadius.circular(Radii.pill),
-      child: filled
-          ? DecoratedBox(
-              decoration: const BoxDecoration(color: AppColors.ink, shape: BoxShape.circle),
-              child: inner,
-            )
-          : Glass(
-              onDark: onDark,
-              borderRadius: BorderRadius.circular(Radii.pill),
-              blur: 18,
-              shadow: false,
-              child: inner,
-            ),
+      child: Glass(
+        blur: overPhoto,
+        borderRadius: BorderRadius.circular(Radii.pill),
+        child: SizedBox(
+          width: overPhoto ? 44 : 56,
+          height: 44,
+          child: Center(child: Icon(icon, size: 20, color: AppColors.ink)),
+        ),
+      ),
     );
   }
 }
@@ -359,19 +336,9 @@ class SurfaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final card = Container(
+    final card = SizedBox(
       width: double.infinity,
-      padding: padding,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: AppColors.hairline, width: 0.5),
-        boxShadow: const [
-          BoxShadow(color: Color(0x08000000), blurRadius: 2, offset: Offset(0, 1)),
-          BoxShadow(color: Color(0x0A000000), blurRadius: 24, offset: Offset(0, 8)),
-        ],
-      ),
-      child: child,
+      child: Glass(borderRadius: BorderRadius.circular(radius), padding: padding, child: child),
     );
     return onTap == null ? card : Pressable(onTap: onTap, scale: 0.985, child: card);
   }
@@ -397,7 +364,6 @@ class SectionHeader extends StatelessWidget {
     return Padding(
       padding: padding,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(child: Semantics(header: true, child: Text(title, style: AppText.title3()))),
           if (action != null)
@@ -495,15 +461,7 @@ class InsetGroup extends StatelessWidget {
       footer: footer,
       gutter: gutter,
       topGap: topGap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(Radii.lg),
-          border: Border.all(color: AppColors.hairline, width: 0.5),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(children: rows),
-      ),
+      child: Glass(child: Column(children: rows)),
     );
   }
 }
@@ -528,15 +486,19 @@ class ChoicePill extends StatelessWidget {
         curve: Motion.out,
         constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: Space.sm),
-        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? AppColors.ink : AppColors.surface,
           borderRadius: BorderRadius.circular(Radii.pill),
           border: Border.all(color: selected ? AppColors.ink : AppColors.hairline),
         ),
-        child: Text(
-          label,
-          style: AppText.subhead(color: selected ? Colors.white : AppColors.ink, weight: FontWeight.w600),
+        // Factors keep the pill as wide as its label, also inside a Wrap.
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(
+            label,
+            style: AppText.subhead(color: selected ? AppColors.onInk : AppColors.ink, weight: FontWeight.w600),
+          ),
         ),
       ),
     );
@@ -588,18 +550,18 @@ class ChoiceRow extends StatelessWidget {
   }
 }
 
-/// Leading tinted icon tile used in grouped rows.
+/// Leading icon on a small glass tile, used in grouped rows.
 class IconTile extends StatelessWidget {
   final IconData icon;
   final Color color;
-  const IconTile(this.icon, {super.key, this.color = AppColors.accent});
+  const IconTile(this.icon, {super.key, this.color = AppColors.ink});
 
   @override
   Widget build(BuildContext context) => Container(
         width: 30,
         height: 30,
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(Radii.tile)),
-        child: Icon(icon, size: 17, color: Colors.white),
+        decoration: BoxDecoration(color: AppColors.surfaceMuted, borderRadius: BorderRadius.circular(Radii.tile)),
+        child: Icon(icon, size: 17, color: color),
       );
 }
 
@@ -673,7 +635,7 @@ class AppSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CupertinoSwitch(
         value: value,
-        activeTrackColor: AppColors.success,
+        activeTrackColor: AppColors.successTrack,
         onChanged: (v) {
           HapticFeedback.selectionClick();
           onChanged(v);
@@ -695,7 +657,7 @@ class AppSegmented<T extends Object> extends StatelessWidget {
       child: CupertinoSlidingSegmentedControl<T>(
         groupValue: value,
         backgroundColor: AppColors.surfaceMuted,
-        thumbColor: AppColors.surface,
+        thumbColor: AppColors.surfaceMuted,
         padding: const EdgeInsets.all(3),
         onValueChanged: (v) {
           if (v == null) return;
@@ -927,7 +889,7 @@ class FormMessage extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(Space.md),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
+          color: isError ? AppColors.dangerSoft : AppColors.surface,
           borderRadius: BorderRadius.circular(Radii.md),
         ),
         child: Row(
@@ -976,6 +938,9 @@ class LargeTitlePage extends StatefulWidget {
   final String title;
   final String? subtitle;
   final List<Widget> actions;
+
+  /// Replaces the large title; [title] then only shows in the collapsed bar.
+  final Widget? header;
   final List<Widget> slivers;
   final Future<void> Function()? onRefresh;
 
@@ -984,6 +949,7 @@ class LargeTitlePage extends StatefulWidget {
     required this.title,
     this.subtitle,
     this.actions = const [],
+    this.header,
     required this.slivers,
     this.onRefresh,
   });
@@ -1013,7 +979,7 @@ class _LargeTitlePageState extends State<LargeTitlePage> {
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
+      value: SystemUiOverlayStyle.light,
       child: Stack(
         children: [
           ContentWidth(
@@ -1023,9 +989,14 @@ class _LargeTitlePageState extends State<LargeTitlePage> {
             slivers: [
               if (widget.onRefresh != null)
                 CupertinoSliverRefreshControl(onRefresh: widget.onRefresh!),
+              if (widget.header != null)
+                SliverToBoxAdapter(
+                  child: Padding(padding: EdgeInsets.only(top: top + Space.md), child: widget.header),
+                )
+              else
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(Space.gutter, top + 14, Space.md, Space.sm),
+                  padding: EdgeInsets.fromLTRB(Space.gutter, top + Space.md, Space.gutter, Space.sm),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
@@ -1073,9 +1044,9 @@ class _LargeTitlePageState extends State<LargeTitlePage> {
                         padding: EdgeInsets.only(top: top),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: AppColors.canvas.withValues(alpha: 0.72),
+                          color: AppColors.canvas.withValues(alpha: 0.55),
                           border: Border(
-                            bottom: BorderSide(color: Colors.black.withValues(alpha: 0.06), width: 0.5),
+                            bottom: BorderSide(color: AppColors.hairline, width: 0.5),
                           ),
                         ),
                         child: Text(widget.title, style: AppText.headline()),
@@ -1111,8 +1082,9 @@ Future<T?> showAppSheet<T>(BuildContext context, {required WidgetBuilder builder
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
       child: Container(
         decoration: const BoxDecoration(
-          color: AppColors.canvas,
+          color: AppColors.solid,
           borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.xl)),
+          border: Border(top: BorderSide(color: AppColors.hairline)),
         ),
         child: SafeArea(
           top: false,
@@ -1154,16 +1126,13 @@ class InitialsAvatar extends StatelessWidget {
         width: size,
         height: size,
         alignment: Alignment.center,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFD9774F), AppColors.accent],
-          ),
+          color: AppColors.accentSoft,
+          border: Border.all(color: AppColors.hairline),
         ),
         child: Text(_initials,
-            style: AppText.title3(color: Colors.white).copyWith(fontSize: size * 0.36)),
+            style: AppText.title3().copyWith(fontSize: size * 0.36)),
       );
 }
 
@@ -1249,7 +1218,7 @@ class _SkeletonBoxState extends State<SkeletonBox> with SingleTickerProviderStat
         height: widget.height,
         width: widget.width,
         decoration: BoxDecoration(
-          color: Color.lerp(AppColors.surfaceMuted, const Color(0xFFF6F4F0), reduce ? 0 : _c.value),
+          color: Color.lerp(AppColors.surfaceMuted, AppColors.hairline, reduce ? 0 : _c.value),
           borderRadius: BorderRadius.circular(widget.radius),
         ),
       ),

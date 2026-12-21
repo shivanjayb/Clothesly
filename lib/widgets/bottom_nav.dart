@@ -6,7 +6,7 @@ import 'ui.dart';
 
 enum NavTab { home, forecast, wardrobe, profile }
 
-/// Floating Liquid Glass tab bar. A capsule hovers above content; a soft lens
+/// Floating glass tab bar. A capsule hovers above content; a brighter lens
 /// slides under the selected tab (critically damped, interruptible).
 class ClotheslyBottomNav extends StatelessWidget {
   final NavTab activeTab;
@@ -36,6 +36,7 @@ class ClotheslyBottomNav extends StatelessWidget {
         child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
         child: Glass(
+        blur: true,
         borderRadius: BorderRadius.circular(Radii.pill),
         padding: const EdgeInsets.all(5),
         child: SizedBox(
@@ -51,7 +52,7 @@ class ClotheslyBottomNav extends StatelessWidget {
                   heightFactor: 1,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: AppColors.ink.withValues(alpha: 0.07),
+                      color: AppColors.surfaceMuted,
                       borderRadius: BorderRadius.circular(Radii.pill),
                     ),
                   ),
@@ -103,7 +104,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = active ? AppColors.accent : AppColors.inkSecondary;
+    final color = active ? AppColors.accent : AppColors.ink;
     return Pressable(
       onTap: onTap,
       haptic: false,

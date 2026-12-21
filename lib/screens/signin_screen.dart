@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,11 +6,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../main.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/foggy_window.dart';
 import '../widgets/ui.dart';
 import 'create_account_screen.dart';
-
-const _heroImage =
-    'https://lh3.googleusercontent.com/aida-public/AB6AXuDC0MVMcKspyDH3ggtVbJv_aUEpopy7V-Ut89E57t_jVk4phUdOxHHmOt9X5K0q0N1W0MqhI_zuXpgRmCEfJzEF6ww9xvwrOYrKDG1Lh630U8AUMfsOODLmVJkAm44zik79RKemTnVdmhpiyK7zZ-JEPGgDKpevayQSaPrCV1GBofitT1DK1y-aOEdG9f0zArhw6rMQpSNf-Q_qr_he2GsjGI9fr0Z3NsGLRVghSY_d5XkixyaBjNbezppLysYn-1wQQLvTW1D-Ejg';
 
 final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
@@ -105,7 +102,8 @@ class _SignInScreenState extends State<SignInScreen> {
       backgroundColor: AppColors.canvas,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
-        child: ContentWidth(
+        child: FoggyWindow(
+          child: ContentWidth(
           child: CustomScrollView(
             physics: const ClampingScrollPhysics(),
             slivers: [
@@ -115,7 +113,6 @@ class _SignInScreenState extends State<SignInScreen> {
                   leading: canGoBack
                       ? IconCircleButton(
                           icon: CupertinoIcons.chevron_back,
-                          onDark: true,
                           semanticLabel: 'Back',
                           onPressed: () => Navigator.of(context).maybePop(),
                         )
@@ -201,75 +198,45 @@ class _SignInScreenState extends State<SignInScreen> {
               ),
             ],
           ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// Full-bleed photo that melts into the canvas, with the wordmark and a
-/// glass-backed headline. Shared by sign-in and sign-up.
+/// Wordmark and headline set straight on the window, with open glass between
+/// them. Shared by sign-in and sign-up.
 class AuthHero extends StatelessWidget {
   final String headline;
   final double height;
   final Widget? leading;
 
-  const AuthHero({super.key, required this.headline, this.height = 360, this.leading});
+  const AuthHero({super.key, required this.headline, this.height = 300, this.leading});
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-    final fallback = DecoratedBox(decoration: BoxDecoration(gradient: Sky.clear.gradient));
-    return SizedBox(
-      height: height + top,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ExcludeSemantics(
-            child: CachedNetworkImage(
-              imageUrl: _heroImage,
-              fit: BoxFit.cover,
-              placeholder: (_, _) => fallback,
-              errorWidget: (_, _, _) => fallback,
-            ),
-          ),
-          // Legibility scrim: dark at the top for the status bar, canvas at the bottom.
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [0, 0.35, 0.78, 1],
-                colors: [AppColors.scrim, Color(0x00000000), Color(0x33000000), AppColors.canvas],
+    return Padding(
+      padding: EdgeInsets.fromLTRB(Space.xxl, MediaQuery.paddingOf(context).top + Space.md, Space.xxl, 0),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: height),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                children: [
+                  if (leading != null) ...[leading!, const SizedBox(width: Space.md)],
+                  Semantics(header: true, child: Text('Clothesly', style: AppText.title3())),
+                ],
               ),
             ),
-          ),
-          Positioned(
-            top: top + Space.md,
-            left: Space.xl,
-            right: Space.xl,
-            child: Row(
-              children: [
-                if (leading != null) ...[leading!, const SizedBox(width: Space.md)],
-                Semantics(
-                  header: true,
-                  child: Text('Clothesly', style: AppText.title3(color: Colors.white).copyWith(fontWeight: FontWeight.w700)),
-                ),
-              ],
-            ),
-          ),
-          Positioned(
-            left: Space.xl,
-            right: Space.xl,
-            bottom: Space.xxxl,
-            child: Glass(
-              onDark: true,
-              borderRadius: BorderRadius.circular(Radii.lg),
-              padding: const EdgeInsets.fromLTRB(Space.xl, Space.lg, Space.xl, Space.lg),
-              child: Text(headline, style: AppText.title2(color: Colors.white)),
-            ),
-          ),
-        ],
+            const SizedBox(height: Space.xxl),
+            Text(headline, style: AppText.title1()),
+          ],
+        ),
       ),
     );
   }

@@ -4,61 +4,125 @@ import 'package:flutter/services.dart';
 
 /// Clothesly design tokens.
 ///
-/// Direction: calm, iOS-native. A warm paper canvas, ink text, one clay
-/// accent, and weather-tinted skies that the Liquid Glass chrome floats over.
+/// Direction: foggy glass. Every screen sits on a fogged window with the
+/// weather behind it (see `FoggyWindow`): a dark dusk scene, white rounded
+/// type set straight on the glass, and smoky glass panels with a light rim.
 /// Every value here is deliberate; screens must not hardcode colours.
 class AppColors {
-  // Canvas & surfaces
-  static const Color canvas = Color(0xFFF3F1ED);
-  static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceMuted = Color(0xFFECE9E3);
-  static const Color hairline = Color(0xFFE2DED6);
+  // Window & surfaces
+  static const Color canvas = Color(0xFF141A2C); // behind the window while it loads
+  static const Color surface = Color(0x66465264); // smoky glass panel
+  static const Color surfaceDense = Color(0xB31F2839); // blurred glass over content or photos
+  static const Color surfaceMuted = Color(0x33A9B7CE); // tracks, placeholders
+  static const Color hairline = Color(0x38FFFFFF);
 
-  // Ink (text)
-  static const Color ink = Color(0xFF15171C);
-  static const Color inkSecondary = Color(0xFF5D6168);
-  static const Color inkTertiary = Color(0xFF71757C); // 4.6:1 on surface: safe for small text
+  /// Sheets, and the stand-in for glass when Increase Contrast is on.
+  static const Color solid = Color(0xFF1B2336);
 
-  // Accent (clay) — used sparingly: selection, links, one highlight per screen.
-  static const Color accent = Color(0xFFA3461F); // 5.4:1 on canvas, 5.0:1 on accentSoft
-  static const Color accentSoft = Color(0xFFF6E5DB);
+  // Ink (text and icons), all measured against the brightest the window gets
+  static const Color ink = Color(0xFFF7F8FB);
+  static const Color inkSecondary = Color(0xFFDCE1EA);
+  static const Color inkTertiary = Color(0xFFC9D0DC);
+  static const Color onInk = Color(0xFF141A2C); // text on a filled white button
+
+  // Accent (evening blue): selection, links, focus.
+  static const Color accent = Color(0xFFADC6FF);
+  static const Color accentSoft = Color(0x3D8FB1F5);
 
   // Semantic
-  static const Color success = Color(0xFF2F7D5B);
-  static const Color danger = Color(0xFFC0362C);
-  static const Color cold = Color(0xFF3A74BE);
-  static const Color warm = Color(0xFFD27A22);
-  static const Color rain = Color(0xFF3B6FB6);
+  static const Color success = Color(0xFF8FE0B4);
+  static const Color successTrack = Color(0xFF3E9B6C);
+  static const Color danger = Color(0xFFFFB9B2);
+  static const Color dangerSoft = Color(0x994A1C22);
+  static const Color cold = Color(0xFF9CC4FF);
+  static const Color warm = Color(0xFFFFC772); // the lantern
+  static const Color marker = Color(0xFFFF5A5F); // "you are here" on the timeline
 
   /// Photo legibility scrim and sheet barrier.
-  static const Color scrim = Color(0x66000000);
+  static const Color scrim = Color(0x8C05080F);
 }
 
-/// Skies behind the weather heroes. One gradient per condition family.
-class Sky {
-  final List<Color> colors;
-  final bool dark; // whether text on top should be light
-  const Sky(this.colors, {this.dark = true});
+/// The kinds of weather the window can show.
+enum SceneKind { clear, cloudy, rain, snow, storm }
 
-  /// Text on this sky. Every stop keeps white text at >= 4.5:1 (snow uses ink).
-  Color get fg => dark ? Colors.white : AppColors.ink;
-
-  static const clear = Sky([Color(0xFF2B64A8), Color(0xFF3D74B6), Color(0xFF4A7FBF)]);
-  static const cloudy = Sky([Color(0xFF4E5D72), Color(0xFF5A697E), Color(0xFF647387)]);
-  static const rain = Sky([Color(0xFF2E3D55), Color(0xFF4A5F7D), Color(0xFF5B6F8C)]);
-  static const snow = Sky([Color(0xFF8FA6C2), Color(0xFFBFCFE0), Color(0xFFEDF2F7)], dark: false);
-  static const storm = Sky([Color(0xFF1E2433), Color(0xFF363F56), Color(0xFF4B5670)]);
-
-  static Sky of(String condition) {
-    final c = condition.toLowerCase();
-    if (c.contains('thunder') || c.contains('storm')) return storm;
-    if (c.contains('snow') || c.contains('sleet') || c.contains('ice')) return snow;
-    if (c.contains('rain') || c.contains('drizzle') || c.contains('shower')) return rain;
-    if (c.contains('cloud') || c.contains('overcast') || c.contains('mist') || c.contains('fog')) {
-      return cloudy;
-    }
-    return clear;
+SceneKind sceneFor(String condition) {
+  final c = condition.toLowerCase();
+  if (c.contains('thunder') || c.contains('storm')) return SceneKind.storm;
+  if (c.contains('snow') || c.contains('sleet') || c.contains('ice') || c.contains('blizzard')) return SceneKind.snow;
+  if (c.contains('rain') || c.contains('drizzle') || c.contains('shower')) return SceneKind.rain;
+  if (c.contains('cloud') || c.contains('overcast') || c.contains('mist') || c.contains('fog') || c.contains('haze')) {
+    return SceneKind.cloudy;
   }
+  return SceneKind.clear;
+}
+
+/// Palette and glass settings for one [SceneKind].
+class Sky {
+  final List<Color> colors; // top of the sky to the horizon
+  final Color cloud, glow, mist, foliage, leafLight, stone, lamp, haze;
+  final double drops; // share of columns with a sliding drop
+  final double frost; // 0 none, 1 frozen edges
+
+  const Sky({
+    required this.colors,
+    required this.cloud,
+    required this.glow,
+    required this.mist,
+    this.foliage = const Color(0xFF10291C),
+    this.leafLight = const Color(0xFF3C7A3E),
+    this.stone = const Color(0xFF76718C),
+    this.lamp = const Color(0xFFFFA63D),
+    this.haze = const Color(0x178C9CC0),
+    required this.drops,
+    this.frost = 0,
+  });
+
+  static const _skies = {
+    SceneKind.clear: Sky(
+      colors: [Color(0xFF14295A), Color(0xFF2B4A86), Color(0xFF8A6C8C)],
+      cloud: Color(0xFF6F7FB0),
+      glow: Color(0xE6F29A6B),
+      mist: Color(0xFF7D8DB8),
+      leafLight: Color(0xFF57924A),
+      drops: 0.16,
+    ),
+    SceneKind.cloudy: Sky(
+      colors: [Color(0xFF1B2344), Color(0xFF303963), Color(0xFF55557C)],
+      cloud: Color(0xFF5D6590),
+      glow: Color(0xCCD98A8C),
+      mist: Color(0xFF6D7BA6),
+      drops: 0.36,
+    ),
+    SceneKind.rain: Sky(
+      colors: [Color(0xFF172236), Color(0xFF293A54), Color(0xFF46586F)],
+      cloud: Color(0xFF4F6078),
+      glow: Color(0x668BA0B8),
+      mist: Color(0xFF66798F),
+      leafLight: Color(0xFF2F6B45),
+      drops: 0.78,
+    ),
+    SceneKind.snow: Sky(
+      colors: [Color(0xFF2A3A5C), Color(0xFF4B6085), Color(0xFF7D90AE)],
+      cloud: Color(0xFF8396B4),
+      glow: Color(0x99D9C3CF),
+      mist: Color(0xFF93A5C2),
+      foliage: Color(0xFF2B3B52),
+      leafLight: Color(0xFFB9C9DD),
+      stone: Color(0xFFA9B6CA),
+      drops: 0.10,
+      frost: 1,
+    ),
+    SceneKind.storm: Sky(
+      colors: [Color(0xFF10141F), Color(0xFF232A3D), Color(0xFF3D4560)],
+      cloud: Color(0xFF39415A),
+      glow: Color(0x80708AC0),
+      mist: Color(0xFF4C5772),
+      leafLight: Color(0xFF28563A),
+      drops: 0.95,
+    ),
+  };
+
+  static Sky of(SceneKind kind) => _skies[kind]!;
 
   Gradient get gradient => LinearGradient(
         begin: Alignment.topCenter,
@@ -78,18 +142,6 @@ IconData weatherIcon(String condition, {bool filled = true}) {
   if (c.contains('partly')) return CupertinoIcons.cloud_sun_fill;
   if (c.contains('cloud') || c.contains('overcast')) return CupertinoIcons.cloud_fill;
   return CupertinoIcons.sun_max_fill;
-}
-
-Color weatherTint(String condition) {
-  final c = condition.toLowerCase();
-  if (c.contains('rain') || c.contains('drizzle') || c.contains('shower') || c.contains('storm')) {
-    return AppColors.rain;
-  }
-  if (c.contains('cloud') || c.contains('overcast') || c.contains('fog') || c.contains('mist')) {
-    return AppColors.inkSecondary;
-  }
-  if (c.contains('snow')) return AppColors.cold;
-  return AppColors.warm;
 }
 
 bool isRainy(String condition) {
@@ -132,11 +184,15 @@ class Motion {
       MediaQuery.maybeDisableAnimationsOf(context) == true ? Duration.zero : d;
 }
 
-/// Type ramp — system font (SF Pro on iOS) with size-specific tracking:
-/// tighter as it grows, neutral for body.
+/// Type ramp: Rubik, whose rounded corners suit letters set on wet glass.
+/// Tracking tightens as the size grows and is neutral for body text.
 class AppText {
+  static const String family = 'Rubik';
+
   static TextStyle _s(double size, FontWeight w, double tracking, double height, Color c) =>
       TextStyle(
+        fontFamily: family,
+        fontVariations: [FontVariation.weight(w.value.toDouble())], // one variable font file
         fontSize: size,
         fontWeight: w,
         letterSpacing: tracking,
@@ -144,11 +200,11 @@ class AppText {
         color: c,
       );
 
-  static TextStyle hero({Color color = AppColors.ink, double size = 88}) =>
-      _s(size, FontWeight.w200, -size * 0.045, 1.0, color);
+  static TextStyle hero({Color color = AppColors.ink, double size = 92}) =>
+      _s(size, FontWeight.w400, -size * 0.03, 1.0, color);
   static TextStyle largeTitle({Color color = AppColors.ink}) =>
-      _s(34, FontWeight.w700, -0.9, 1.12, color);
-  static TextStyle title1({Color color = AppColors.ink}) => _s(28, FontWeight.w700, -0.6, 1.15, color);
+      _s(34, FontWeight.w600, -0.6, 1.12, color);
+  static TextStyle title1({Color color = AppColors.ink}) => _s(28, FontWeight.w500, -0.3, 1.24, color);
   static TextStyle title2({Color color = AppColors.ink}) => _s(22, FontWeight.w600, -0.4, 1.2, color);
   static TextStyle title3({Color color = AppColors.ink}) => _s(19, FontWeight.w600, -0.3, 1.25, color);
   static TextStyle headline({Color color = AppColors.ink}) =>
@@ -174,14 +230,14 @@ class AppText {
 class AppTheme {
   static ThemeData get theme {
     const scheme = ColorScheme(
-      brightness: Brightness.light,
-      primary: AppColors.ink,
-      onPrimary: Colors.white,
+      brightness: Brightness.dark,
+      primary: AppColors.accent,
+      onPrimary: AppColors.onInk,
       secondary: AppColors.accent,
-      onSecondary: Colors.white,
+      onSecondary: AppColors.onInk,
       error: AppColors.danger,
-      onError: Colors.white,
-      surface: AppColors.surface,
+      onError: AppColors.onInk,
+      surface: AppColors.solid,
       onSurface: AppColors.ink,
       surfaceContainerHighest: AppColors.surfaceMuted,
       outline: AppColors.hairline,
@@ -190,6 +246,7 @@ class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: AppText.family,
       colorScheme: scheme,
       scaffoldBackgroundColor: AppColors.canvas,
       splashFactory: NoSplash.splashFactory, // feedback comes from press-scale, not ink ripples
@@ -203,9 +260,12 @@ class AppTheme {
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.ink),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.ink,
-        contentTextStyle: AppText.callout(color: Colors.white),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.md)),
+        backgroundColor: AppColors.solid,
+        contentTextStyle: AppText.callout(),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.lg),
+          side: const BorderSide(color: AppColors.hairline),
+        ),
         elevation: 0,
       ),
       dividerTheme: const DividerThemeData(color: AppColors.hairline, thickness: 0.5, space: 0.5),
@@ -214,7 +274,7 @@ class AppTheme {
         TargetPlatform.android: CupertinoPageTransitionsBuilder(),
       }),
       appBarTheme: const AppBarTheme(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
