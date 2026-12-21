@@ -9,6 +9,8 @@ import 'weather_service.dart';
 class LocationService {
   static Future<({double lat, double lon})?> _asked = Future.value();
   static bool _refused = false;
+  static ({double lat, double lon})? _found;
+  static DateTime _foundAt = DateTime(0);
 
   /// The phone's position, or null when it's off or refused. Asks for
   /// permission once per launch, so moving between tabs never nags.
@@ -16,6 +18,8 @@ class LocationService {
 
   static Future<({double lat, double lon})?> _find() async {
     if (_refused) return null;
+    // Moving from Today to Forecast shouldn't wait for the position again.
+    if (_found != null && DateTime.now().difference(_foundAt).inMinutes < 5) return _found;
     try {
       return await locate();
     } on WeatherException {
@@ -37,7 +41,8 @@ class LocationService {
     final pos = await _position();
     // Two decimals is about a kilometre: enough for weather, vaguer than a home.
     double about(double v) => (v * 100).round() / 100;
-    return (lat: about(pos.latitude), lon: about(pos.longitude));
+    _foundAt = DateTime.now();
+    return _found = (lat: about(pos.latitude), lon: about(pos.longitude));
   }
 
   /// Cell and Wi-Fi answer fastest and are close enough for weather. Without
