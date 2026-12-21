@@ -35,7 +35,17 @@ void main() {
     expect(find.text('Try again'), findsNothing);
     if (_shots.isEmpty) return;
     final [host, port] = _shots.split(':');
-    final socket = await Socket.connect(host, int.parse(port));
+    // The emulator's network drops for a moment now and then. Only asking for the
+    // picture is tried again; what the app shows was checked above.
+    Socket? socket;
+    for (var tries = 1; socket == null; tries++) {
+      try {
+        socket = await Socket.connect(host, int.parse(port));
+      } on SocketException {
+        if (tries == 10) rethrow;
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
     socket.write('$name\n');
     var done = false;
     unawaited(socket.drain<void>().then((_) => done = true)); // closes once the picture is taken
