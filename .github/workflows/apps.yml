@@ -53,7 +53,10 @@ jobs:
           name: clothesly-android
           path: build/app/outputs/flutter-apk/app-release.apk
       - name: Start an emulator
+        env:
+          ANDROID_AVD_HOME: ${{ github.workspace }}/../avd # both tools must look in the same place
         run: |
+          mkdir -p "$ANDROID_AVD_HOME"
           command -v convert || (sudo apt-get update -qq && sudo apt-get install -yqq imagemagick)
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
@@ -63,7 +66,8 @@ jobs:
           (yes || true) | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
-          timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done'
+          timeout 480 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done' ||
+            { "$ANDROID_HOME/emulator/emulator" -list-avds; tail -60 emulator.log; exit 1; }
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Open the app on the emulator
         timeout-minutes: 30
@@ -74,7 +78,7 @@ jobs:
           adb install -g build/app/outputs/flutter-apk/app-debug.apk
           adb emu geo fix -122.33 47.61
           (while sleep 5; do adb emu geo fix -122.33 47.61; done) > /dev/null 2>&1 &
-          .github/scripts/drive.sh emulator-5554 "$RUNNER_TEMP/shot"
+          python3 .github/scripts/drive.py emulator-5554 10.0.2.2 "$RUNNER_TEMP/shot"
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -106,7 +110,7 @@ jobs:
           xcrun simctl install "$DEVICE" build/ios/iphonesimulator/Runner.app
           xcrun simctl privacy "$DEVICE" grant location com.example.shivanjay
           xcrun simctl location "$DEVICE" set 47.61,-122.33
-          .github/scripts/drive.sh "$DEVICE" xcrun simctl io "$DEVICE" screenshot
+          python3 .github/scripts/drive.py "$DEVICE" 127.0.0.1 xcrun simctl io "$DEVICE" screenshot
       - if: always()
         uses: actions/upload-artifact@v7
         with:
