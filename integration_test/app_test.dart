@@ -71,8 +71,9 @@ void main() {
 
     final reader = PhotoAnalysis();
     final portrait = await photo('photo-1624835567150-0c530a20d8cc');
-    // The same photo has to give the same answer every time. Each line shows
-    // whether the pixels or the points moved when it doesn't.
+    // The same photo has to give the same answer every time. When it doesn't,
+    // the lines show whether the pixels or the points moved.
+    final lines = <String>[];
     const channel = MethodChannel('clothesly/photo_analysis');
     final readings = <FaceReading>[];
     for (var i = 0; i < 6; i++) {
@@ -80,12 +81,12 @@ void main() {
       final found = await channel.invokeMapMethod<Object?, Object?>(
           'face', {'rgba': pixels.rgba, 'width': pixels.width, 'height': pixels.height});
       final points = FacePoints.fromMap(found!);
-      debugPrint('READ $i: ${pixels.width}x${pixels.height} pixels ${Object.hashAll(pixels.rgba)}, brow ${points?.browY}, '
+      lines.add('$i: ${pixels.width}x${pixels.height} pixels ${Object.hashAll(pixels.rgba)}, brow ${points?.browY}, '
           'mouth ${points?.mouthY}, chin ${points?.chinY}, jaw ${points?.widthAt(points.mouthY)}');
       readings.add(await reader.face(portrait));
     }
     final face = readings.first;
-    expect(readings, everyElement(face), reason: '$readings');
+    expect(readings, everyElement(face), reason: '${lines.join('\n')}\n$readings');
     debugPrint('READ face: ${face.shape.name}, ${face.depth.name}, ${face.undertone.name}');
     final standing = await photo('photo-1733043014211-8d699f6a82b1');
     final body = await reader.body(standing).onError<PhotoProblem>((e, _) => fail('$e (${e.cause})'));
