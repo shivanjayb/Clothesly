@@ -199,7 +199,7 @@ class _DailyList extends StatelessWidget {
                 child: Row(
                   children: [
                     SizedBox(
-                      width: MediaQuery.textScalerOf(context).scale(92).clamp(92, 140).toDouble(),
+                      width: MediaQuery.textScalerOf(context).scale(104).clamp(104, 152).toDouble(),
                       child: Text(daily[i].day,
                           style: AppText.body(weight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),

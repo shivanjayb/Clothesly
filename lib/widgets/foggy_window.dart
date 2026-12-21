@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -67,8 +68,8 @@ class _FoggyWindowState extends State<FoggyWindow> with SingleTickerProviderStat
     final dt = elapsed - _last;
     if (dt < _frame) return;
     _last = elapsed;
-    // A long gap means the app was away: resume, don't jump.
-    _pane.advance(dt > const Duration(milliseconds: 100) ? 0.032 : dt.inMicroseconds / 1e6);
+    // Slow phones still get real time; a longer gap means the app was away, so don't jump.
+    _pane.advance(min(dt.inMicroseconds / 1e6, 0.25));
   }
 
   @override
