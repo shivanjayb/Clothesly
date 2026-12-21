@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,8 +10,11 @@ import 'package:shivanjay/widgets/clothesline.dart';
 
 import 'sample_backend.dart';
 
+/// host:port of `.github/scripts/drive.py`, which photographs the whole device,
+/// system bars included, each time a screen is ready.
+const _shots = String.fromEnvironment('SHOTS');
+
 /// Opens the real app on a real Android or iOS device and visits every tab.
-/// `.github/scripts/drive.sh` takes a picture of the device at each SHOT line.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
@@ -24,8 +28,17 @@ void main() {
 
   Future<void> shot(WidgetTester tester, String name) async {
     await tester.pump(const Duration(seconds: 4));
-    debugPrint('SHOT $name');
-    await tester.pump(const Duration(seconds: 6));
+    expect(find.text('Try again'), findsNothing);
+    if (_shots.isEmpty) return;
+    final [host, port] = _shots.split(':');
+    final socket = await Socket.connect(host, int.parse(port));
+    socket.write('$name\n');
+    var done = false;
+    unawaited(socket.drain<void>().then((_) => done = true)); // closes once the picture is taken
+    while (!done) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    socket.destroy();
   }
 
   Future<void> open(WidgetTester tester, String tab) =>

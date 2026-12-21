@@ -20,6 +20,7 @@ class SampleBackend extends HttpOverrides {
 
   @override
   HttpClient createHttpClient(SecurityContext? context) => super.createHttpClient(context)
+    ..findProxy = ((_) => 'DIRECT')
     ..connectionFactory = (_, _, _) => Socket.startConnect(InternetAddress.loopbackIPv4, _port);
 
   static final _expires = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 360000;
@@ -49,6 +50,9 @@ class SampleBackend extends HttpOverrides {
   static Map<String, Object> _weather(String city) => {
         'current_condition': [
           {'temp_C': '11', 'FeelsLikeC': '9', 'windspeedKmph': '18', 'weatherDesc': _is('Light rain')},
+        ],
+        'request': [
+          {'query': city},
         ],
         'nearest_area': [
           {'areaName': _is(city), 'country': _is('')},
