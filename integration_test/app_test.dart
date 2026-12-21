@@ -91,8 +91,14 @@ void main() {
     await shot(tester, 'wardrobe');
 
     await open(tester, 'Profile');
+    await waitFor(tester, find.text('Colors to wear'));
+    await shot(tester, 'style');
     final locate = find.text('Use my current location');
-    await waitFor(tester, locate);
+    // It's further down than the page has built yet.
+    for (var i = 0; i < 20 && locate.evaluate().isEmpty; i++) {
+      await tester.dragFrom(tester.view.physicalSize.center(Offset.zero) / tester.view.devicePixelRatio, const Offset(0, -200));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     await tester.ensureVisible(locate);
     await shot(tester, 'profile');
     // Asks the phone itself; the sample server says the coordinates are Seattle.

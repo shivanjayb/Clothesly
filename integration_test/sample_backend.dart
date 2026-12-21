@@ -55,9 +55,6 @@ class SampleBackend extends HttpOverrides {
         'request': [
           {'query': city},
         ],
-        'request': [
-          {'query': city},
-        ],
         'nearest_area': [
           {'areaName': _is(city), 'country': _is(''), 'region': _is(''), 'latitude': '47.61', 'longitude': '-122.33'},
         ],
