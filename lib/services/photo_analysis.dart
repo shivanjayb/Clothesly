@@ -9,7 +9,8 @@ import 'style_profile.dart';
 /// Why a photo couldn't be read, in words to show the person.
 class PhotoProblem implements Exception {
   final String message;
-  const PhotoProblem(this.message);
+  final String? cause; // what the phone reported, for tests and never for people
+  const PhotoProblem(this.message, {this.cause});
   @override
   String toString() => message;
 }
@@ -58,8 +59,8 @@ class PhotoAnalysis {
         {'rgba': photo.rgba, 'width': photo.width, 'height': photo.height},
       );
       return reply ?? const {};
-    } on PlatformException {
-      throw const PhotoProblem('Your phone couldn’t read this photo. Try another one, or choose yourself below.');
+    } on PlatformException catch (e) {
+      throw PhotoProblem('Your phone couldn’t read this photo. Try another one, or choose yourself below.', cause: e.message);
     } on MissingPluginException {
       throw const PhotoProblem('Photos can’t be read on this device. Choose yourself below.');
     }

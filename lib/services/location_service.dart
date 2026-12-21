@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:geolocator/geolocator.dart';
 
 import 'weather_service.dart';
@@ -31,19 +34,25 @@ class LocationService {
       throw const WeatherException('Location access is off. Type your city instead.');
     }
     _refused = false;
-    Position pos;
-    try {
-      pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 10)),
-      );
-    } catch (_) {
-      // Indoors or just switched on: where the phone last was beats a saved city.
-      final last = await Geolocator.getLastKnownPosition();
-      if (last == null || DateTime.now().difference(last.timestamp).inHours >= 6) rethrow;
-      pos = last;
-    }
+    final pos = await _position();
     // Two decimals is about a kilometre: enough for weather, vaguer than a home.
     double about(double v) => (v * 100).round() / 100;
     return (lat: about(pos.latitude), lon: about(pos.longitude));
+  }
+
+  /// Cell and Wi-Fi answer fastest and are close enough for weather. Without
+  /// them, a recent position will do, and then GPS itself.
+  static Future<Position> _position() async {
+    try {
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 6)),
+      );
+    } on TimeoutException {
+      final last = kIsWeb ? null : await Geolocator.getLastKnownPosition();
+      if (last != null && DateTime.now().difference(last.timestamp).inHours < 6) return last;
+      return Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)),
+      );
+    }
   }
 }

@@ -43,6 +43,7 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 ## Photos of people
 - Face and body photos are read on the phone, held in memory only, and never uploaded, saved or logged. Only words (`face_shape`, `skin_depth`, `undertone`, `body_shape`, `wears`) are stored.
 - Dart decodes the photo and calls the `clothesly/photo_analysis` channel: `PhotoAnalysis.kt` (ML Kit) and `PhotoAnalysis.swift` (Apple Vision) return points, and Dart turns them into a reading. Keep the rules in Dart so both phones agree.
+- ML Kit sends Google its own usage statistics, never the photo. Say so in the store privacy forms.
 - Readings are estimates: always let the person change them, and describe a body only by what suits it.
 - `image_picker` opens the system camera, so Android needs no camera permission. iOS has its usage strings.
 

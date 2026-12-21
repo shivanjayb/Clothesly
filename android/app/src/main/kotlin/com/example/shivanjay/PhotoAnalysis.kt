@@ -54,13 +54,16 @@ class PhotoAnalysis : MethodChannel.MethodCallHandler {
                 .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
                 .build(),
         )
-        val counted = counter.process(image)
+        // One after the other: run together, they sometimes return a face without its outline.
         val read = reader.process(image)
-        return Tasks.whenAll(counted, read).continueWith { done ->
+        val counted = read.continueWithTask { counter.process(image) }
+        return Tasks.whenAll(read, counted).continueWith { done ->
             counter.close()
             reader.close()
             done.exception?.let { throw it }
-            val face = read.result.firstOrNull() ?: return@continueWith mapOf<String, Any>("count" to 0)
+            val face = read.result.maxWithOrNull(
+                compareBy({ it.getContour(FaceContour.FACE) != null }, { it.boundingBox.width() }),
+            ) ?: return@continueWith mapOf<String, Any>("count" to 0)
             // People far behind don't count.
             val others = counted.result.count { it.boundingBox.width() * 2 > face.boundingBox.width() }
             mapOf(

@@ -59,9 +59,15 @@ void main() {
     }
 
     final reader = PhotoAnalysis();
-    final face = await reader.face(await photo('photo-1624835567150-0c530a20d8cc'));
+    final portrait = await photo('photo-1624835567150-0c530a20d8cc');
+    final face = await reader.face(portrait);
+    // The same photo has to give the same answer every time.
+    for (var i = 0; i < 5; i++) {
+      expect(await reader.face(portrait), face);
+    }
     debugPrint('READ face: ${face.shape.name}, ${face.depth.name}, ${face.undertone.name}');
-    final body = await reader.body(await photo('photo-1733043014211-8d699f6a82b1'));
+    final standing = await photo('photo-1733043014211-8d699f6a82b1');
+    final body = await reader.body(standing).onError<PhotoProblem>((e, _) => fail('$e (${e.cause})'));
     debugPrint('READ body: ${body.name}');
     // A photo with nobody in it is refused, never guessed at.
     await expectLater(reader.face(await photo('photo-1542272604-787c3835535d')), throwsA(isA<PhotoProblem>()));
@@ -69,7 +75,7 @@ void main() {
 
   testWidgets('every tab works on the device, and it can find your city', (tester) async {
     // A new emulator needs a while for its first position; phones have one ready.
-    for (var i = 0; i < 12; i++) {
+    for (var i = 0; i < 6; i++) {
       try {
         await LocationService.locate();
         break;

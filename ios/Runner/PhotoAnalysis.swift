@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreML
 import Flutter
 import Vision
 
@@ -72,6 +73,7 @@ enum PhotoAnalysis {
     let cut = VNGeneratePersonSegmentationRequest()
     cut.qualityLevel = .accurate
     cut.outputPixelFormat = kCVPixelFormatType_OneComponent8
+    try useSimulatorProcessor(pose, cut)
     try VNImageRequestHandler(cgImage: photo, options: [:]).perform([pose, cut])
     guard let person = pose.results?.first, let mask = cut.results?.first?.pixelBuffer else { return [:] }
 
@@ -90,6 +92,19 @@ enum PhotoAnalysis {
       "maskWidth": CVPixelBufferGetWidth(mask),
       "maskHeight": CVPixelBufferGetHeight(mask),
     ]
+  }
+
+  /// The simulator has no Neural Engine, so Vision has to be told to use the CPU.
+  private static func useSimulatorProcessor(_ requests: VNRequest...) throws {
+    #if targetEnvironment(simulator)
+      guard #available(iOS 17.0, *) else { return }
+      for request in requests {
+        for (stage, devices) in try request.supportedComputeStageDevices() {
+          let cpu = devices.first { if case .cpu = $0 { return true } else { return false } }
+          if let cpu { request.setComputeDevice(cpu, for: stage) }
+        }
+      }
+    #endif
   }
 
   /// The mask without the padding at the end of each row.
