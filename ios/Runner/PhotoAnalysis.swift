@@ -46,6 +46,7 @@ enum PhotoAnalysis {
 
   private static func face(_ photo: CGImage) throws -> [String: Any] {
     let request = VNDetectFaceLandmarksRequest()
+    try useSimulatorProcessor(request)
     try VNImageRequestHandler(cgImage: photo, options: [:]).perform([request])
     let faces = (request.results ?? []).sorted { $0.boundingBox.width > $1.boundingBox.width }
     guard let first = faces.first else { return ["count": 0] }

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
@@ -70,11 +71,21 @@ void main() {
 
     final reader = PhotoAnalysis();
     final portrait = await photo('photo-1624835567150-0c530a20d8cc');
-    final face = await reader.face(portrait);
-    // The same photo has to give the same answer every time.
-    for (var i = 0; i < 5; i++) {
-      expect(await reader.face(portrait), face);
+    // The same photo has to give the same answer every time. Each line shows
+    // whether the pixels or the points moved when it doesn't.
+    const channel = MethodChannel('clothesly/photo_analysis');
+    final readings = <FaceReading>[];
+    for (var i = 0; i < 6; i++) {
+      final pixels = await PixelPhoto.decode(portrait);
+      final found = await channel.invokeMapMethod<Object?, Object?>(
+          'face', {'rgba': pixels.rgba, 'width': pixels.width, 'height': pixels.height});
+      final points = FacePoints.fromMap(found!);
+      debugPrint('READ $i: ${pixels.width}x${pixels.height} pixels ${Object.hashAll(pixels.rgba)}, brow ${points?.browY}, '
+          'mouth ${points?.mouthY}, chin ${points?.chinY}, jaw ${points?.widthAt(points.mouthY)}');
+      readings.add(await reader.face(portrait));
     }
+    final face = readings.first;
+    expect(readings, everyElement(face), reason: '$readings');
     debugPrint('READ face: ${face.shape.name}, ${face.depth.name}, ${face.undertone.name}');
     final standing = await photo('photo-1733043014211-8d699f6a82b1');
     final body = await reader.body(standing).onError<PhotoProblem>((e, _) => fail('$e (${e.cause})'));
