@@ -980,7 +980,7 @@ class _LargeTitlePageState extends State<LargeTitlePage> {
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: AppTheme.systemBars,
       child: Stack(
         children: [
           ContentWidth(

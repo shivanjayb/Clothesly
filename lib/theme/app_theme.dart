@@ -251,6 +251,17 @@ class AppText {
 }
 
 class AppTheme {
+  /// Light icons on see-through system bars, so the window reaches every edge.
+  /// `SystemUiOverlayStyle.light` alone paints Android's navigation bar black.
+  static const systemBars = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: Brightness.light,
+    systemNavigationBarContrastEnforced: false,
+  );
+
   static ThemeData get theme {
     const scheme = ColorScheme(
       brightness: Brightness.dark,
@@ -297,7 +308,7 @@ class AppTheme {
         TargetPlatform.android: CupertinoPageTransitionsBuilder(),
       }),
       appBarTheme: const AppBarTheme(
-        systemOverlayStyle: SystemUiOverlayStyle.light,
+        systemOverlayStyle: systemBars,
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
