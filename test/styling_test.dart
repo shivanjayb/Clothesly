@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shivanjay/services/catalog.dart';
 import 'package:shivanjay/services/outfit_photos.dart';
 import 'package:shivanjay/services/photo_analysis.dart';
+import 'package:shivanjay/services/sample_wardrobe.dart';
 import 'package:shivanjay/services/style_profile.dart';
 import 'package:shivanjay/services/style_rules.dart';
 import 'package:shivanjay/services/stylist.dart';
@@ -247,6 +248,19 @@ void main() {
         if (p.colour != null) expect(styleColors.map((c) => c.name), contains(p.colour));
       }
       expect(all.map((p) => '${p.garment}${p.colour}${p.who}').toSet().length, all.length);
+    });
+    test('every sample wardrobe piece has a real photo', () {
+      final library = PhotoLibrary.parse(File('assets/photos.json').readAsStringSync());
+      for (final wears in Wears.values) {
+        final pieces = sampleWardrobe(library, wears);
+        for (final (:piece, :photo) in pieces) {
+          expect(photo, isNotNull, reason: piece.name);
+        }
+        expect(pieces.length, greaterThan(20));
+        for (final type in ['Top', 'Outerwear', 'Pants', 'Shoes', 'Accessory']) {
+          expect(pieces.any((p) => p.piece.category.startsWith(type)), isTrue, reason: '$wears $type');
+        }
+      }
     });
   });
 

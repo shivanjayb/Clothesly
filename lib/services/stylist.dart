@@ -134,12 +134,15 @@ class Stylist {
     final base = pick(bases.isEmpty ? styleColors.take(2).toList() : bases);
 
     /// [first] unless the garment has photos and none is in that colour; then
-    /// the next colour from [from] that can be shown.
+    /// a colour from [from] that can be shown, or any other that suits them.
     StyleColor shown(String garment, StyleColor first, List<StyleColor> from) {
       final has = photos.coloursOf(garment, who: womens ? 'woman' : 'man');
       if (has.isEmpty || has.contains(first.name)) return first;
-      final options = from.where((c) => has.contains(c.name)).toList();
-      return options.isEmpty ? first : pick(options);
+      for (final some in [from, colours.where((c) => !occasion.dressy || c.dressy)]) {
+        final options = some.where((c) => has.contains(c.name)).toList();
+        if (options.isNotEmpty) return pick(options);
+      }
+      return first;
     }
 
     // Weddings and festivals start with what's worn locally; "Another outfit"
@@ -150,8 +153,8 @@ class Stylist {
 
     if (local) {
       for (final (i, piece) in tradition.forWears(wears, odd: womens).indexed) {
-        final c = piece.colour ? shown(_lower(piece.name), accent, colours) : null;
-        final name = c != null ? '${c.name} ${_lower(piece.name)}' : piece.name;
+        final c = piece.colour ? shown(piece.after, accent, colours) : null;
+        final name = c != null ? '${c.name} ${piece.after}' : piece.name;
         add(
           piece.type,
           name,
@@ -233,7 +236,10 @@ class Stylist {
     if ((weather.uv ?? 0) >= 6 && !rainy) {
       add('Accessory', 'Sunglasses', 'UV is ${weather.uv!.round()} today. Wear sunscreen too.');
     }
-    if (feels < 8 && !local) add('Accessory', '${base.name} wool scarf', 'At $f you’ll want this too.');
+    if (feels < 8 && !local) {
+      final c = shown('wool scarf', base, bases);
+      add('Accessory', '${c.name} wool scarf', 'At $f you’ll want this too.', c);
+    }
 
     return RecommendationResult(
       items: items,
@@ -277,7 +283,6 @@ class Stylist {
       };
 
   static String _upper(String s) => s[0].toUpperCase() + s.substring(1);
-  static String _lower(String s) => s[0].toLowerCase() + s.substring(1);
 }
 
 /// US air quality index, in the EPA's own words.

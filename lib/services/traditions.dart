@@ -4,6 +4,17 @@ import 'style_profile.dart';
 /// tradition, like the cream and gold of a kasavu saree.
 typedef TraditionalPiece = ({String type, String name, bool colour});
 
+/// Weaves named after a place keep their capital in the middle of a name.
+const _placeNames = [
+  'Kanjivaram', 'Paithani', 'Jodhpuri', 'Patiala', 'Baluchari', 'Banarasi', 'Pochampally', 'Mysore', 'Panjabi',
+  'Kandyan', 'Moroccan', //
+];
+
+extension TraditionalName on TraditionalPiece {
+  /// The name as it reads after a colour: "Rust silk kurta", "Rust Mysore silk saree".
+  String get after => _placeNames.any(name.startsWith) ? name : name[0].toLowerCase() + name.substring(1);
+}
+
 class Tradition {
   final String place; // shown to people: "In Kerala, ..."
   final String country; // lower case, as weather and map services spell it
@@ -46,7 +57,7 @@ final _all = <Tradition>[
       [_p('Kanjivaram silk saree', colour: true), _extra('Temple jewellery'), _shoes('Gold sandals')]),
   Tradition('Maharashtra', 'india', ['maharashtra'],
       [_p('Silk kurta', colour: true), _p('Dhoti'), _shoes('Kolhapuri chappals')],
-      [_p('Paithani saree', colour: true), _extra('Nath nose ring'), _shoes('Kolhapuri chappals')]),
+      [_p('Paithani silk saree', colour: true), _extra('Nath nose ring'), _shoes('Kolhapuri chappals')]),
   Tradition('Gujarat', 'india', ['gujarat'],
       [_p('Embroidered kediyu'), _p('Churidar'), _shoes('Mojari shoes')],
       [_p('Chaniya choli', colour: true), _extra('Oxidised silver jewellery'), _shoes('Mojari shoes')]),
@@ -58,7 +69,7 @@ final _all = <Tradition>[
       [_p('Patiala salwar suit', colour: true), _extra('Phulkari dupatta'), _shoes('Punjabi jutti')]),
   Tradition('West Bengal', 'india', ['west bengal'],
       [_p('Tussar silk punjabi kurta'), _p('Dhoti'), _shoes('Leather sandals')],
-      [_p('Baluchari saree', colour: true), _extra('Gold bangles'), _shoes('Gold sandals')]),
+      [_p('Baluchari silk saree', colour: true), _extra('Gold bangles'), _shoes('Gold sandals')]),
   Tradition('Assam', 'india', ['assam'],
       [_p('Muga silk kurta'), _p('Dhoti'), _extra('Gamosa')],
       [_p('Mekhela chador'), _extra('Assamese gold jewellery'), _shoes('Gold sandals')]),

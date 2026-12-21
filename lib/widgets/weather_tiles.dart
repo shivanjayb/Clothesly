@@ -47,8 +47,10 @@ class WhyTiles extends StatelessWidget {
             ),
           ),
         ],
-        if (weather.aqi != null)
+        if (weather.aqi != null) ...[
+          const SizedBox(height: Space.xs),
           const CreditLink('Air quality by Open-Meteo, from Copernicus Atmosphere data', url: 'https://open-meteo.com/'),
+        ],
       ],
     );
   }

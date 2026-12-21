@@ -153,7 +153,8 @@ class GarmentPicture extends StatelessWidget {
       width: double.infinity,
       height: double.infinity,
       fadeInDuration: Motion.of(context, Motion.base),
-      placeholder: (_, _) => drawing,
+      // An empty card until the photo is in: a drawing first would flicker.
+      placeholder: (_, _) => const SizedBox.expand(),
       errorWidget: (_, _, _) => drawing,
     );
   }
@@ -209,7 +210,7 @@ class GarmentCard extends StatelessWidget {
                               style: compact
                                   ? AppText.footnote(color: AppColors.onLabel, weight: FontWeight.w600)
                                   : AppText.callout(color: AppColors.onLabel, weight: FontWeight.w600),
-                              maxLines: compact ? 1 : 2,
+                              maxLines: compact ? 1 : 3,
                               overflow: TextOverflow.ellipsis),
                           if (!compact)
                             Text(type,

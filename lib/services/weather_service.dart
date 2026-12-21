@@ -176,7 +176,7 @@ class WeatherService {
       }
 
       // wttr.in echoes coordinate lookups as "Lat 47.60 and Lon -122.33"; show the place name instead.
-      final requested = data['request'][0]['query'] as String?;
+      final requested = (data['request'] as List?)?.firstOrNull?['query'] as String?;
       String? named(String k) {
         final v = (area[k] as List?)?.firstOrNull?['value'] as String?;
         return v == null || v.isEmpty ? null : v;

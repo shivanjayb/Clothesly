@@ -274,7 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   WhyTiles(weather: weather, feels: pick.feels ?? weather.temp, celsius: _celsius),
                   for (final item in pick.items)
                     if (item['image_credit'] != null && item['image_source'] != null)
-                      CreditLink('${item['name']}: photo by ${item['image_credit']}', url: item['image_source'] as String),
+                      CreditLink('${item['name']}: example photo by ${item['image_credit']}', url: item['image_source'] as String),
                 ],
               ),
             ),
@@ -582,7 +582,13 @@ class _OutfitCard extends StatelessWidget {
                           const SizedBox(height: Space.sm),
                           Expanded(
                             child: SingleChildScrollView(
-                              child: Text(reason, style: AppText.headline(color: AppColors.onLabel)),
+                              child: Text(
+                                reason,
+                                // The button takes a third of the label, so the words step down a size.
+                                style: onOwn == null
+                                    ? AppText.headline(color: AppColors.onLabel)
+                                    : AppText.callout(color: AppColors.onLabel, weight: FontWeight.w500),
+                              ),
                             ),
                           ),
                           if (onOwn != null)
@@ -717,7 +723,7 @@ class _ShuffleButtonState extends State<_ShuffleButton> {
         focusRadius: BorderRadius.circular(Radii.pill),
         child: Container(
           constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.fromLTRB(Space.xl, Space.xs, Space.xs, Space.xs),
+          padding: const EdgeInsets.fromLTRB(Space.lg, Space.xs, Space.xs, Space.xs),
           decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(Radii.pill)),
           child: Row(
             children: [
@@ -728,6 +734,7 @@ class _ShuffleButtonState extends State<_ShuffleButton> {
                   child: Text('Another outfit', style: AppText.headline(color: AppColors.onInk)),
                 ),
               ),
+              const SizedBox(width: Space.sm),
               AnimatedContainer(
                 duration: Motion.of(context, Motion.base),
                 width: 44,

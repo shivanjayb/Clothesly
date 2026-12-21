@@ -81,9 +81,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       _actionError = null;
     });
     try {
-      await _db.seedWardrobe();
+      final added = await _db.seedWardrobe();
       await _loadClothes();
-      if (mounted) _toast('Added 30 sample pieces');
+      if (mounted) _toast('Added $added sample pieces');
     } catch (e) {
       if (mounted) setState(() => _actionError = _messageFor(e, "Couldn't add the sample wardrobe."));
     } finally {

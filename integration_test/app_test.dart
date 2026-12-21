@@ -1,9 +1,12 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
 import 'package:shivanjay/main.dart' as app;
+import 'package:shivanjay/services/photo_analysis.dart';
 import 'package:shivanjay/widgets/bottom_nav.dart';
 import 'package:shivanjay/widgets/clothesline.dart';
 
@@ -31,19 +34,43 @@ void main() {
   Future<void> open(WidgetTester tester, String tab) =>
       tester.tap(find.descendant(of: find.byType(ClotheslyBottomNav), matching: find.text(tab)));
 
+  // Runs first, while the real internet is still there to fetch two photos from
+  // the app's own library. This is the only check of the Kotlin and Swift code.
+  test('the phone reads a face and a body photo by itself', () async {
+    Future<Uint8List> photo(String id) async {
+      final reply = await http.get(Uri.parse('https://images.unsplash.com/$id?h=1600&q=80&fm=jpg'));
+      expect(reply.statusCode, 200);
+      return reply.bodyBytes;
+    }
+
+    final reader = PhotoAnalysis();
+    final face = await reader.face(await photo('photo-1624835567150-0c530a20d8cc'));
+    debugPrint('READ face: ${face.shape.name}, ${face.depth.name}, ${face.undertone.name}');
+    final body = await reader.body(await photo('photo-1733043014211-8d699f6a82b1'));
+    debugPrint('READ body: ${body.name}');
+    // A photo with nobody in it is refused, never guessed at.
+    await expectLater(reader.face(await photo('photo-1542272604-787c3835535d')), throwsA(isA<PhotoProblem>()));
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   testWidgets('every tab works on the device, and it can find your city', (tester) async {
     HttpOverrides.global = await SampleBackend.start();
     await app.main();
 
+    // The phone's own position wins over the saved city, Portland.
+    await waitFor(tester, find.textContaining('Seattle'));
     await waitFor(tester, find.text('Another outfit'));
-    await waitFor(tester, find.textContaining('Portland'));
     await shot(tester, 'today');
 
     await tester.tap(find.text('Another outfit'));
     await shot(tester, 'another');
 
+    final wedding = find.text('Wedding');
+    await tester.ensureVisible(wedding);
+    await tester.tap(wedding);
+    await shot(tester, 'wedding');
+
     await open(tester, 'Forecast');
-    await waitFor(tester, find.textContaining('Portland'));
+    await waitFor(tester, find.textContaining('Seattle'));
     await shot(tester, 'forecast');
 
     await open(tester, 'Wardrobe');

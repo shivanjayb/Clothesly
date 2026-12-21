@@ -53,17 +53,20 @@ class PhotoLibrary implements OutfitPhotos {
 
   bool _for(OutfitPhoto p, String who) => who == 'any' || p.who == 'any' || p.who == who;
 
-  @override
-  OutfitPhoto? of(String name, {String who = 'any', String? colour}) {
+  /// Photos of exactly this garment. The longest garment name wins, so
+  /// "Mysore silk saree" finds "silk saree" and never a plain "saree".
+  Iterable<OutfitPhoto> _of(String name, String who) {
     final words = _words(name);
     final right = photos.where((p) => _for(p, who) && words.containsAll(_words(p.garment))).toList();
-    if (right.isEmpty) return null;
-    // The longest garment name is the most exact: "silk saree" before "saree".
-    right.sort((a, b) => b.garment.length.compareTo(a.garment.length));
-    final exact = right.where((p) => p.garment.length == right.first.garment.length).toList();
+    final longest = right.fold(0, (n, p) => p.garment.length > n ? p.garment.length : n);
+    return right.where((p) => p.garment.length == longest);
+  }
+
+  @override
+  OutfitPhoto? of(String name, {String who = 'any', String? colour}) {
     // A photo in the wrong colour would contradict the name, so show none.
-    if (colour != null) return exact.where((p) => p.colour == null || p.colour == colour).firstOrNull;
-    return exact.first;
+    final right = _of(name, who).where((p) => p.colour == colour);
+    return right.where((p) => p.who == who).firstOrNull ?? right.firstOrNull;
   }
 
   @override
@@ -78,6 +81,5 @@ class PhotoLibrary implements OutfitPhotos {
   }
 
   @override
-  Set<String> coloursOf(String garment, {String who = 'any'}) =>
-      {for (final p in photos) if (p.colour != null && p.garment == garment && _for(p, who)) p.colour!};
+  Set<String> coloursOf(String garment, {String who = 'any'}) => {for (final p in _of(garment, who)) ?p.colour};
 }
