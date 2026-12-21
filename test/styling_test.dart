@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shivanjay/services/ai_service.dart';
 import 'package:shivanjay/services/catalog.dart';
 import 'package:shivanjay/services/outfit_photos.dart';
 import 'package:shivanjay/services/photo_analysis.dart';
@@ -224,6 +225,22 @@ void main() {
       expect(all(_weather(2)), allOf(contains('coat'), contains('scarf')));
       expect(all(_weather(33)), isNot(contains('coat')));
     });
+  });
+
+  test('another outfit is never the same one, and says so when there is no other', () async {
+    Map<String, dynamic> piece(String name, String category) => {'id': name, 'name': name, 'category': category};
+    final wardrobe = [piece('White Tee', 'T-shirt - Casual'), piece('Jeans', 'Pants - Casual'), piece('Boots', 'Shoes - Casual')];
+    Future<RecommendationResult> pick(int n) =>
+        AIService().predictClothes(weather: _weather(24), wardrobe: wardrobe, shuffle: n);
+    final only = await nextOutfit(pick, 0);
+    expect((await nextOutfit(pick, 1, unlike: only.result)).shuffle, isNull);
+    wardrobe.add(piece('Navy Tee', 'T-shirt - Casual'));
+    var last = await nextOutfit(pick, 0);
+    for (var i = 0; i < 20; i++) {
+      final next = await nextOutfit(pick, last.shuffle! + 1, unlike: last.result);
+      expect(next.result.items.first['name'], isNot(last.result.items.first['name']));
+      last = next;
+    }
   });
 
   group('photos', () {

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
 import 'package:shivanjay/main.dart' as app;
+import 'package:shivanjay/services/location_service.dart';
 import 'package:shivanjay/services/photo_analysis.dart';
 import 'package:shivanjay/widgets/bottom_nav.dart';
 import 'package:shivanjay/widgets/clothesline.dart';
@@ -49,7 +50,8 @@ void main() {
 
   // Runs first, while the real internet is still there to fetch two photos from
   // the app's own library. This is the only check of the Kotlin and Swift code.
-  test('the phone reads a face and a body photo by itself', () async {
+  // A testWidgets because only those report a failure to `flutter drive`.
+  testWidgets('the phone reads a face and a body photo by itself', (tester) async {
     Future<Uint8List> photo(String id) async {
       final reply = await http.get(Uri.parse('https://images.unsplash.com/$id?h=1600&q=80&fm=jpg'));
       expect(reply.statusCode, 200);
@@ -66,6 +68,15 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   testWidgets('every tab works on the device, and it can find your city', (tester) async {
+    // A new emulator needs a while for its first position; phones have one ready.
+    for (var i = 0; i < 12; i++) {
+      try {
+        await LocationService.locate();
+        break;
+      } on TimeoutException {
+        debugPrint('No position yet');
+      }
+    }
     HttpOverrides.global = await SampleBackend.start();
     await app.main();
 

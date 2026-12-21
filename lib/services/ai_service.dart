@@ -14,6 +14,26 @@ class RecommendationResult {
   RecommendationResult({required this.items, this.reasons = const [], required this.reasoning, this.feels});
 }
 
+/// The first outfit from [start] on that isn't the same pieces as [unlike].
+/// `shuffle` is null when every try gave the same ones.
+Future<({RecommendationResult result, int? shuffle})> nextOutfit(
+  Future<RecommendationResult> Function(int shuffle) pick,
+  int start, {
+  RecommendationResult? unlike,
+}) async {
+  Set<Object?> pieces(RecommendationResult r) => {for (final e in r.items) (e['name'], e['category'])};
+  final first = await pick(start);
+  if (unlike == null) return (result: first, shuffle: start);
+  final old = pieces(unlike);
+  bool same(RecommendationResult r) => pieces(r).length == old.length && pieces(r).containsAll(old);
+  if (!same(first)) return (result: first, shuffle: start);
+  for (var i = start + 1; i < start + 40; i++) {
+    final next = await pick(i);
+    if (!same(next)) return (result: next, shuffle: i);
+  }
+  return (result: first, shuffle: null);
+}
+
 /// Rule-based outfit picker.
 ///
 /// Picks are deterministic for a given day + style, so leaving and coming back

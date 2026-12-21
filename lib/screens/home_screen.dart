@@ -60,6 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loadingRecommend = true;
   int _hour = 0; // which stop on the timeline is shown; 0 is now
   int _front = 0; // which piece is in front on the line
+  bool _onlyOutfit = false; // "Another outfit" found nothing different
   bool _turned = false; // and whether it shows its reason
   int _request = 0; // drops stale results when the style changes quickly
 
@@ -112,39 +113,47 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _recommend() async {
+  /// Picks an outfit; [another] looks past any that match the one on the line.
+  Future<void> _recommend({bool another = false}) async {
     final weather = _weather;
     if (weather == null) return;
     final id = ++_request;
     setState(() {
       _loadingRecommend = true;
       _outfitError = _addError = null;
+      _onlyOutfit = false;
     });
     try {
       final occasion = _TodayMemory.occasion;
       final sensitivity = (_profile?['temp_sensitivity'] as num?)?.toDouble() ?? 0.5;
-      final result = _TodayMemory.ideas
+      final photos = await PhotoLibrary.load();
+      final wardrobe = _TodayMemory.ideas ? const <Map<String, dynamic>>[] : await _db.getClothes();
+      Future<RecommendationResult> pick(int shuffle) async => _TodayMemory.ideas
           ? _stylist.suggest(
               weather: weather,
               occasion: occasion,
               style: _style,
               sensitivity: sensitivity,
               useCelsius: _celsius,
-              shuffle: _TodayMemory.shuffle,
-              photos: await PhotoLibrary.load(),
+              shuffle: shuffle,
+              photos: photos,
             )
           : await _aiService.predictClothes(
               weather: weather,
-              wardrobe: await _db.getClothes(),
+              wardrobe: wardrobe,
               style: occasion.style,
               sensitivity: sensitivity,
               useCelsius: _celsius,
-              shuffle: _TodayMemory.shuffle,
+              shuffle: shuffle,
               palette: Palette.of(_style),
               traditional: occasion.traditional,
             );
+      final start = _TodayMemory.shuffle;
+      final (:result, :shuffle) = await nextOutfit(pick, start, unlike: another ? _recommendation : null);
       if (!mounted || id != _request) return;
+      _TodayMemory.shuffle = shuffle ?? start - 1; // the same number leaves the line hanging
       setState(() {
+        _onlyOutfit = shuffle == null;
         _recommendation = result;
         _loadingRecommend = false;
       });
@@ -178,7 +187,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _shuffle() {
     _TodayMemory.shuffle++;
-    _recommend();
+    _recommend(another: true);
   }
 
   Future<void> _addPiece() async {
@@ -364,6 +373,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ],
               ),
+              if (_onlyOutfit) ...[
+                const SizedBox(height: Space.md),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _TodayMemory.ideas
+                        ? 'That’s the only outfit for this weather and occasion.'
+                        : 'That’s the only outfit your wardrobe makes for this. Add pieces for more.',
+                    style: AppText.footnote(),
+                  ),
+                ),
+              ],
               if (_addError != null) ...[
                 const SizedBox(height: Space.md),
                 FormMessage(_addError!),
