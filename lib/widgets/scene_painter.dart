@@ -19,26 +19,27 @@ class SceneImages {
   static Future<SceneImages> of(SceneKind kind) => _cache[kind] ??= _render(kind);
 
   static Future<SceneImages> _render(SceneKind kind) async {
-    final sharp = await _record((c) => _Scene(kind).paint(c));
+    final sharp = await _record((c) => _Scene(kind).paint(c), 1.6);
     final fogged = await _record((c) {
       final all = Offset.zero & size;
-      c.drawImage(
+      c.drawImageRect(
         sharp,
-        Offset.zero,
+        Offset.zero & Size(sharp.width.toDouble(), sharp.height.toDouble()),
+        all,
         Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6, tileMode: TileMode.clamp),
       );
       // Condensation scatters light: a thin, even haze over the blur.
       c.drawRect(all, Paint()..color = Sky.of(kind).haze);
-    });
+    }, 1);
     return SceneImages(sharp, fogged);
   }
 
-  static Future<ui.Image> _record(void Function(Canvas) paint) async {
+  static Future<ui.Image> _record(void Function(Canvas) paint, double scale) async {
     final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder, Offset.zero & size);
+    final canvas = Canvas(recorder, Offset.zero & size * scale)..scale(scale);
     paint(canvas);
     final picture = recorder.endRecording();
-    final image = await picture.toImage(size.width.toInt(), size.height.toInt());
+    final image = await picture.toImage((size.width * scale).round(), (size.height * scale).round());
     picture.dispose();
     return image;
   }

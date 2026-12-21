@@ -106,12 +106,12 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         child: FoggyWindow(
           child: ContentWidth(
           child: CustomScrollView(
+            clipBehavior: Clip.none,
             physics: const ClampingScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(
                 child: AuthHero(
-                  height: 220,
-                  headline: 'Your closet, matched\nto every forecast.',
+                  headline: 'Your closet, matched to every forecast.',
                   leading: IconCircleButton(
                     icon: CupertinoIcons.chevron_back,
                     semanticLabel: 'Back to sign in',

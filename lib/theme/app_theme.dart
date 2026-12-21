@@ -38,6 +38,19 @@ class AppColors {
   static const Color warm = Color(0xFFFFC772); // the lantern
   static const Color marker = Color(0xFFFF5A5F); // "you are here" on the timeline
 
+  // The clothesline: rope, pegs, garment cards and care labels
+  static const Color rope = Color(0xFFE9DFC9);
+  static const Color ropeShade = Color(0xFF9C8C6C);
+  static const Color peg = Color(0xFFE0B77E);
+  static const Color pegShade = Color(0xFFA87B45);
+  static const Color label = Color(0xFFF4EEE2);
+  static const Color onLabel = Color(0xFF26222B);
+  static const Color onLabelSecondary = Color(0xFF4C4752);
+  static const Color tintCool = Color(0xFFC4D2E4); // cards for white and pale grey pieces
+  static const Color tintWarm = Color(0xFFDDCDBB); // cards for black and grey pieces
+  static const Color shadow = Color(0x66060A16);
+  static const Color water = Color(0x4D5E8FE0); // rain filling a tile
+
   /// Photo legibility scrim and sheet barrier.
   static const Color scrim = Color(0x8C05080F);
 }
@@ -168,13 +181,20 @@ class Radii {
   static const double pill = 999;
 }
 
-/// Motion. Critically damped, fast, interruptible.
+/// Motion. Interface moves are fast and interruptible; things on the
+/// clothesline are physical and swing (see `Swing`).
 class Motion {
   static const Duration press = Duration(milliseconds: 110);
   static const Duration quick = Duration(milliseconds: 180);
   static const Duration base = Duration(milliseconds: 260);
   static const Duration entrance = Duration(milliseconds: 520);
   static const Duration slow = Duration(milliseconds: 600);
+  static const Duration stagger = Duration(milliseconds: 55); // between items arriving together
+  static const Duration flip = Duration(milliseconds: 560);
+
+  /// Things you let go of: quick, with a hint of overshoot.
+  static const SpringDescription spring = SpringDescription(mass: 1, stiffness: 240, damping: 25);
+  static const Curve pop = Cubic(0.34, 1.5, 0.64, 1);
   static const Curve out = Cubic(0.23, 1, 0.32, 1); // strong ease-out
   static const Curve inOut = Cubic(0.77, 0, 0.175, 1);
   static const Curve drawer = Cubic(0.32, 0.72, 0, 1); // iOS sheet curve
@@ -204,6 +224,9 @@ class AppText {
       _s(size, FontWeight.w400, -size * 0.03, 1.0, color);
   static TextStyle largeTitle({Color color = AppColors.ink}) =>
       _s(34, FontWeight.w600, -0.6, 1.12, color);
+  static TextStyle wordmark({Color color = AppColors.ink}) => _s(60, FontWeight.w700, 0, 1.1, color);
+  static TextStyle figure({Color color = AppColors.ink}) => _s(34, FontWeight.w500, -1, 1.1, color).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+  static TextStyle display({Color color = AppColors.ink}) => _s(32, FontWeight.w600, -0.7, 1.14, color);
   static TextStyle title1({Color color = AppColors.ink}) => _s(28, FontWeight.w500, -0.3, 1.24, color);
   static TextStyle title2({Color color = AppColors.ink}) => _s(22, FontWeight.w600, -0.4, 1.2, color);
   static TextStyle title3({Color color = AppColors.ink}) => _s(19, FontWeight.w600, -0.3, 1.25, color);

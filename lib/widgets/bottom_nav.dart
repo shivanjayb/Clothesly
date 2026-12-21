@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
@@ -6,8 +7,8 @@ import 'ui.dart';
 
 enum NavTab { home, forecast, wardrobe, profile }
 
-/// Floating glass tab bar. A capsule hovers above content; a brighter lens
-/// slides under the selected tab (critically damped, interruptible).
+/// Floating glass tab bar. A brighter lens runs to the selected tab, leading
+/// edge first, so it stretches with speed and draws back together on arrival.
 class ClotheslyBottomNav extends StatelessWidget {
   final NavTab activeTab;
   final ValueChanged<NavTab> onTap;
@@ -43,21 +44,7 @@ class ClotheslyBottomNav extends StatelessWidget {
           height: 58,
           child: Stack(
             children: [
-              AnimatedAlign(
-                alignment: Alignment(-1 + 2 * index / (_items.length - 1), 0),
-                duration: Motion.of(context, Motion.base),
-                curve: Motion.out,
-                child: FractionallySizedBox(
-                  widthFactor: 1 / _items.length,
-                  heightFactor: 1,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceMuted,
-                      borderRadius: BorderRadius.circular(Radii.pill),
-                    ),
-                  ),
-                ),
-              ),
+              Positioned.fill(child: _Lens(index: index, count: _items.length)),
               Row(
                 children: [
                   for (final item in _items)
@@ -85,6 +72,75 @@ class ClotheslyBottomNav extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Lens extends StatefulWidget {
+  final int index;
+  final int count;
+  const _Lens({required this.index, required this.count});
+
+  @override
+  State<_Lens> createState() => _LensState();
+}
+
+class _LensState extends State<_Lens> with TickerProviderStateMixin {
+  static const _lead = SpringDescription(mass: 1, stiffness: 420, damping: 34);
+  static const _trail = SpringDescription(mass: 1, stiffness: 190, damping: 24);
+
+  late final _left = AnimationController.unbounded(vsync: this, value: widget.index.toDouble());
+  late final _right = AnimationController.unbounded(vsync: this, value: widget.index + 1.0);
+
+  @override
+  void didUpdateWidget(_Lens old) {
+    super.didUpdateWidget(old);
+    if (old.index == widget.index) return;
+    final to = widget.index.toDouble();
+    if (MediaQuery.maybeDisableAnimationsOf(context) == true) {
+      _left.value = to;
+      _right.value = to + 1;
+      return;
+    }
+    final forward = widget.index > old.index;
+    _left.animateWith(SpringSimulation(forward ? _trail : _lead, _left.value, to, _left.velocity));
+    _right.animateWith(SpringSimulation(forward ? _lead : _trail, _right.value, to + 1, _right.velocity));
+  }
+
+  @override
+  void dispose() {
+    _left.dispose();
+    _right.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _LensPainter(_left, _right, widget.count));
+}
+
+class _LensPainter extends CustomPainter {
+  final Animation<double> left, right;
+  final int count;
+  _LensPainter(this.left, this.right, this.count) : super(repaint: Listenable.merge([left, right]));
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final slot = size.width / count;
+    // Stretched glass gets thinner.
+    final squeeze = ((right.value - left.value - 1).clamp(0.0, 2.0)) * 5;
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        (left.value * slot).clamp(0, size.width),
+        squeeze,
+        (right.value * slot).clamp(0, size.width),
+        size.height - squeeze,
+        const Radius.circular(Radii.pill),
+      ),
+      Paint()..color = AppColors.surfaceMuted,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LensPainter old) => false;
 }
 
 class _NavItem extends StatelessWidget {
@@ -117,9 +173,15 @@ class _NavItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AnimatedSwitcher(
-              duration: Motion.of(context, Motion.quick),
-              child: Icon(active ? activeIcon : icon, key: ValueKey(active), size: 23, color: color),
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: active ? 1 : 0),
+              duration: Motion.of(context, Motion.base),
+              curve: active ? Motion.pop : Motion.out,
+              builder: (_, t, icon) => Transform.translate(
+                offset: Offset(0, -1.5 * t),
+                child: Transform.scale(scale: 1 + 0.12 * t, child: icon),
+              ),
+              child: Icon(active ? activeIcon : icon, size: 23, color: color),
             ),
             const SizedBox(height: 3),
             AnimatedDefaultTextStyle(

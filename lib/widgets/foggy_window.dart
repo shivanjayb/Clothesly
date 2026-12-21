@@ -10,13 +10,23 @@ import 'scene_painter.dart';
 /// call [show]; the window behind them changes to match.
 class WindowWeather {
   static final ValueNotifier<SceneKind> kind = ValueNotifier(SceneKind.cloudy);
-  static void show(String condition) => kind.value = sceneFor(condition);
+
+  /// Counts the times the pane has been cleared to show new weather.
+  static final ValueNotifier<int> clearings = ValueNotifier(0);
+
+  static void show(String condition) {
+    final next = sceneFor(condition);
+    if (next == kind.value && clearings.value > 0) return;
+    kind.value = next;
+    clearings.value++;
+  }
 }
 
 /// A fogged window with the weather behind it; [child] sits on the glass.
 ///
-/// Drops slide down and leave clear trails that fog over again, and dragging a
-/// finger anywhere wipes the fog. Touches still reach [child]. With Reduce
+/// When the weather changes the whole pane clears, shows the garden, and mists
+/// up again. Drops slide down and leave clear trails that fog over too, and
+/// dragging a finger anywhere wipes the fog. Touches still reach [child]. With Reduce
 /// Motion on, the pane holds still.
 class FoggyWindow extends StatefulWidget {
   final Widget child;
@@ -33,6 +43,12 @@ class _FoggyWindowState extends State<FoggyWindow> with SingleTickerProviderStat
   final _pane = _PaneState();
   late final Ticker _ticker = createTicker(_tick);
   Duration _last = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    WindowWeather.clearings.addListener(_pane.clear);
+  }
 
   @override
   void didChangeDependencies() {
@@ -57,6 +73,7 @@ class _FoggyWindowState extends State<FoggyWindow> with SingleTickerProviderStat
 
   @override
   void dispose() {
+    WindowWeather.clearings.removeListener(_pane.clear);
     _ticker.dispose();
     _pane.dispose();
     super.dispose();
@@ -104,6 +121,19 @@ class _PaneState extends ChangeNotifier {
   double time = 40; // start mid-storm, with trails already on the glass
   final _wipes = <({Offset from, Offset to, double at})>[];
 
+  double _cleared = 40;
+
+  /// Start the pane clear, as if someone had just wiped all of it.
+  void clear() => _cleared = time;
+
+  /// How much of the pane is free of fog: clears fast, mists over slowly.
+  double get openness {
+    final t = time - _cleared;
+    final rise = Curves.easeOutCubic.transform((t / 0.7).clamp(0, 1));
+    final fall = Curves.easeInOut.transform(((t - 1.8) / 5.2).clamp(0, 1));
+    return rise * (1 - fall);
+  }
+
   bool get wiped => _wipes.isNotEmpty;
 
   void advance(double seconds) {
@@ -119,6 +149,7 @@ class _PaneState extends ChangeNotifier {
 
   void clearWipes() {
     _wipes.clear();
+    _cleared = time - 60;
     notifyListeners();
   }
 
@@ -220,6 +251,7 @@ class _PanePainter extends CustomPainter {
       ..setFloat(2, state.time)
       ..setFloat(3, sky.drops)
       ..setFloat(4, sky.frost)
+      ..setFloat(5, state.openness)
       ..setImageSampler(0, scene.sharp)
       ..setImageSampler(1, scene.fogged)
       ..setImageSampler(2, mask);

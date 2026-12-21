@@ -7,6 +7,8 @@ import '../services/weather_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/foggy_window.dart';
+import '../widgets/hour_line.dart';
+import '../widgets/motion.dart';
 import '../widgets/ui.dart';
 
 class ForecastScreen extends StatefulWidget {
@@ -81,7 +83,7 @@ class _ForecastScreenState extends State<ForecastScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              child: _DailyList(daily: w.daily, celsius: _celsius),
+              child: Reveal(order: 3, child: _DailyList(daily: w.daily, celsius: _celsius)),
             ),
           ),
           const SliverToBoxAdapter(child: SectionHeader('What to wear')),
@@ -147,7 +149,7 @@ class _ForecastHeader extends StatelessWidget {
                     ),
                   )
           else ...[
-            Text(temp(w.temp), style: AppText.hero(size: 104)),
+            CountTo(w.temp, from: w.temp - 9, format: temp, style: AppText.hero(size: 104)),
             const SizedBox(height: Space.xs),
             Text(w.condition, style: AppText.title3(), textAlign: TextAlign.center),
             if (today != null) ...[
@@ -160,56 +162,9 @@ class _ForecastHeader extends StatelessWidget {
               ),
             ],
             const SizedBox(height: Space.xxxl),
-            if (w.hourly.isNotEmpty) _HourStrip(hours: w.timeline, celsius: celsius),
+            if (w.hourly.isNotEmpty) Reveal(order: 2, child: HourLine(hours: w.timeline, celsius: celsius)),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _HourStrip extends StatelessWidget {
-  final List<HourlyForecast> hours;
-  final bool celsius;
-  const _HourStrip({required this.hours, required this.celsius});
-
-  @override
-  Widget build(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context);
-    return Glass(
-      borderRadius: BorderRadius.circular(Radii.xl),
-      child: SizedBox(
-        height: 72 + scale.scale(13 * 1.35 + 17 * 1.2),
-        child: ListView.builder(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.all(Space.sm),
-          itemCount: hours.length,
-          itemBuilder: (_, i) {
-            final h = hours[i];
-            final temp = formatTemp(h.temp, useCelsius: celsius);
-            return Container(
-              width: scale.scale(64).clamp(64, 96).toDouble(),
-              decoration: i == 0
-                  ? BoxDecoration(color: AppColors.surfaceMuted, borderRadius: BorderRadius.circular(Radii.lg))
-                  : null,
-              child: Semantics(
-                label: '${h.time}, $temp, ${h.condition}',
-                excludeSemantics: true,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(h.time, style: AppText.footnote(color: AppColors.ink, weight: FontWeight.w500)),
-                    const SizedBox(height: 10),
-                    Icon(weatherIcon(h.condition), size: 22, color: AppColors.ink),
-                    const SizedBox(height: 10),
-                    Text(temp, style: AppText.numeric()),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
       ),
     );
   }
@@ -258,9 +213,15 @@ class _DailyList extends StatelessWidget {
                     ),
                     const SizedBox(width: Space.sm),
                     Expanded(
-                      child: _RangeBar(
-                        start: (daily[i].minTemp - lo) / span,
-                        end: (daily[i].maxTemp - lo) / span,
+                      child: TweenAnimationBuilder<double>(
+                        // Each day's bar draws out from its low.
+                        tween: Tween(begin: 0, end: 1),
+                        duration: Motion.of(context, Motion.slow + Motion.stagger * (i * 2)),
+                        curve: Interval(i * 0.12, 1, curve: Motion.out),
+                        builder: (_, t, _) => _RangeBar(
+                          start: (daily[i].minTemp - lo) / span,
+                          end: (daily[i].minTemp + (daily[i].maxTemp - daily[i].minTemp) * t - lo) / span,
+                        ),
                       ),
                     ),
                     const SizedBox(width: Space.sm),

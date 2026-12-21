@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -6,6 +5,9 @@ import '../services/catalog.dart';
 import '../services/database_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
+import '../widgets/clothesline.dart';
+import '../widgets/garment.dart';
+import '../widgets/motion.dart';
 import '../widgets/ui.dart';
 import 'signin_screen.dart';
 
@@ -103,6 +105,11 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 
   String _messageFor(Object e, String fallback) =>
       e is NotSignedInException ? 'Sign in to save changes to your wardrobe.' : '$fallback Check your connection and try again.';
+
+  Future<void> _openPiece(Map<String, dynamic> item) async {
+    final remove = await showAppSheet<bool>(context, builder: (_) => _PieceSheet(item: item));
+    if (remove == true && mounted) _confirmDelete(item);
+  }
 
   void _confirmDelete(Map<String, dynamic> item) {
     showCupertinoModalPopup<void>(
@@ -209,21 +216,22 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             ),
           )
         else if (_loading)
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(Space.gutter, Space.lg, Space.gutter, 0),
-            sliver: SliverToBoxAdapter(
-              child: Semantics(
-                label: 'Loading your wardrobe',
-                child: ExcludeSemantics(
-                  child: GridView.count(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: 2,
-                    mainAxisSpacing: Space.lg,
-                    crossAxisSpacing: Space.md,
-                    childAspectRatio: 0.7,
-                    children: List.generate(4, (_) => const SkeletonBox(height: 200, radius: Radii.lg)),
-                  ),
+          SliverToBoxAdapter(
+            child: Semantics(
+              label: 'Loading your wardrobe',
+              child: ExcludeSemantics(
+                child: Column(
+                  children: [
+                    for (var i = 0; i < 2; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(top: Space.xxxl),
+                        child: HangingRow(
+                          count: 3,
+                          card: _card,
+                          builder: (_, _) => const SkeletonBox(height: double.infinity, radius: Radii.lg),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -281,28 +289,42 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                 ),
               ),
             )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              sliver: SliverGrid.builder(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 220,
-                  mainAxisSpacing: Space.xl,
-                  crossAxisSpacing: Space.md,
-                  childAspectRatio: 0.66,
+          else if (_filter == 'All')
+            SliverList.builder(
+              itemCount: _types.length,
+              itemBuilder: (_, i) => Reveal(
+                key: ValueKey(_types[i]),
+                order: i.clamp(0, 4),
+                child: _TypeLine(
+                  type: _types[i],
+                  pieces: _clothes.where((c) => Catalog.typeOf(c) == _types[i]).toList(),
+                  onSeeAll: () => setState(() => _filter = _types[i]),
+                  onOpen: _openPiece,
                 ),
-                itemCount: visible.length,
-                itemBuilder: (_, i) {
-                  final item = visible[i];
-                  return _ClothingCard(
-                    imageUrl: item['image_url'] as String?,
-                    name: (item['name'] ?? '').toString(),
-                    type: Catalog.typeOf(item),
-                    style: Catalog.normaliseStyle(Catalog.styleOf(item)),
-                    onMore: () => _confirmDelete(item),
-                  );
-                },
               ),
+            )
+          else
+            SliverLayoutBuilder(
+              builder: (_, box) {
+                // As many to a line as fit, each line across the full width.
+                final across = (box.crossAxisExtent / 200).floor().clamp(2, 4);
+                final width = (box.crossAxisExtent - 2 * Space.gutter - (across - 1) * Space.md) / across - Space.xxs;
+                return SliverList.builder(
+                  itemCount: (visible.length / across).ceil(),
+                  itemBuilder: (_, row) {
+                    final pieces = visible.skip(row * across).take(across).toList();
+                    return Reveal(
+                      key: ValueKey('$_filter$row'),
+                      order: row.clamp(0, 4),
+                      child: HangingRow(
+                        count: pieces.length,
+                        card: Size(width, width * 1.22),
+                        builder: (_, i) => _Piece(item: pieces[i], onOpen: _openPiece),
+                      ),
+                    );
+                  },
+                );
+              },
             ),
         ],
       ],
@@ -312,93 +334,92 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 
 // ─── Pieces ───────────────────────────────────────────────────────────────────
 
-class _ClothingCard extends StatelessWidget {
-  final String? imageUrl;
-  final String name;
-  final String type;
-  final String style;
-  final VoidCallback onMore;
+const _card = Size(128, 164);
 
-  const _ClothingCard({
-    required this.imageUrl,
-    required this.name,
-    required this.type,
-    required this.style,
-    required this.onMore,
-  });
+/// Everything of one type, on its own line.
+class _TypeLine extends StatelessWidget {
+  final String type;
+  final List<Map<String, dynamic>> pieces;
+  final VoidCallback onSeeAll;
+  final ValueChanged<Map<String, dynamic>> onOpen;
+  const _TypeLine({required this.type, required this.pieces, required this.onSeeAll, required this.onOpen});
 
   @override
-  Widget build(BuildContext context) {
-    final fallback = Container(
-      color: AppColors.surfaceMuted,
-      alignment: Alignment.center,
-      child: const Icon(CupertinoIcons.photo, color: AppColors.inkTertiary),
-    );
-    final meta = style.isEmpty ? type : '$type · $style';
-    return Semantics(
-      container: true,
-      label: '$name, $meta',
-      onLongPress: onMore,
-      onLongPressHint: 'show options',
-      child: GestureDetector(
-        onLongPress: onMore,
-        excludeFromSemantics: true,
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(
+            '$type  ${pieces.length}',
+            action: pieces.length > 2 ? 'See all' : null,
+            onAction: onSeeAll,
+            padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xs, Space.gutter, 0),
+          ),
+          HangingRow(
+            count: pieces.length,
+            card: _card,
+            builder: (_, i) => _Piece(item: pieces[i], onOpen: onOpen),
+          ),
+        ],
+      );
+}
+
+class _Piece extends StatelessWidget {
+  final Map<String, dynamic> item;
+  final ValueChanged<Map<String, dynamic>> onOpen;
+  const _Piece({required this.item, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+        onTap: () => onOpen(item),
+        semanticLabel: '${item['name']}, ${_kind(item)}',
+        focusRadius: BorderRadius.circular(Radii.lg),
+        child: GarmentCard(item: item, compact: true),
+      );
+}
+
+String _kind(Map<String, dynamic> item) {
+  final type = Catalog.typeOf(item);
+  final style = Catalog.normaliseStyle(Catalog.styleOf(item));
+  return style.isEmpty || style == type ? type : '$type, $style';
+}
+
+/// One piece up close. Resolves to true when it should be removed.
+class _PieceSheet extends StatelessWidget {
+  final Map<String, dynamic> item;
+  const _PieceSheet({required this.item});
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(Space.xxl, Space.xl, Space.xxl, Space.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(Radii.lg),
-                  border: Border.all(color: AppColors.hairline, width: 0.5),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (imageUrl == null || imageUrl!.isEmpty)
-                      fallback
-                    else
-                      ExcludeSemantics(
-                        child: CachedNetworkImage(
-                          imageUrl: imageUrl!,
-                          fit: BoxFit.cover,
-                          fadeInDuration: Motion.of(context, Motion.base),
-                          placeholder: (_, _) => Container(color: AppColors.surfaceMuted),
-                          errorWidget: (_, _, _) => fallback,
-                        ),
-                      ),
-                    Positioned(
-                      top: Space.xs + Space.xxs,
-                      right: Space.xs + Space.xxs,
-                      child: IconCircleButton(
-                        icon: CupertinoIcons.ellipsis,
-                        overPhoto: true,
-                        semanticLabel: 'Options for $name',
-                        onPressed: onMore,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            Center(child: SizedBox(width: 240, height: 300, child: ExcludeSemantics(child: GarmentCard(item: item)))),
+            const SizedBox(height: Space.xxl),
+            Semantics(header: true, child: Text((item['name'] ?? '').toString(), style: AppText.title2())),
+            const SizedBox(height: Space.xs),
+            Text(_kind(item), style: AppText.body(color: AppColors.inkSecondary)),
+            const SizedBox(height: Space.xxl),
+            AppButton(label: 'Done', onPressed: () => Navigator.pop(context)),
             const SizedBox(height: Space.sm),
-            ExcludeSemantics(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name,
-                      style: AppText.callout(weight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
-                  Text(meta, style: AppText.footnote(), maxLines: 1, overflow: TextOverflow.ellipsis),
-                ],
+            Center(
+              child: Pressable(
+                onTap: () => Navigator.pop(context, true),
+                semanticLabel: 'Remove from wardrobe',
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.md),
+                    child: Text('Remove from wardrobe',
+                        style: AppText.callout(color: AppColors.danger, weight: FontWeight.w600)),
+                  ),
+                ),
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
+      );
 }
 
 // ─── Add sheet ────────────────────────────────────────────────────────────────

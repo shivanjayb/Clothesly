@@ -3,13 +3,19 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shivanjay/services/ai_service.dart';
+import 'package:shivanjay/services/catalog.dart';
 import 'package:shivanjay/services/wear_tips.dart';
 import 'package:shivanjay/services/weather_service.dart';
 import 'package:shivanjay/theme/app_theme.dart';
 import 'package:shivanjay/widgets/bottom_nav.dart';
+import 'package:shivanjay/widgets/clothesline.dart';
 import 'package:shivanjay/widgets/foggy_window.dart';
+import 'package:shivanjay/widgets/garment.dart';
 import 'package:shivanjay/widgets/hour_timeline.dart';
+import 'package:shivanjay/widgets/motion.dart';
 import 'package:shivanjay/widgets/ui.dart';
+import 'package:shivanjay/widgets/weather_tiles.dart';
 
 DailyForecast _day(double hi, String condition) =>
     DailyForecast(day: 'Today', maxTemp: hi, minTemp: hi - 6, condition: condition);
@@ -83,6 +89,116 @@ void main() {
     readable('selected tab', AppColors.accent, selectedTab);
     readable('danger in a message', AppColors.danger, formError);
     readable('button label', AppColors.onInk, AppColors.ink);
+    readable('ink over the rain tile', AppColors.ink, Color.alphaBlend(AppColors.water, panel));
+    readable('secondary ink over the rain tile', AppColors.inkSecondary, Color.alphaBlend(AppColors.water, panel));
+    readable('care label', AppColors.onLabelSecondary, AppColors.label);
+    // Whatever colour a piece is, its card has to carry dark text.
+    for (var hue = 0.0; hue < 360; hue += 15) {
+      for (final (sat, light) in [(0.05, 0.1), (0.05, 0.9), (0.3, 0.5), (1.0, 0.5)]) {
+        final tint = cardTint(HSLColor.fromAHSL(1, hue, sat, light).toColor());
+        readable('garment card $hue/$sat', AppColors.onLabelSecondary, tint);
+      }
+    }
+  });
+
+  test('a T-shirt is a T-shirt', () {
+    final tee = {'category': 'T-shirt - Casual'};
+    expect(Catalog.typeOf(tee), 'T-shirt');
+    expect(Catalog.styleOf(tee), 'Casual');
+  });
+
+  test('every piece picked comes with its own reason', () async {
+    final wardrobe = [
+      for (final (i, type) in Catalog.types.indexed) {'id': '$i', 'name': 'Blue $type', 'category': '$type - Casual'},
+    ];
+    for (final rain in [0.0, 80.0]) {
+      final r = await AIService().predictClothes(weather: _weather(rain: rain), wardrobe: wardrobe);
+      expect(r.items, isNotEmpty);
+      expect(r.reasons.length, r.items.length);
+      expect(r.reasons.every((w) => w.trim().isNotEmpty), isTrue);
+    }
+  });
+
+  group('the clothesline', () {
+    Widget line({Object key = 'a', int count = 3, double wind = 0, ValueChanged<int>? onFocus, bool still = false}) => _app(
+          Clothesline(
+            lineKey: key,
+            count: count,
+            height: 300,
+            cardWidth: 180,
+            wind: wind,
+            onFocus: onFocus,
+            builder: (_, i, focused, forward) =>
+                GestureDetector(onTap: forward, child: ColoredBox(color: Colors.white, child: Text('$key$i'))),
+          ),
+          still: still,
+        );
+
+    testWidgets('comes to rest, and stays still under Reduce Motion', (tester) async {
+      await tester.pumpWidget(line());
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await tester.pumpAndSettle(); // times out if the swing never sleeps
+      await tester.pumpWidget(const SizedBox());
+
+      await tester.pumpWidget(line(wind: 40, still: true));
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('a swipe or a tap brings the next piece forward', (tester) async {
+      final focus = <int>[];
+      await tester.pumpWidget(line(onFocus: focus.add));
+      await tester.pumpAndSettle();
+      await tester.fling(find.text('a0'), const Offset(-120, 0), 600);
+      await tester.pumpAndSettle();
+      expect(focus, [1]);
+      await tester.tapAt(tester.getCenter(find.byType(Clothesline)) + const Offset(170, 0));
+      await tester.pumpAndSettle();
+      expect(focus, [1, 2]);
+    });
+
+    for (final still in [false, true]) {
+      testWidgets('a new outfit replaces the old one${still ? ' without moving' : ''}', (tester) async {
+        var key = 'a', front = 0;
+        late StateSetter set;
+        await tester.pumpWidget(StatefulBuilder(builder: (_, s) {
+          set = s;
+          return line(key: key, still: still, onFocus: (i) => s(() => front = i));
+        }));
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pump(const Duration(seconds: 5));
+        await tester.fling(find.text('a0'), const Offset(-120, 0), 600);
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pump(const Duration(seconds: 2));
+        expect(front, 1);
+        set(() => key = 'b');
+        await tester.pump();
+        await tester.pumpAndSettle();
+        expect(find.text('a0'), findsNothing);
+        expect(find.text('b0'), findsOneWidget);
+        expect(front, 0);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
+  testWidgets('the outfit pieces fit a small phone with large text', (tester) async {
+    tester.view.physicalSize = const Size(320, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final piece = {'name': 'Burgundy cable-knit sweater', 'category': 'Hoodie - Casual'};
+    await tester.pumpWidget(_app(MediaQuery(
+      data: const MediaQueryData(size: Size(320, 1400), textScaler: TextScaler.linear(2)),
+      child: ListView(children: [
+        const HangingWordmark(),
+        const RevealWords('Dress for the weather you’ll actually get.', style: TextStyle(fontSize: 32)),
+        WhyTiles(weather: _weather(rain: 70), feels: 11, celsius: true),
+        Center(child: SizedBox(width: 180, height: 250, child: GarmentCard(item: piece))),
+      ]),
+    )));
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
   });
 
   test('advice follows temperature and rain', () {

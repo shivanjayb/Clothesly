@@ -14,6 +14,7 @@ uniform vec2 uSize;      // logical pixels
 uniform float uTime;     // seconds
 uniform float uDrops;    // 0 dry pane .. 1 heavy rain
 uniform float uFrost;    // 0 none .. 1 frozen edges
+uniform float uOpen;     // 1 the whole pane is clear .. 0 fogged over
 uniform sampler2D uScene;
 uniform sampler2D uFog;
 uniform sampler2D uWipe;
@@ -128,6 +129,12 @@ void main() {
   vec4 b = slide(p + vec2(31.0, 0.0), 47.0, 5.0);
   vec4 drop = a.w > b.w ? a : b;
   float clear = max(max(a.z, b.z), max(beads(p) * 0.7, wiped * 0.95));
+  if (uOpen > 0.0) {
+    // Fog creeps back from the edges in uneven patches.
+    vec2 c = p / uSize - vec2(0.5, 0.46);
+    float hold = 0.62 * dot(c, c) * 2.2 + 0.38 * noise(p * 0.014 + 9.0);
+    clear = max(clear, smoothstep(hold - 0.12, hold + 0.34, uOpen * 1.34) * 0.96);
+  }
   // Trails gather light from the scene, so look slightly through them.
   vec3 scene = texture(uScene, cover(p + drop.xy + ripple * 6.0 * (1.0 - drop.w))).rgb;
   vec3 col = mix(fog, scene, clear);

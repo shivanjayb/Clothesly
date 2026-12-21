@@ -6,7 +6,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../main.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/clothesline.dart';
 import '../widgets/foggy_window.dart';
+import '../widgets/motion.dart';
 import '../widgets/ui.dart';
 import 'create_account_screen.dart';
 
@@ -105,11 +107,12 @@ class _SignInScreenState extends State<SignInScreen> {
         child: FoggyWindow(
           child: ContentWidth(
           child: CustomScrollView(
+            clipBehavior: Clip.none,
             physics: const ClampingScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(
                 child: AuthHero(
-                  headline: 'Dress for the weather\nyou’ll actually get.',
+                  headline: 'Dress for the weather you’ll actually get.',
                   leading: canGoBack
                       ? IconCircleButton(
                           icon: CupertinoIcons.chevron_back,
@@ -205,39 +208,32 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 }
 
-/// Wordmark and headline set straight on the window, with open glass between
-/// them. Shared by sign-in and sign-up.
+/// The wordmark pegged to a clothesline, then a headline on the glass. Shared
+/// by sign-in and sign-up.
 class AuthHero extends StatelessWidget {
   final String headline;
-  final double height;
   final Widget? leading;
 
-  const AuthHero({super.key, required this.headline, this.height = 300, this.leading});
+  const AuthHero({super.key, required this.headline, this.leading});
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(Space.xxl, MediaQuery.paddingOf(context).top + Space.md, Space.xxl, 0),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: height),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Row(
-                children: [
-                  if (leading != null) ...[leading!, const SizedBox(width: Space.md)],
-                  Semantics(header: true, child: Text('Clothesly', style: AppText.title3())),
-                ],
-              ),
-            ),
-            const SizedBox(height: Space.xxl),
-            Text(headline, style: AppText.title1()),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(height: MediaQuery.paddingOf(context).top + Space.md),
+        if (leading != null)
+          Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: leading)
+        else
+          const SizedBox(height: Space.xxl),
+        const SizedBox(height: Space.md),
+        const HangingWordmark(),
+        const SizedBox(height: Space.xxl),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.xxl),
+          child: RevealWords(headline, style: AppText.display()),
         ),
-      ),
+      ],
     );
   }
 }

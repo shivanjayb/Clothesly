@@ -209,7 +209,7 @@ class _PressableState extends State<Pressable> {
 
 // ─── Buttons ──────────────────────────────────────────────────────────────────
 
-enum ButtonVariant { primary, secondary, tinted }
+enum ButtonVariant { primary, secondary, tinted, onLabel }
 
 class AppButton extends StatelessWidget {
   final String label;
@@ -237,6 +237,7 @@ class AppButton extends StatelessWidget {
       ButtonVariant.primary => (AppColors.ink, AppColors.onInk, null),
       ButtonVariant.secondary => (AppColors.surface, AppColors.ink, AppColors.hairline),
       ButtonVariant.tinted => (AppColors.accentSoft, AppColors.accent, null),
+      ButtonVariant.onLabel => (AppColors.onLabel, AppColors.label, null),
     };
 
     final content = AnimatedSwitcher(
@@ -985,6 +986,7 @@ class _LargeTitlePageState extends State<LargeTitlePage> {
           ContentWidth(
             child: CustomScrollView(
             controller: _scroll,
+            clipBehavior: Clip.none, // lines run past the column to the window's edges
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
             slivers: [
               if (widget.onRefresh != null)
