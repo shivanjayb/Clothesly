@@ -43,7 +43,7 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 ## Photos of people
 - Face and body photos are read on the phone, held in memory only, and never uploaded, saved or logged. Only words (`face_shape`, `skin_depth`, `undertone`, `body_shape`, `wears`) are stored.
 - Dart decodes the photo and calls the `clothesly/photo_analysis` channel: `PhotoAnalysis.kt` (ML Kit) and `PhotoPoints.swift` (Apple Vision, called by `PhotoAnalysis.swift`) return points, and Dart turns them into a reading. Keep the rules in Dart so both phones agree.
-- Vision's face points are noise on the iPhone simulator, so `PhotoPoints` looks twice and refuses a face when the looks differ. CI checks the real points by running `PhotoPoints.swift` on a Mac (`.github/scripts/photos`).
+- On the iPhone simulator Vision's face points are noise and it reads no bodies. `PhotoPoints` looks twice and refuses a face when the looks differ. CI checks the real points by running `PhotoPoints.swift` on a Mac (`.github/scripts/photos`).
 - ML Kit sends Google its own usage statistics, never the photo. Say so in the store privacy forms.
 - Readings are estimates: always let the person change them, and describe a body only by what suits it.
 - `image_picker` opens the system camera, so Android needs no camera permission. iOS has its usage strings.
@@ -56,7 +56,7 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 ## Android and iOS
 - One Flutter codebase, native build for each. Flutter 3.50 or newer; Android minSdk 24; iOS 15. Plugins come through Swift Package Manager, so there is no Podfile.
 - `.github/workflows/apps.yml` builds both on every pull request, opens the app on an emulator and a simulator (`integration_test/app_test.dart`, sample data in `sample_backend.dart`) and uploads the APK and screenshots.
-- The device test also runs the native photo reading on two library photos.
+- The device test also runs the native photo reading on two library photos (Android; for iOS that check runs on a Mac).
 - System bars: use `AppTheme.systemBars`, never `SystemUiOverlayStyle.light` (it paints Android's navigation bar black).
 - Launch screens and `@color/canvas` match `AppColors.canvas`. The app icon is drawn by `tool/icon.js`; change it there and re-run.
 - A new permission needs its line in both `AndroidManifest.xml` and `Info.plist`; iOS refuses without a usage string.
