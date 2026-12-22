@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
@@ -61,23 +60,20 @@ void main() {
 
     final reader = PhotoAnalysis();
     final portrait = await photo('photo-1624835567150-0c530a20d8cc');
-    // The same photo has to give the same answer every time. When it doesn't,
-    // the lines show whether the pixels or the points moved.
-    final lines = <String>[];
-    const channel = MethodChannel('clothesly/photo_analysis');
+    // The same photo has to give the same answer every time. On the iPhone
+    // simulator Vision finds a different face each time, so there the app has to
+    // refuse it; `.github/scripts/photos` runs the same Swift code on a Mac.
     final readings = <FaceReading>[];
     for (var i = 0; i < 6; i++) {
-      final pixels = await PixelPhoto.decode(portrait);
-      final found = await channel.invokeMapMethod<Object?, Object?>(
-          'face', {'rgba': pixels.rgba, 'width': pixels.width, 'height': pixels.height});
-      final points = FacePoints.fromMap(found!);
-      lines.add('$i: ${pixels.width}x${pixels.height} pixels ${Object.hashAll(pixels.rgba)}, brow ${points?.browY}, '
-          'mouth ${points?.mouthY}, chin ${points?.chinY}, jaw ${points?.widthAt(points.mouthY)}');
-      readings.add(await reader.face(portrait));
+      try {
+        readings.add(await reader.face(portrait));
+      } on PhotoProblem catch (e) {
+        if (!Platform.isIOS || e.cause != 'unsteady') rethrow;
+      }
     }
-    final face = readings.first;
-    expect(readings, everyElement(face), reason: '${lines.join('\n')}\n$readings');
-    debugPrint('READ face: ${face.shape.name}, ${face.depth.name}, ${face.undertone.name}');
+    expect(readings.toSet().length, lessThanOrEqualTo(1), reason: '$readings');
+    if (!Platform.isIOS) expect(readings, hasLength(6));
+    debugPrint('READ face: $readings');
     final standing = await photo('photo-1733043014211-8d699f6a82b1');
     final body = await reader.body(standing).onError<PhotoProblem>((e, _) => fail('$e (${e.cause})'));
     debugPrint('READ body: ${body.name}');

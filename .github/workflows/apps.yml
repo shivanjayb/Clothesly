@@ -94,6 +94,12 @@ jobs:
       - uses: actions/checkout@v7
       - *flutter
       - run: flutter pub get
+      - name: Read two photos on this Mac
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/face.jpg" "https://images.unsplash.com/photo-1624835567150-0c530a20d8cc?h=1280&q=80&fm=jpg"
+          curl -fsSL -o "$RUNNER_TEMP/body.jpg" "https://images.unsplash.com/photo-1733043014211-8d699f6a82b1?h=1280&q=80&fm=jpg"
+          swiftc ios/Runner/PhotoPoints.swift .github/scripts/photos/main.swift -o "$RUNNER_TEMP/photos"
+          "$RUNNER_TEMP/photos" "$RUNNER_TEMP/face.jpg" "$RUNNER_TEMP/body.jpg"
       - name: Build the app
         # Unsigned: installing on an iPhone needs an Apple developer team.
         run: flutter build ios --release --no-codesign

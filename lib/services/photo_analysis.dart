@@ -36,6 +36,9 @@ class PhotoAnalysis {
     final count = found['count'] as int? ?? 0;
     if (count == 0) throw const PhotoProblem('We couldn’t find a face. Face the camera in good light and try again.');
     if (count > 1) throw const PhotoProblem('There’s more than one face here. Use a photo of just you.');
+    if (found['steady'] == false) {
+      throw const PhotoProblem('We couldn’t read this photo clearly. Try another one, or choose yourself below.', cause: 'unsteady');
+    }
     final points = FacePoints.fromMap(found);
     if (points == null) throw const PhotoProblem('Part of your face is hidden. Look straight at the camera and try again.');
     final skin = readSkin(photo, points);
