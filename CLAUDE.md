@@ -56,6 +56,7 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 ## Android and iOS
 - One Flutter codebase, native build for each. Flutter 3.50 or newer; Android minSdk 24; iOS 15. Plugins come through Swift Package Manager, so there is no Podfile.
 - `.github/workflows/apps.yml` builds both on every pull request, opens the app on an emulator and a simulator (`integration_test/app_test.dart`, sample data in `sample_backend.dart`) and uploads the APK and screenshots.
+- Release builds must stay unshrunk (`isMinifyEnabled = false`): R8 removes constructors ML Kit finds by name, and the emulator test is a debug build, so it would not notice.
 - The device test also runs the native photo reading on two library photos (Android; for iOS that check runs on a Mac).
 - System bars: use `AppTheme.systemBars`, never `SystemUiOverlayStyle.light` (it paints Android's navigation bar black).
 - Launch screens and `@color/canvas` match `AppColors.canvas`. The app icon is drawn by `tool/icon.js`; change it there and re-run.

@@ -34,6 +34,10 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // Shrinking removes constructors that ML Kit looks up by name, which breaks photo
+            // reading only in release builds. Ship the same code the emulator test runs.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }
