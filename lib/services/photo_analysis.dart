@@ -78,13 +78,13 @@ class PixelPhoto {
 
   /// Flutter's decoder turns the photo upright, so native code never has to
   /// know how the phone was held.
-  static Future<PixelPhoto> decode(Uint8List file) async {
+  static Future<PixelPhoto> decode(Uint8List file, {int longest = 1280}) async {
     try {
       final buffer = await ui.ImmutableBuffer.fromUint8List(file);
       final codec = await ui.instantiateImageCodecWithSize(
         buffer,
         getTargetSize: (w, h) {
-          final scale = min(1.0, 1280 / max(w, h));
+          final scale = min(1.0, longest / max(w, h));
           return ui.TargetImageSize(width: (w * scale).round(), height: (h * scale).round());
         },
       );

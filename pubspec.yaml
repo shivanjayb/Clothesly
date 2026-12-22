@@ -18,6 +18,9 @@ dependencies:
   geolocator: ^14.0.2
   image_picker: ^1.2.4
   url_launcher: ^6.3.3
+  image: ^4.13.1
+  flutter_cache_manager: ^3.6.0
+  cached_network_image_platform_interface: ^4.1.1
 
 dev_dependencies:
   flutter_test:
@@ -26,6 +29,7 @@ dev_dependencies:
     sdk: flutter
   shared_preferences: ^2.3.0
   flutter_lints: ^6.0.0
+  image_picker_platform_interface: ^2.11.2
 
 flutter:
   uses-material-design: true

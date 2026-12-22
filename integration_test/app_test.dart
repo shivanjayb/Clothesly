@@ -5,12 +5,15 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shivanjay/main.dart' as app;
 import 'package:shivanjay/services/location_service.dart';
 import 'package:shivanjay/services/photo_analysis.dart';
 import 'package:shivanjay/widgets/bottom_nav.dart';
 import 'package:shivanjay/widgets/clothesline.dart';
+import 'package:shivanjay/widgets/garment.dart';
+import 'package:shivanjay/widgets/ui.dart';
 
 import 'sample_backend.dart';
 
@@ -28,6 +31,25 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
     }
     expect(finder, findsWidgets);
+  }
+
+  Future<void> waitGone(WidgetTester tester, Finder finder) async {
+    for (var i = 0; i < 240 && finder.evaluate().isNotEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(finder, findsNothing);
+  }
+
+  /// Types into the only field, then puts the phone's own keyboard away.
+  Future<void> type(WidgetTester tester, String text) async {
+    await tester.enterText(find.byType(TextField), text);
+    for (var i = 0; i < 40 && tester.view.viewInsets.bottom == 0; i++) {
+      await tester.pump(const Duration(milliseconds: 250)); // slow to open on an emulator; may never open on a simulator
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    for (var i = 0; i < 80 && tester.view.viewInsets.bottom > 0; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
   }
 
   Future<void> shot(WidgetTester tester, String name) async {
@@ -95,6 +117,8 @@ void main() {
         debugPrint('No position yet');
       }
     }
+    final jeans = await http.get(Uri.parse('https://images.unsplash.com/photo-1542272604-787c3835535d?w=3000&q=90&fm=jpg'));
+    expect(jeans.statusCode, 200);
     HttpOverrides.global = await SampleBackend.start();
     await app.main();
 
@@ -119,6 +143,52 @@ void main() {
     await waitFor(tester, find.byType(HangingRow));
     await shot(tester, 'wardrobe');
 
+    // A photo of your own: shrunk on the phone, uploaded, and shown again.
+    ImagePickerPlatform.instance = _Library(jeans.bodyBytes);
+    Future<void> press(String label) async {
+      final button = find.text(label).last;
+      await tester.ensureVisible(button);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(button);
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    await tester.tap(find.bySemanticsLabel('Add a piece').first);
+    await waitFor(tester, find.text('Add a photo'));
+    await press('Add a photo');
+    await press('Choose from your photos');
+    await waitFor(tester, find.text('Use another photo'));
+    await type(tester, 'My blue jeans');
+    await press('Pants');
+    await tester.ensureVisible(find.text('Use another photo'));
+    await shot(tester, 'addpiece');
+    await press('Add to wardrobe');
+    await waitFor(tester, find.text('Added to your wardrobe'));
+    final photo = SampleBackend.photos.values.single;
+    debugPrint('Photo: ${jeans.bodyBytes.length ~/ 1024} KB became ${photo.length ~/ 1024} KB');
+    expect(photo.length, lessThan(300 * 1024));
+
+    // The closing sheet still shows the same card, and the line of pants is
+    // further down than the page has built, so filter to it.
+    await waitGone(tester, find.text('Add to wardrobe'));
+    final pants = find.widgetWithText(ChoicePill, 'Pants');
+    await tester.drag(find.byType(ChoiceRow), const Offset(-250, 0));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(pants);
+    final piece = find.widgetWithText(GarmentCard, 'My blue jeans');
+    await waitFor(tester, piece);
+    await tester.pump(const Duration(seconds: 1)); // the cards arrive and settle
+    await tester.tap(piece);
+    await waitFor(tester, find.text('Edit'));
+    await shot(tester, 'piece');
+    await press('Edit');
+    await waitFor(tester, find.text('Save changes'));
+    await type(tester, 'Weekend jeans');
+    await press('Save changes');
+    await waitFor(tester, find.text('Changes saved'));
+    await waitGone(tester, find.text('Save changes'));
+    await waitFor(tester, find.widgetWithText(GarmentCard, 'Weekend jeans'));
+
     await open(tester, 'Profile');
     await waitFor(tester, find.text('Colors to wear'));
     await shot(tester, 'style');
@@ -135,4 +205,17 @@ void main() {
     await waitFor(tester, find.widgetWithText(TextField, 'Seattle'));
     await shot(tester, 'located');
   });
+}
+
+/// Stands in for the phone's photo library, which a test can't tap.
+class _Library extends ImagePickerPlatform {
+  final Uint8List photo;
+  _Library(this.photo);
+
+  @override
+  Future<XFile?> getImageFromSource({required ImageSource source, ImagePickerOptions options = const ImagePickerOptions()}) async {
+    final file = File('${Directory.systemTemp.path}/picked.jpg');
+    await file.writeAsBytes(photo);
+    return XFile(file.path);
+  }
 }
