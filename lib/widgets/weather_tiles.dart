@@ -2,14 +2,17 @@ import 'dart:math';
 
 import 'package:flutter/cupertino.dart';
 
+import '../services/stylist.dart' show aqiLabel;
 import '../services/weather_service.dart';
 import '../theme/app_theme.dart';
+import 'links.dart';
 import 'motion.dart';
 import 'ui.dart';
 
-/// Why the outfit looks the way it does, as three small instruments: a scale
-/// for the temperature, a tile that fills with rain, and one the wind blows
-/// through. Every figure comes from the forecast or the person's own setting.
+/// Why the outfit looks the way it does, as small instruments: a scale for the
+/// temperature, a tile that fills with rain, one the wind blows through, and
+/// plain ones for the air. Every figure comes from the forecast, an air quality
+/// model or the person's own setting; what isn't known isn't shown.
 class WhyTiles extends StatelessWidget {
   final WeatherData weather;
   final double feels;
@@ -18,27 +21,58 @@ class WhyTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wind = weather.windKmh;
+    final tiles = [
+      _RainTile(chance: weather.rainChance),
+      if (weather.windKmh case final wind?) _WindTile(kmh: wind, metric: celsius),
+      if (weather.humidity case final humidity?) _humidity(humidity),
+      if (weather.uv case final uv?) _uv(uv),
+      if (weather.aqi case final aqi?) _air(aqi),
+    ];
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _FeelsTile(weather: weather, feels: feels, celsius: celsius),
-        const SizedBox(height: Space.md),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: _RainTile(chance: weather.rainChance)),
-              if (wind != null) ...[
-                const SizedBox(width: Space.md),
-                Expanded(child: _WindTile(kmh: wind, metric: celsius)),
+        for (var i = 0; i < tiles.length; i += 2) ...[
+          const SizedBox(height: Space.md),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: tiles[i]),
+                if (i + 1 < tiles.length) ...[
+                  const SizedBox(width: Space.md),
+                  Expanded(child: tiles[i + 1]),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
+        ],
+        if (weather.aqi != null) ...[
+          const SizedBox(height: Space.xs),
+          const CreditLink('Air quality by Open-Meteo, from Copernicus Atmosphere data', url: 'https://open-meteo.com/'),
+        ],
       ],
     );
   }
 }
+
+Widget _humidity(double percent) => _Tile(
+      title: 'Humidity',
+      value: CountTo(percent, from: 0, format: (v) => '${v.round()}%', style: AppText.figure()),
+      note: percent >= 65 ? 'Sticky: loose, breathable fabric' : (percent < 30 ? 'Dry air' : 'Comfortable'),
+    );
+
+Widget _uv(double index) => _Tile(
+      title: 'UV at its peak',
+      value: CountTo(index, from: 0, format: (v) => '${v.round()}', style: AppText.figure()),
+      note: index >= 6 ? 'Sunglasses, a hat and sunscreen' : (index >= 3 ? 'Sunscreen if you’re out long' : 'Low'),
+    );
+
+Widget _air(int aqi) => _Tile(
+      title: 'Air quality index',
+      value: CountTo(aqi.toDouble(), from: 0, format: (v) => '${v.round()}', style: AppText.figure()),
+      note: aqi > 100 ? '${aqiLabel(aqi)}: wear a mask outdoors' : aqiLabel(aqi),
+    );
 
 const double _tileHeight = 136;
 
@@ -207,8 +241,9 @@ class _FeelsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shift = feels - weather.temp;
+    final shift = feels - weather.wearTemp;
     final own = shift.abs() >= 0.5;
+    final air = (weather.wearTemp - weather.temp).abs() >= 0.5; // wind and humidity
     String temp(double c) => formatTemp(c, useCelsius: celsius);
     final day = weather.daily.isEmpty ? null : weather.daily.first;
     final values = [weather.temp, feels, if (day != null) ...[day.minTemp, day.maxTemp]];
@@ -219,7 +254,7 @@ class _FeelsTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(own ? 'Dressed for' : 'Dressed for, right now',
+            Text(own || air ? 'Dressed for' : 'Dressed for, right now',
                 style: AppText.footnote(color: AppColors.ink, weight: FontWeight.w500)),
             const SizedBox(height: Space.xs),
             Row(
@@ -229,9 +264,12 @@ class _FeelsTile extends StatelessWidget {
                 const SizedBox(width: Space.lg),
                 Expanded(
                   child: Text(
-                    own
-                        ? 'It’s ${temp(weather.temp)} outside, and you run ${shift < 0 ? 'cold' : 'warm'}.'
-                        : 'You feel temperature as it is. Change that in Profile.',
+                    [
+                      if (air) 'It’s ${temp(weather.temp)} outside but feels like ${temp(weather.wearTemp)}.',
+                      if (own)
+                        air ? 'You run ${shift < 0 ? 'cold' : 'warm'} too.' : 'It’s ${temp(weather.temp)} outside, and you run ${shift < 0 ? 'cold' : 'warm'}.',
+                      if (!air && !own) 'You feel temperature as it is. Change that in Profile.',
+                    ].join(' '),
                     style: AppText.footnote(color: AppColors.ink),
                   ),
                 ),

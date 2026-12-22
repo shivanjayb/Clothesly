@@ -1,6 +1,10 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
+import 'location_service.dart';
+
+typedef Place = ({String city, String? region, String? country});
+
 class HourlyForecast {
   final String time;
   final double temp;
@@ -24,7 +28,12 @@ class WeatherData {
   final String description;
   final String cityName;
   final double rainChance;
-  final double? windKmh; // null when the station doesn't report it
+  final double? windKmh; // null when the station doesn't report it, like the four below
+  final double? feelsLike; // Celsius, with wind and humidity counted in
+  final double? humidity; // percent
+  final double? uv;
+  final int? aqi; // US index
+  final String? country, region; // for what people wear locally
   final List<HourlyForecast> hourly;
   final List<DailyForecast> daily;
 
@@ -35,9 +44,18 @@ class WeatherData {
     required this.cityName,
     this.rainChance = 0.0,
     this.windKmh,
+    this.feelsLike,
+    this.humidity,
+    this.uv,
+    this.aqi,
+    this.country,
+    this.region,
     this.hourly = const [],
     this.daily = const [],
   });
+
+  /// The temperature to dress for: what it feels like, when that's known.
+  double get wearTemp => feelsLike ?? temp;
 
   /// "Now" as measured, then the forecast hours that follow.
   late final List<HourlyForecast> timeline = [
@@ -47,21 +65,58 @@ class WeatherData {
 }
 
 class WeatherService {
-  /// Reverse-geocodes coordinates to a city name. Throws if none is found.
-  Future<String> getPreciseCityName(double lat, double lon) async {
-    final url = Uri.parse('https://nominatim.openstreetmap.org/reverse?format=json&lat=$lat&lon=$lon&zoom=10&addressdetails=1');
-    final response = await http.get(url, headers: {'User-Agent': 'Clothesly_App'});
+  static ({String key, DateTime at, WeatherData weather})? _latest;
+
+  /// Weather where the phone is, or in the person's saved city when location
+  /// is off. Kept for ten minutes so tabs agree and load at once.
+  Future<WeatherData> getLocalWeather(String? savedCity, {bool refresh = false}) async {
+    final here = await LocationService.whereAmI();
+    final city = (savedCity ?? '').trim();
+    if (here == null && city.isEmpty) throw const NoPlaceException();
+    final key = here == null ? city : '${here.lat},${here.lon}';
+    final latest = _latest;
+    if (!refresh && latest != null && latest.key == key && DateTime.now().difference(latest.at).inMinutes < 10) {
+      return latest.weather;
+    }
+    // The map service knows city and state names better than weather stations.
+    final place = here == null ? null : await placeAt(here.lat, here.lon).then<Place?>((p) => p, onError: (_) => null);
+    final weather = await getWeather(key, place: place);
+    _latest = (key: key, at: DateTime.now(), weather: weather);
+    return weather;
+  }
+
+  /// Names the place at a position. Throws if none is found.
+  Future<Place> placeAt(double lat, double lon) async {
+    final url = Uri.parse(
+        'https://nominatim.openstreetmap.org/reverse?format=json&lat=$lat&lon=$lon&zoom=10&addressdetails=1&accept-language=en');
+    final response = await http.get(url, headers: {'User-Agent': 'Clothesly_App'}).timeout(const Duration(seconds: 8));
     if (response.statusCode == 200) {
       final addr = json.decode(response.body)['address'];
       final name = addr?['city'] ?? addr?['town'] ?? addr?['village'] ?? addr?['suburb'] ?? addr?['state'];
-      if (name is String && name.isNotEmpty) return name;
+      if (name is String && name.isNotEmpty) {
+        return (city: name, region: addr['state'] as String?, country: addr['country'] as String?);
+      }
     }
     throw const WeatherException("Couldn't work out your city from GPS.");
   }
 
+  /// Pollution now, on the US index; null when it can't be fetched, because
+  /// the weather is still worth showing without it.
+  Future<int?> _airQuality(Object? lat, Object? lon) async {
+    if (lat == null || lon == null) return null;
+    try {
+      final response = await http
+          .get(Uri.parse('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi'))
+          .timeout(const Duration(seconds: 6));
+      return (json.decode(response.body)['current']['us_aqi'] as num?)?.round();
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Fetches current conditions and a 3-day forecast. Throws [WeatherException]
   /// on any failure: never returns made-up weather.
-  Future<WeatherData> getWeather(String location) async {
+  Future<WeatherData> getWeather(String location, {Place? place}) async {
     final query = location.trim().replaceAll(' ', '+');
     if (query.isEmpty) throw const WeatherException('Set a city in Profile to see your weather.');
 
@@ -121,9 +176,16 @@ class WeatherService {
       }
 
       // wttr.in echoes coordinate lookups as "Lat 47.60 and Lon -122.33"; show the place name instead.
-      final requested = data['request'][0]['query'] as String?;
-      final areaName = '${area['areaName'][0]['value']}, ${area['country'][0]['value']}';
-      final cityName = (requested == null || requested.startsWith('Lat ')) ? areaName : requested;
+      final requested = (data['request'] as List?)?.firstOrNull?['query'] as String?;
+      String? named(String k) {
+        final v = (area[k] as List?)?.firstOrNull?['value'] as String?;
+        return v == null || v.isEmpty ? null : v;
+      }
+
+      final areaName = [named('areaName'), named('country')].nonNulls.join(', ');
+      final cityName = place != null
+          ? [place.city, place.country].nonNulls.join(', ')
+          : (requested == null || requested.startsWith('Lat ')) ? areaName : requested;
 
       return WeatherData(
         temp: double.parse(current['temp_C']),
@@ -132,6 +194,13 @@ class WeatherService {
         cityName: cityName,
         rainChance: rainChance,
         windKmh: double.tryParse('${current['windspeedKmph']}'),
+        feelsLike: double.tryParse('${current['FeelsLikeC']}'),
+        humidity: double.tryParse('${current['humidity']}'),
+        // Today's peak, because the sun at breakfast says little about noon.
+        uv: double.tryParse('${days[0]['uvIndex'] ?? current['uvIndex']}'),
+        aqi: await _airQuality(area['latitude'], area['longitude']),
+        country: place?.country ?? named('country'),
+        region: place?.region ?? named('region'),
         hourly: hourly,
         daily: daily,
       );
@@ -146,4 +215,9 @@ class WeatherException implements Exception {
   const WeatherException(this.message);
   @override
   String toString() => message;
+}
+
+/// Location is off and no city was saved, so there is nowhere to look up.
+class NoPlaceException extends WeatherException {
+  const NoPlaceException() : super('Turn on location, or set your city in Profile.');
 }

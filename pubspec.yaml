@@ -16,6 +16,8 @@ dependencies:
   supabase_flutter: ^2.6.0
   http: ^1.6.0
   geolocator: ^14.0.2
+  image_picker: ^1.2.4
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -31,6 +33,7 @@ flutter:
     - shaders/foggy_glass.frag
   assets:
     - assets/fonts/OFL.txt
+    - assets/photos.json
   fonts:
     - family: Rubik
       fonts:

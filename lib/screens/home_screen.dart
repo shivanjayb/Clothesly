@@ -5,6 +5,11 @@ import 'package:flutter/cupertino.dart';
 import '../services/ai_service.dart';
 import '../services/catalog.dart';
 import '../services/database_service.dart';
+import '../services/location_service.dart';
+import '../services/outfit_photos.dart';
+import '../services/style_profile.dart';
+import '../services/style_rules.dart';
+import '../services/stylist.dart';
 import '../services/wear_tips.dart';
 import '../services/weather_service.dart';
 import '../theme/app_theme.dart';
@@ -13,15 +18,18 @@ import '../widgets/clothesline.dart';
 import '../widgets/foggy_window.dart';
 import '../widgets/garment.dart';
 import '../widgets/hour_timeline.dart';
+import '../widgets/links.dart';
 import '../widgets/motion.dart';
 import '../widgets/ui.dart';
 import '../widgets/weather_tiles.dart';
 import 'signin_screen.dart';
+import 'style_setup_screen.dart';
 import 'wardrobe_screen.dart' show showAddPieceSheet;
 
 /// Choices that should survive switching tabs (the tab is rebuilt each time).
 class _TodayMemory {
-  static String style = 'Casual';
+  static Occasion occasion = Occasion.everyday;
+  static bool ideas = true; // looks to aim for, or only what's in the wardrobe
   static int shuffle = 0;
 }
 
@@ -38,15 +46,21 @@ class _HomeScreenState extends State<HomeScreen> {
   final _db = DatabaseService();
   final _weatherService = WeatherService();
   final _aiService = AIService();
+  final _stylist = Stylist();
 
   Map<String, dynamic>? _profile;
   WeatherData? _weather;
   String? _weatherError;
+  bool _noPlace = false;
+  StyleProfile? _style;
+  final _owned = <String>{}; // ideas added to the wardrobe just now
+  String? _addError;
   RecommendationResult? _recommendation;
   String? _outfitError;
   bool _loadingRecommend = true;
   int _hour = 0; // which stop on the timeline is shown; 0 is now
   int _front = 0; // which piece is in front on the line
+  bool _onlyOutfit = false; // "Another outfit" found nothing different
   bool _turned = false; // and whether it shows its reason
   int _request = 0; // drops stale results when the style changes quickly
 
@@ -58,15 +72,19 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadAll();
   }
 
-  Future<void> _loadAll() async {
+  Future<void> _loadAll({bool refresh = false}) async {
     setState(() {
       _weatherError = null;
+      _noPlace = false;
     });
     try {
       final profile = await _db.getProfile();
       if (!mounted) return;
-      setState(() => _profile = profile);
-      final weather = await _weatherService.getWeather(profile?['location'] ?? 'Seattle');
+      setState(() {
+        _profile = profile;
+        _style = StyleProfile.fromRow(profile);
+      });
+      final weather = await _weatherService.getLocalWeather(profile?['location'] as String?, refresh: refresh);
       if (!mounted) return;
       setState(() {
         _weather = weather;
@@ -78,31 +96,64 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       setState(() {
         _loadingRecommend = false;
+        _noPlace = e is NoPlaceException;
         _weatherError = e is WeatherException ? e.message : "Couldn't load today's weather. Check your connection.";
       });
     }
   }
 
-  Future<void> _recommend() async {
+  Future<void> _useLocation() async {
+    try {
+      await LocationService.locate();
+      if (mounted) await _loadAll(refresh: true);
+    } on WeatherException catch (e) {
+      if (mounted) setState(() => _weatherError = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _weatherError = "Couldn't find your location. Set your city instead.");
+    }
+  }
+
+  /// Picks an outfit; [another] looks past any that match the one on the line.
+  Future<void> _recommend({bool another = false}) async {
     final weather = _weather;
     if (weather == null) return;
     final id = ++_request;
     setState(() {
       _loadingRecommend = true;
-      _outfitError = null;
+      _outfitError = _addError = null;
+      _onlyOutfit = false;
     });
     try {
-      final wardrobe = await _db.getClothes();
-      final result = await _aiService.predictClothes(
-        weather: weather,
-        wardrobe: wardrobe,
-        style: _TodayMemory.style,
-        sensitivity: (_profile?['temp_sensitivity'] as num?)?.toDouble() ?? 0.5,
-        useCelsius: _celsius,
-        shuffle: _TodayMemory.shuffle,
-      );
+      final occasion = _TodayMemory.occasion;
+      final sensitivity = (_profile?['temp_sensitivity'] as num?)?.toDouble() ?? 0.5;
+      final photos = await PhotoLibrary.load();
+      final wardrobe = _TodayMemory.ideas ? const <Map<String, dynamic>>[] : await _db.getClothes();
+      Future<RecommendationResult> pick(int shuffle) async => _TodayMemory.ideas
+          ? _stylist.suggest(
+              weather: weather,
+              occasion: occasion,
+              style: _style,
+              sensitivity: sensitivity,
+              useCelsius: _celsius,
+              shuffle: shuffle,
+              photos: photos,
+            )
+          : await _aiService.predictClothes(
+              weather: weather,
+              wardrobe: wardrobe,
+              style: occasion.style,
+              sensitivity: sensitivity,
+              useCelsius: _celsius,
+              shuffle: shuffle,
+              palette: Palette.of(_style),
+              traditional: occasion.traditional,
+            );
+      final start = _TodayMemory.shuffle;
+      final (:result, :shuffle) = await nextOutfit(pick, start, unlike: another ? _recommendation : null);
       if (!mounted || id != _request) return;
+      _TodayMemory.shuffle = shuffle ?? start - 1; // the same number leaves the line hanging
       setState(() {
+        _onlyOutfit = shuffle == null;
         _recommendation = result;
         _loadingRecommend = false;
       });
@@ -110,7 +161,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted || id != _request) return;
       setState(() {
         _loadingRecommend = false;
-        _outfitError = "Couldn't load your wardrobe. Check your connection.";
+        _outfitError = _TodayMemory.ideas
+            ? "Couldn't put an outfit together. Try again."
+            : "Couldn't load your wardrobe. Check your connection.";
       });
     }
   }
@@ -120,23 +173,59 @@ class _HomeScreenState extends State<HomeScreen> {
     WindowWeather.show(_weather!.timeline[hour].condition);
   }
 
-  Future<void> _pickStyle() async {
-    final style = await showAppSheet<String>(context, builder: (_) => _StyleSheet(value: _TodayMemory.style));
-    if (style == null || style == _TodayMemory.style || !mounted) return;
-    _TodayMemory.style = style;
+  void _dressFor(Occasion occasion) {
+    _TodayMemory.occasion = occasion;
+    _TodayMemory.shuffle = 0;
+    _recommend();
+  }
+
+  void _pickFrom(bool ideas) {
+    _TodayMemory.ideas = ideas;
     _TodayMemory.shuffle = 0;
     _recommend();
   }
 
   void _shuffle() {
     _TodayMemory.shuffle++;
-    _recommend();
+    _recommend(another: true);
   }
 
   Future<void> _addPiece() async {
     if (!DatabaseService.isSignedIn) return _promptSignIn();
     final added = await showAddPieceSheet(context);
     if (added == true) _recommend();
+  }
+
+  /// Adds a suggested piece the person already has to their wardrobe.
+  Future<void> _own(Map<String, dynamic> idea) async {
+    if (!DatabaseService.isSignedIn) return _promptSignIn();
+    final id = idea['id'] as String;
+    if (_owned.contains(id)) return;
+    setState(() {
+      _owned.add(id);
+      _addError = null;
+    });
+    try {
+      await _db.addCloth(
+        name: idea['name'] as String,
+        category: idea['category'] as String,
+        imageUrl: idea['image_url'] as String?,
+        imageCredit: idea['image_credit'] as String?,
+        imageSource: idea['image_source'] as String?,
+        weatherTags: Catalog.weatherTagsFor(Catalog.typeOf(idea)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _owned.remove(id);
+        _addError = "Couldn't add “${idea['name']}” to your wardrobe. Check your connection and try again.";
+      });
+    }
+  }
+
+  Future<void> _setUpStyle() async {
+    final saved = await Navigator.of(context).push<bool>(CupertinoPageRoute(builder: (_) => StyleSetupScreen(initial: _style)));
+    if (saved == true) _loadAll();
   }
 
   void _promptSignIn() {
@@ -151,7 +240,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return LargeTitlePage(
       title: 'Today',
-      onRefresh: _loadAll,
+      onRefresh: () => _loadAll(refresh: true),
       header: _weatherError != null
           ? Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
@@ -160,7 +249,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   _DateRow(onAdd: _addPiece),
                   const SizedBox(height: Space.xxl),
                   SurfaceCard(
-                    child: ErrorState(title: 'Weather unavailable', message: _weatherError!, onRetry: _loadAll),
+                    child: _noPlace
+                        ? EmptyState(
+                            icon: CupertinoIcons.location,
+                            title: 'Where are you?',
+                            message: _weatherError!,
+                            actionLabel: 'Use my location',
+                            onAction: _useLocation,
+                            secondaryLabel: 'Set my city',
+                            onSecondary: () => widget.onNavTap(NavTab.profile),
+                          )
+                        : ErrorState(title: 'Weather unavailable', message: _weatherError!, onRetry: _loadAll),
                   ),
                 ],
               ),
@@ -177,7 +276,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Text(pick.reasoning, style: AppText.body()),
                   const SizedBox(height: Space.lg),
+                  if (_style == null) ...[
+                    _StyleInvite(onTap: _setUpStyle),
+                    const SizedBox(height: Space.md),
+                  ],
                   WhyTiles(weather: weather, feels: pick.feels ?? weather.temp, celsius: _celsius),
+                  for (final item in pick.items)
+                    if (item['image_credit'] != null && item['image_source'] != null)
+                      CreditLink('${item['name']}: example photo by ${item['image_credit']}', url: item['image_source'] as String),
                 ],
               ),
             ),
@@ -208,7 +314,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final hasOutfit = _recommendation?.items.isNotEmpty ?? false;
     // The line gets whatever height the text around it leaves on this phone.
     final screen = MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top;
-    final around = 416 + (MediaQuery.textScalerOf(context).scale(10) / 10 - 1) * 220;
+    final around = 472 + (MediaQuery.textScalerOf(context).scale(10) / 10 - 1) * 220;
     final height = (screen - navClearance(context) - around).clamp(screen < 600 ? 248.0 : 292.0, 460.0);
 
     return Column(
@@ -229,27 +335,61 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const SizedBox(height: Space.md),
+        ChoiceRow(
+          semanticLabel: 'Dress for',
+          options: [for (final o in Occasion.values) o.label],
+          value: _TodayMemory.occasion.label,
+          onChanged: (label) => _dressFor(Occasion.values.firstWhere((o) => o.label == label)),
+        ),
+        const SizedBox(height: Space.md),
         _line(context, height),
         const SizedBox(height: Space.lg),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
           child: Column(
             children: [
-              if (hasOutfit || (_loadingRecommend && DatabaseService.isSignedIn)) ...[
-                Row(
-                  children: [
-                    _StylePill(style: _TodayMemory.style, onTap: _pickStyle),
+              Row(
+                children: [
+                  Expanded(
+                    flex: hasOutfit ? 9 : 1,
+                    child: Semantics(
+                      label: 'Outfits from',
+                      child: AppSegmented<bool>(
+                        segments: const {true: 'Ideas', false: 'My clothes'},
+                        value: _TodayMemory.ideas,
+                        onChanged: _pickFrom,
+                      ),
+                    ),
+                  ),
+                  if (hasOutfit) ...[
                     const SizedBox(width: Space.sm),
                     Expanded(
+                      flex: 8,
                       child: ValueListenableBuilder(
                         valueListenable: GarmentTint.known,
                         builder: (_, _, _) => _ShuffleButton(accent: _accent, onTap: _shuffle),
                       ),
                     ),
                   ],
+                ],
+              ),
+              if (_onlyOutfit) ...[
+                const SizedBox(height: Space.md),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _TodayMemory.ideas
+                        ? 'That’s the only outfit for this weather and occasion.'
+                        : 'That’s the only outfit your wardrobe makes for this. Add pieces for more.',
+                    style: AppText.footnote(),
+                  ),
                 ),
-                const SizedBox(height: Space.lg),
               ],
+              if (_addError != null) ...[
+                const SizedBox(height: Space.md),
+                FormMessage(_addError!),
+              ],
+              const SizedBox(height: Space.lg),
               if (weather != null)
                 Reveal(order: 4, child: _Conditions(weather: weather, hour: _hour, onHour: _showHour, celsius: _celsius)),
             ],
@@ -278,7 +418,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 )
               : (
                   'Hang up your own clothes',
-                  'Outfits come from your wardrobe, which needs an account to save.',
+                  'Your wardrobe needs an account to save. Until then, Ideas works without one.',
                   'Sign in',
                   _promptSignIn,
                 );
@@ -293,7 +433,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     return Clothesline(
-      lineKey: items.isEmpty ? 'loading' : '${_TodayMemory.style}/${_TodayMemory.shuffle}/${items.map((e) => e['id']).join()}',
+      lineKey: items.isEmpty ? 'loading' : '${_TodayMemory.occasion}/${_TodayMemory.shuffle}/${items.map((e) => e['id']).join()}',
       count: items.isEmpty ? 3 : items.length,
       height: height,
       cardWidth: cardWidth,
@@ -315,6 +455,9 @@ class _HomeScreenState extends State<HomeScreen> {
           reason: reasons[i],
           turned: focused && _turned,
           onTap: focused ? () => setState(() => _turned = !_turned) : bringForward,
+          // Only suggestions have an id of this kind; the rest is theirs already.
+          onOwn: '${items[i]['id']}'.startsWith('idea-') ? () => _own(items[i]) : null,
+          owned: _owned.contains(items[i]['id']),
         );
       },
     );
@@ -419,14 +562,23 @@ class _OutfitCard extends StatelessWidget {
   final String reason;
   final bool turned;
   final VoidCallback onTap;
-  const _OutfitCard({required this.item, required this.reason, required this.turned, required this.onTap});
+  final VoidCallback? onOwn; // set for a suggestion that isn't in the wardrobe
+  final bool owned;
+  const _OutfitCard({
+    required this.item,
+    required this.reason,
+    required this.turned,
+    required this.onTap,
+    this.onOwn,
+    this.owned = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final name = (item['name'] ?? '').toString();
     final type = Catalog.typeOf(item);
     final style = Catalog.normaliseStyle(Catalog.styleOf(item));
-    return Pressable(
+    final card = Pressable(
       onTap: onTap,
       semanticLabel: turned ? '$name. $reason' : '$name, $type. Show why it was picked',
       focusRadius: BorderRadius.circular(Radii.xl - Space.xs),
@@ -451,13 +603,23 @@ class _OutfitCard extends StatelessWidget {
                           const SizedBox(height: Space.sm),
                           Expanded(
                             child: SingleChildScrollView(
-                              child: Text(reason, style: AppText.headline(color: AppColors.onLabel)),
+                              child: Text(
+                                reason,
+                                // The button takes a third of the label, so the words step down a size.
+                                style: onOwn == null
+                                    ? AppText.headline(color: AppColors.onLabel)
+                                    : AppText.callout(color: AppColors.onLabel, weight: FontWeight.w500),
+                              ),
                             ),
                           ),
+                          if (onOwn != null)
+                            const SizedBox(height: 44 + Space.xs) // the button lies over this
+                          else ...[
                           const SizedBox(height: Space.sm),
                           Text(name, style: AppText.footnote(color: AppColors.onLabel, weight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
                           Text(style.isEmpty || style == type ? type : '$type, $style',
                               style: AppText.footnote(color: AppColors.onLabelSecondary), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ],
                         ],
                       ),
                     )
@@ -466,6 +628,29 @@ class _OutfitCard extends StatelessWidget {
           );
         },
       ),
+    );
+    if (onOwn == null) return card;
+    // Beside the card rather than in it, so each has its own tap and label.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        card,
+        if (turned)
+          Positioned(
+            left: Space.lg,
+            right: Space.lg,
+            bottom: Space.lg,
+            child: Reveal(
+              order: 3,
+              child: AppButton(
+                label: owned ? 'In your wardrobe' : 'I own this',
+                onPressed: owned ? null : onOwn,
+                variant: ButtonVariant.onLabel,
+                height: 44,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -515,30 +700,22 @@ class _NoteCard extends StatelessWidget {
       );
 }
 
-class _StylePill extends StatelessWidget {
-  final String style;
+/// Offered until there is a style: where one's own colours and fits come from.
+class _StyleInvite extends StatelessWidget {
   final VoidCallback onTap;
-  const _StylePill({required this.style, required this.onTap});
+  const _StyleInvite({required this.onTap});
 
   @override
-  Widget build(BuildContext context) => Pressable(
-        onTap: onTap,
-        semanticLabel: 'Style: $style. Change',
-        focusRadius: BorderRadius.circular(Radii.pill),
-        child: Glass(
-          borderRadius: BorderRadius.circular(Radii.pill),
-          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(style, style: AppText.callout(weight: FontWeight.w600)),
-                const SizedBox(width: Space.xs + Space.xxs),
-                const Icon(CupertinoIcons.chevron_down, size: 13, color: AppColors.ink),
-              ],
-            ),
-          ),
+  Widget build(BuildContext context) => SurfaceCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Make it about you', style: AppText.headline()),
+            const SizedBox(height: Space.xs),
+            Text('Find the colors and fits that suit your face and body.', style: AppText.subhead()),
+            const SizedBox(height: Space.lg),
+            AppButton(label: 'Set up my style', variant: ButtonVariant.tinted, onPressed: onTap),
+          ],
         ),
       );
 }
@@ -567,7 +744,7 @@ class _ShuffleButtonState extends State<_ShuffleButton> {
         focusRadius: BorderRadius.circular(Radii.pill),
         child: Container(
           constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.fromLTRB(Space.xl, Space.xs, Space.xs, Space.xs),
+          padding: const EdgeInsets.fromLTRB(Space.lg, Space.xs, Space.xs, Space.xs),
           decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(Radii.pill)),
           child: Row(
             children: [
@@ -578,6 +755,7 @@ class _ShuffleButtonState extends State<_ShuffleButton> {
                   child: Text('Another outfit', style: AppText.headline(color: AppColors.onInk)),
                 ),
               ),
+              const SizedBox(width: Space.sm),
               AnimatedContainer(
                 duration: Motion.of(context, Motion.base),
                 width: 44,
@@ -592,39 +770,6 @@ class _ShuffleButtonState extends State<_ShuffleButton> {
               ),
             ],
           ),
-        ),
-      );
-}
-
-class _StyleSheet extends StatelessWidget {
-  final String value;
-  const _StyleSheet({required this.value});
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(Space.md, Space.lg, Space.md, Space.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
-              child: Semantics(header: true, child: Text('What’s the day like?', style: AppText.title2())),
-            ),
-            for (final (i, style) in Catalog.styles.indexed)
-              Reveal(
-                order: i,
-                rise: 10,
-                child: ListRow(
-                  title: style,
-                  selected: style == value,
-                  trailing: style == value
-                      ? const Icon(CupertinoIcons.checkmark_alt, size: 20, color: AppColors.accent)
-                      : null,
-                  onTap: () => Navigator.pop(context, style),
-                ),
-              ),
-          ],
         ),
       );
 }

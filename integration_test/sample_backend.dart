@@ -35,7 +35,8 @@ class SampleBackend extends HttpOverrides {
   };
 
   static final _profile = <String, Object?>{
-    'id': 'sample', 'full_name': 'Sam Rivera', 'temp_sensitivity': 0.5, 'temp_unit': 'Celsius', 'location': 'Portland', //
+    'id': 'sample', 'full_name': 'Sam Rivera', 'temp_sensitivity': 0.5, 'temp_unit': 'Celsius', 'location': 'Portland',
+    'face_shape': 'oval', 'skin_depth': 'brown', 'undertone': 'warm', 'body_shape': 'rectangle', 'wears': 'menswear', //
   };
   static final _clothes = [
     for (final (i, (name, category)) in const [
@@ -49,13 +50,13 @@ class SampleBackend extends HttpOverrides {
   static List<Object> _is(String v) => [{'value': v}];
   static Map<String, Object> _weather(String city) => {
         'current_condition': [
-          {'temp_C': '11', 'FeelsLikeC': '9', 'windspeedKmph': '18', 'weatherDesc': _is('Light rain')},
+          {'temp_C': '11', 'FeelsLikeC': '9', 'windspeedKmph': '18', 'humidity': '82', 'weatherDesc': _is('Light rain')},
         ],
         'request': [
           {'query': city},
         ],
         'nearest_area': [
-          {'areaName': _is(city), 'country': _is('')},
+          {'areaName': _is(city), 'country': _is(''), 'region': _is(''), 'latitude': '47.61', 'longitude': '-122.33'},
         ],
         'weather': [
           for (var d = 0; d < 3; d++)
@@ -63,6 +64,7 @@ class SampleBackend extends HttpOverrides {
               'date': DateTime.now().add(Duration(days: d)).toIso8601String().substring(0, 10),
               'maxtempC': '${14 + d * 2}',
               'mintempC': '${8 + d}',
+              'uvIndex': '3',
               'hourly': [
                 for (var h = 0; h < 8; h++)
                   {
@@ -80,11 +82,13 @@ class SampleBackend extends HttpOverrides {
     final host = request.headers.host ?? '';
     final path = request.uri.path;
     final body = await utf8.decodeStream(request);
-    Object? reply = const <Object>[];
+    Object reply = const <Object>[];
     if (host == 'wttr.in') {
       reply = _weather(Uri.decodeComponent(path.substring(1)).replaceAll('+', ' '));
     } else if (host.startsWith('nominatim')) {
-      reply = {'address': {'city': 'Seattle'}};
+      reply = {'address': {'city': 'Seattle', 'state': 'Washington', 'country': 'United States'}};
+    } else if (host.startsWith('air-quality')) {
+      reply = {'current': {'us_aqi': 42}};
     } else if (path.contains('/auth/')) {
       reply = path.endsWith('/user') ? _user : _session;
     } else if (path.endsWith('/profiles')) {
@@ -92,15 +96,15 @@ class SampleBackend extends HttpOverrides {
         reply = [_profile];
       } else {
         _profile.addAll((jsonDecode(body) as Map).cast());
-        reply = null;
+        reply = [{'id': 'sample'}]; // the app asks which rows it changed
       }
     } else if (path.endsWith('/clothes')) {
       reply = _clothes;
     }
     request.response
-      ..statusCode = reply == null ? HttpStatus.noContent : HttpStatus.ok
-      ..headers.contentType = ContentType.json;
-    if (reply != null) request.response.write(jsonEncode(reply));
+      ..statusCode = host == 'images.unsplash.com' ? HttpStatus.notFound : HttpStatus.ok
+      ..headers.contentType = ContentType.json
+      ..write(jsonEncode(reply));
     await request.response.close();
   }
 }

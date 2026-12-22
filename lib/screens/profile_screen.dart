@@ -2,15 +2,18 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
-import 'package:geolocator/geolocator.dart';
 
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
+import '../services/location_service.dart';
+import '../services/style_profile.dart';
 import '../services/weather_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/ui.dart';
+import '../widgets/style_card.dart';
 import 'signin_screen.dart';
+import 'style_setup_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final ValueChanged<NavTab> onNavTap;
@@ -29,6 +32,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   double _tempSensitivity = 0.5;
   bool _celsius = true;
   String _savedCity = '';
+  StyleProfile? _style;
+  bool _loaded = false;
 
   bool _locating = false;
   bool _checkingCity = false;
@@ -49,8 +54,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _loadProfile() async {
     try {
       final data = await _db.getProfile();
-      if (data == null || !mounted) return;
+      if (!mounted) return;
+      if (data == null) return setState(() => _loaded = true);
       setState(() {
+        _loaded = true;
+        _prefsError = null;
+        _style = StyleProfile.fromRow(data);
         _tempSensitivity = (data['temp_sensitivity'] as num?)?.toDouble() ?? 0.5;
         _celsius = data['temp_unit'] != 'Fahrenheit';
         _savedCity = (data['location'] as String?) ?? '';
@@ -102,7 +111,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() {
         _savedCity = value;
         _locationCtrl.text = value;
-        _cityStatus = 'Saved. Weather will use $value.';
+        _cityStatus = 'Saved. Used whenever location is off.';
       });
       SemanticsService.sendAnnouncement(View.of(context), 'Location saved', TextDirection.ltr);
     } on WeatherException {
@@ -121,17 +130,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _cityStatus = null;
     });
     try {
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission != LocationPermission.whileInUse && permission != LocationPermission.always) {
-        throw const WeatherException('Location access is off. Type your city instead.');
-      }
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)),
-      );
-      final city = await WeatherService().getPreciseCityName(pos.latitude, pos.longitude);
+      final here = await LocationService.locate();
+      final city = (await WeatherService().placeAt(here.lat, here.lon)).city;
       if (!mounted) return;
       await _saveCity(city: city);
     } on WeatherException catch (e) {
@@ -140,6 +140,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) setState(() => _cityError = "Couldn't find your location. Type your city instead.");
     } finally {
       if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  Future<void> _editStyle() async {
+    final saved = await Navigator.of(context)
+        .push<bool>(CupertinoPageRoute(builder: (_) => StyleSetupScreen(initial: _style)));
+    if (saved == true) _loadProfile();
+  }
+
+  Future<void> _forgetStyle() async {
+    final sure = await showCupertinoModalPopup<bool>(
+      context: context,
+      builder: (ctx) => CupertinoActionSheet(
+        title: const Text('Forget your style?'),
+        message: const Text('Your face shape, skin tone and body shape are deleted from your account.'),
+        actions: [
+          CupertinoActionSheetAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Forget my style'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+      ),
+    );
+    if (sure != true) return;
+    try {
+      await _db.saveStyle(null);
+      if (mounted) setState(() => _style = null);
+    } catch (e) {
+      if (mounted) setState(() => _prefsError = _saveFailure(e));
     }
   }
 
@@ -217,7 +248,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           children: [
                             Text(displayName, style: AppText.title3(), maxLines: 1, overflow: TextOverflow.ellipsis),
                             const SizedBox(height: Space.xxs),
-                            Text(user?.email ?? 'Not signed in: changes here are not saved',
+                            Text(user?.email ?? 'Not signed in: changes last until you close the app',
                                 style: AppText.subhead(), maxLines: 2, overflow: TextOverflow.ellipsis),
                           ],
                         ),
@@ -239,6 +270,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
               child: FormMessage(_prefsError!),
+            ),
+          ),
+
+        // Colours and fits
+        if (_loaded)
+          SliverToBoxAdapter(
+            child: InsetSection(
+              header: 'Your style',
+              child: _style == null
+                  ? SurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Find the colors and fits that suit your face and body.', style: AppText.body()),
+                          const SizedBox(height: Space.lg),
+                          AppButton(label: 'Set up my style', variant: ButtonVariant.tinted, onPressed: _editStyle),
+                        ],
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        if (_style!.knowsColour || _style!.body != null || _style!.face != null) ...[
+                          SizedBox(width: double.infinity, child: StyleCard(_style!)),
+                          const SizedBox(height: Space.md),
+                        ],
+                        InsetGroup(
+                          gutter: false,
+                          topGap: false,
+                          children: [
+                            ListRow(title: 'Change my style', onTap: _editStyle),
+                            ListRow(title: 'Forget my style', titleColor: AppColors.danger, onTap: _forgetStyle),
+                          ],
+                        ),
+                      ],
+                    ),
             ),
           ),
 
@@ -323,7 +389,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         SliverToBoxAdapter(
           child: InsetSection(
             header: 'Location',
-            footer: 'Your location is only used to fetch local weather.',
+            footer: 'Weather follows your phone’s location. This city is used when location is off. '
+                'Your location is only used for local weather and air quality.',
             child: SurfaceCard(
               child: Column(
                 children: [
