@@ -38,7 +38,7 @@ class SampleBackend extends HttpOverrides {
     'id': 'sample', 'full_name': 'Sam Rivera', 'temp_sensitivity': 0.5, 'temp_unit': 'Celsius', 'location': 'Portland',
     'face_shape': 'oval', 'skin_depth': 'brown', 'undertone': 'warm', 'body_shape': 'rectangle', 'wears': 'menswear', //
   };
-  static final _clothes = [
+  static final _clothes = <Map<String, Object?>>[
     for (final (i, (name, category)) in const [
       ('Burgundy Sweater', 'Hoodie - Casual'), ('White Tee', 'T-shirt - Casual'), ('Green Overshirt', 'Top - Casual'),
       ('Navy Rain Jacket', 'Outerwear - Casual'), ('Khaki Chinos', 'Pants - Casual'), ('Denim Shorts', 'Pants - Casual'),
@@ -78,10 +78,37 @@ class SampleBackend extends HttpOverrides {
         ],
       };
 
+  /// Photos uploaded so far, by path. Only the person signed in gets them back.
+  static final photos = <String, List<int>>{};
+
+  static Future<void> _photo(HttpRequest request, String path, List<int> bytes) async {
+    final name = path.split('/clothes/').last;
+    final reply = request.response;
+    if (request.method == 'POST') {
+      // The upload is a form: the photo is what's between the JPEG markers.
+      int find(int a, int b, {required bool last}) {
+        final at = [for (var i = 0; i + 1 < bytes.length; i++) if (bytes[i] == a && bytes[i + 1] == b) i];
+        return last ? at.last : at.first;
+      }
+
+      photos[name] = bytes.sublist(find(0xFF, 0xD8, last: false), find(0xFF, 0xD9, last: true) + 2);
+      reply.headers.contentType = ContentType.json;
+      reply.write(jsonEncode({'Key': 'clothes/$name', 'Id': 'sample'}));
+    } else if (photos[name] case final photo? when request.headers.value('authorization')?.startsWith('Bearer ') ?? false) {
+      reply.headers.contentType = ContentType('image', 'jpeg');
+      reply.add(photo);
+    } else {
+      reply.statusCode = HttpStatus.notFound;
+    }
+    await reply.close();
+  }
+
   static Future<void> _answer(HttpRequest request) async {
     final host = request.headers.host ?? '';
     final path = request.uri.path;
-    final body = await utf8.decodeStream(request);
+    final bytes = await request.fold(<int>[], (all, part) => all..addAll(part));
+    if (path.contains('/storage/v1/object/')) return _photo(request, path, bytes);
+    final body = utf8.decode(bytes);
     Object reply = const <Object>[];
     if (host == 'wttr.in') {
       reply = _weather(Uri.decodeComponent(path.substring(1)).replaceAll('+', ' '));
@@ -99,7 +126,15 @@ class SampleBackend extends HttpOverrides {
         reply = [{'id': 'sample'}]; // the app asks which rows it changed
       }
     } else if (path.endsWith('/clothes')) {
-      reply = _clothes;
+      final change = request.method == 'GET' ? null : (body.isEmpty ? {} : jsonDecode(body) as Map).cast<String, Object?>();
+      if (request.method == 'POST') _clothes.insert(0, {'id': 'n${_clothes.length}', ...change!});
+      if (request.method == 'PATCH') {
+        final id = request.uri.queryParameters['id']!.substring(3); // "eq.s1"
+        _clothes.firstWhere((c) => c['id'] == id).addAll(change!);
+        reply = [{'id': id}];
+      } else {
+        reply = _clothes;
+      }
     }
     request.response
       ..statusCode = host == 'images.unsplash.com' ? HttpStatus.notFound : HttpStatus.ok
