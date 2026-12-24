@@ -15,7 +15,9 @@ Only open source files the graph points you to.
 |---|---|
 | `main.dart` | Supabase init, `ClotheslyApp`, `MainShell` (owns the shared `FoggyWindow`, the floating glass tab bar, fade-through tab switch) |
 | `theme/app_theme.dart` | **Design tokens**: `AppColors`, `SceneKind` + `sceneFor(condition)`, `Sky` (scene palettes, drop and frost amounts), `Space`, `Radii`, `Motion`, `AppText` type ramp (bundled Rubik), `formatTemp`, `weatherIcon`, `isRainy` |
-| `widgets/ui.dart` | **Component kit**: `Glass`, `Pressable` (focus ring, keyboard, semantics), `AppButton` (`ButtonVariant.onLabel` for care labels), `IconCircleButton`, `SurfaceCard`, `SectionHeader`, `InsetSection`, `InsetGroup`, `ChoicePill`/`ChoiceRow`, `ListRow`, `IconTile`, `AppSwitch`, `AppSegmented`, `AppTextField` (`error`, `onChanged`, `focusNode`), `FieldError`, `FormMessage`, `ErrorState`, `LargeTitlePage`, `ContentWidth`, `showAppSheet`, `InitialsAvatar`, `EmptyState`, `SkeletonBox`, `navClearance()` |
+| `widgets/ui.dart` | **Component kit**: `Glass`, `Pressable` (focus ring, keyboard, semantics; `glass: true` swells and wobbles), `AppButton` (`ButtonVariant.onLabel` for care labels), `IconCircleButton`, `SurfaceCard`, `SectionHeader`, `InsetSection`, `InsetGroup`, `ChoicePill`/`ChoiceRow`, `ListRow`, `IconTile`, `AppSwitch`, `AppTextField` (`error`, `onChanged`, `focusNode`), `FieldError`, `FormMessage`, `ErrorState`, `LargeTitlePage`, `ContentWidth`, `showAppSheet`, `InitialsAvatar`, `EmptyState`, `SkeletonBox`, `navClearance()` |
+| `widgets/liquid_glass.dart` | `LiquidGlass` (bends and softens the screen behind it; clear or `readable`), `GlassRim` (light on the edge) |
+| `widgets/glass_controls.dart` | `GlassSelector` (equal choices with a lens you tap or slide; behind the tab bar and `AppSegmented`), `AppSlider`, `showAppAlert` + `GlassAction` |
 | `widgets/clothesline.dart` | **The signature**: `Clothesline` (one card in front, swipe, `lineKey` change re-hangs), `HangingRow` (scrollable line), `HangingWordmark`, and the `Swing` pendulum physics behind them |
 | `widgets/garment.dart` | `GarmentCard`, `CareLabel` (cream stitched card), `GarmentTint` (card colour from the photo or the name), `GarmentPicture`, drawings for pieces without a photo |
 | `widgets/motion.dart` | `Reveal` (staggered entrance), `RevealWords`, `CountTo` |
@@ -37,6 +39,7 @@ Only open source files the graph points you to.
 | `screens/create_account_screen.dart` | Sign up |
 | `services/*` | `AuthService`; `DatabaseService` (CRUD, batched seed; writes throw `NotSignedInException` for guests); `WeatherService` (throws `WeatherException`, never fake data); `Stylist` (ideas for an occasion, anyone's wardrobe); `AIService` (deterministic rule-based picks from their own clothes + honest reasoning); `StyleProfile` (face, skin, body, wears) and `style_rules.dart` (palettes and fits from it); `traditions.dart` (local dress by region, then country); `PhotoAnalysis` (reads face and body photos on the phone); `LocationService`; `OutfitPhotos` (real garment photos); `OwnPhotos` (photos people take of their clothes); `sample_wardrobe.dart`; `Catalog` (shared clothing types/styles and `Occasion`); `wear_tips.dart` (one advice rule for Today and Forecast) |
 | `../shaders/foggy_glass.frag` | Fog, ripples, drops, trails, frost. `kMaxLuma` caps brightness so text stays readable |
+| `../shaders/liquid_glass.frag` | Refraction at a rounded rim, magnification, colour fringe, and the same brightness cap |
 
 Clothing `category` is stored as `"<Type> - <Style>"`, split on `' - '` because `T-shirt` has its own hyphen (e.g. `Hoodie - Casual`); use `Catalog` for every list of types/styles.
 Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profile['temp_unit'] != 'Fahrenheit')`.
@@ -75,11 +78,13 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 - Every screen sits on a `FoggyWindow`. Tabs share the one in `MainShell`; a pushed full screen brings its own. Screens that load weather call `WindowWeather.show`.
 - Headline facts are set straight on the glass; grouped content goes on `Glass` / `SurfaceCard` panels. No opaque page backgrounds.
 - Never hardcode colours, sizes or text styles in screens: use `AppColors`, `Space`, `Radii`, `AppText`.
-- Every tappable thing goes through `Pressable` (0.97 scale on touch-down, haptic) or `AppButton`.
+- Every tappable thing goes through `Pressable` (0.97 scale on touch-down, haptic) or `AppButton`. Buttons and pills use `glass: true`; rows and cards don't.
 - `Glass(blur: true)` only where content or photos pass underneath (tab bar, `IconCircleButton(overPhoto: true)`): the window is already fogged, and blur is expensive.
+- `LiquidGlass` reads the screen, so it only works where the phone draws with Impeller (all iPhones, nearly all Androids); web and widget tests get its `fallback`. Never put it under an `Opacity` or fade: there it sees nothing. Animate its `blur` and `bend` instead, as `showAppAlert` does.
+- To see it without a phone: `flutter test --enable-impeller --update-goldens` on a throwaway golden test, with a Vulkan driver such as lavapipe in `VK_DRIVER_FILES`.
 - Scroll pages use `LargeTitlePage` (`header:` replaces the big title); bottom padding comes from `navClearance(context)`.
 - Animations use `Motion.of(context, …)` so Reduce Motion is respected; curves `Motion.out` / `Motion.drawer`.
-- Destructive actions confirm with a `CupertinoActionSheet`; inline errors sit under their field, not in snackbars.
+- Destructive actions confirm with `showAppAlert`; inline errors sit under their field, not in snackbars.
 - Empty states sell the next action (`EmptyState`, or a `CareLabel` note on Today's line). Failed loads use `ErrorState` with Try again.
 - Never show invented data or report success for a write that didn't happen; guests get a Sign in prompt.
 - Text on the window and glass must keep >= 4.5:1; `test/foggy_glass_test.dart` checks the tokens against `kMaxLuma`; new tap targets >= 44pt; fixed heights scale with `MediaQuery.textScalerOf`.

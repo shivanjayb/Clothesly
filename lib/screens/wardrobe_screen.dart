@@ -14,6 +14,7 @@ import '../widgets/garment.dart';
 import '../widgets/links.dart';
 import '../widgets/motion.dart';
 import '../widgets/photo_picker.dart';
+import '../widgets/glass_controls.dart';
 import '../widgets/ui.dart';
 import 'signin_screen.dart';
 
@@ -127,28 +128,14 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     if (mounted) _toast('Changes saved');
   }
 
-  void _confirmDelete(Map<String, dynamic> item) {
-    showCupertinoModalPopup<void>(
-      context: context,
-      builder: (ctx) => CupertinoActionSheet(
-        title: Text('Remove “${item['name']}”?'),
-        message: const Text('It will no longer be used in outfit suggestions.'),
-        actions: [
-          CupertinoActionSheetAction(
-            isDestructiveAction: true,
-            onPressed: () {
-              Navigator.pop(ctx);
-              _delete(item);
-            },
-            child: const Text('Remove from wardrobe'),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
-        ),
-      ),
+  Future<void> _confirmDelete(Map<String, dynamic> item) async {
+    final sure = await showAppAlert<bool>(
+      context,
+      title: 'Remove “${item['name']}”?',
+      message: 'It will no longer be used in outfit suggestions.',
+      actions: const [GlassAction('Remove from wardrobe', true, destructive: true)],
     );
+    if (sure == true && mounted) await _delete(item);
   }
 
   Future<void> _delete(Map<String, dynamic> item) async {

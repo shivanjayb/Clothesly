@@ -10,6 +10,7 @@ import 'screens/wardrobe_screen.dart';
 import 'screens/profile_screen.dart';
 import 'widgets/bottom_nav.dart';
 import 'widgets/foggy_window.dart';
+import 'widgets/liquid_glass.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -29,6 +30,7 @@ Future<void> main() async {
   });
   // Flutter web keeps its accessibility tree off unless asked; screen readers need it.
   if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
+  await LiquidGlass.load();
   runApp(const ClotheslyApp());
 }
 

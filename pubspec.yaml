@@ -35,6 +35,7 @@ flutter:
   uses-material-design: true
   shaders:
     - shaders/foggy_glass.frag
+    - shaders/liquid_glass.frag
   assets:
     - assets/fonts/OFL.txt
     - assets/photos.json
