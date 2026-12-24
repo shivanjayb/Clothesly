@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -191,38 +193,82 @@ class _BendLayer extends Layer {
 
 /// Light catching the cut edge of the glass: brightest at the top left, with a
 /// weaker echo where it leaves at the bottom right.
+///
+/// Drawn as a mesh with a colour at each point, not with a `Gradient`: those
+/// crash Flutter on software OpenGL (Android emulators and Google Play's test
+/// devices, flutter/flutter#197912), and the rim is on nearly every control.
 class GlassRim extends CustomPainter {
   final BorderRadius radius;
   final double strength;
   const GlassRim(this.radius, {this.strength = 1});
 
+  /// From the outside in: a crisp line of light, then a soft glow on the
+  /// rounded rim. Each is (depth, share of the line, share of the glow).
+  static const _rings = [(0.0, 0.0, 0.0), (0.25, 1.0, 0.0), (0.9, 1.0, 0.0), (1.2, 0.0, 1.0), (2.4, 0.0, 1.0), (3.6, 0.0, 0.0)];
+  static const _arc = 10; // steps round a corner
+  static const _side = 6; // steps along a side
+
+  /// `lit` at the top left, `dim` between 35% and 70%, `echo` at the bottom right.
+  static double _light(double t, double lit, double dim, double echo) => t < 0.35
+      ? ui.lerpDouble(lit, dim, t / 0.35)!
+      : t < 0.7
+          ? dim
+          : ui.lerpDouble(dim, echo, (t - 0.7) / 0.3)!;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final shape = radius.toRRect(rect);
-    Shader light(double lit, double dim, double echo) => LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          stops: const [0, 0.35, 0.7, 1],
-          colors: [
-            for (final a in [lit, dim, dim, echo]) Colors.white.withValues(alpha: a * strength),
-          ],
-        ).createShader(rect);
-    // The rounded rim glows softly inside a crisp edge.
-    canvas.drawRRect(
-      shape.deflate(2),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..shader = light(0.07, 0.01, 0.05),
-    );
-    canvas.drawRRect(
-      shape.deflate(0.5),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..shader = light(0.6, 0.16, 0.36),
-    );
+    if (strength <= 0 || size.isEmpty) return;
+    final shape = radius.toRRect(Offset.zero & size).scaleRadii();
+    // Clockwise from the left end of the top left corner.
+    final corners = [
+      (shape.tlRadiusX, Offset(shape.tlRadiusX, shape.tlRadiusX)),
+      (shape.trRadiusX, Offset(size.width - shape.trRadiusX, shape.trRadiusX)),
+      (shape.brRadiusX, Offset(size.width - shape.brRadiusX, size.height - shape.brRadiusX)),
+      (shape.blRadiusX, Offset(shape.blRadiusX, size.height - shape.blRadiusX)),
+    ];
+    // Where the edge is, and which way is out.
+    final edge = <(Offset, Offset)>[];
+    for (var c = 0; c < 4; c++) {
+      final (r, centre) = corners[c];
+      for (var i = 0; i <= _arc; i++) {
+        final out = Offset.fromDirection(math.pi * (1 + (c + i / _arc) / 2));
+        edge.add((centre + out * r, out));
+      }
+      final (nextR, nextCentre) = corners[(c + 1) % 4];
+      final out = edge.last.$2;
+      final to = nextCentre + out * nextR;
+      final from = edge.last.$1;
+      for (var i = 1; i < _side; i++) {
+        edge.add((Offset.lerp(from, to, i / _side)!, out));
+      }
+    }
+
+    final n = edge.length;
+    final points = Float32List(n * _rings.length * 2);
+    final colors = Int32List(n * _rings.length);
+    final triangles = Uint16List(n * (_rings.length - 1) * 6);
+    final diagonal = size.width * size.width + size.height * size.height;
+    var v = 0, t = 0;
+    for (var ring = 0; ring < _rings.length; ring++) {
+      final (depth, line, glow) = _rings[ring];
+      for (var i = 0; i < n; i++) {
+        final (at, out) = edge[i];
+        final p = at - out * depth;
+        final along = ((p.dx * size.width + p.dy * size.height) / diagonal).clamp(0.0, 1.0);
+        final alpha = line * _light(along, 0.6, 0.16, 0.36) + glow * _light(along, 0.07, 0.01, 0.05);
+        points[v * 2] = p.dx;
+        points[v * 2 + 1] = p.dy;
+        colors[v++] = Colors.white.withValues(alpha: (alpha * strength).clamp(0, 1)).toARGB32();
+        if (ring == 0) continue;
+        final a = (ring - 1) * n + i, b = (ring - 1) * n + (i + 1) % n;
+        for (final corner in [a, b, a + n, b, b + n, a + n]) {
+          triangles[t++] = corner;
+        }
+      }
+    }
+    final mesh = ui.Vertices.raw(ui.VertexMode.triangles, points, colors: colors, indices: triangles);
+    canvas.drawVertices(mesh, BlendMode.dst, Paint());
+    mesh.dispose();
   }
 
   @override

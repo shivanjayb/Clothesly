@@ -1,4 +1,5 @@
-import 'dart:ui' show ImageFilter;
+import 'dart:math' show pi;
+import 'dart:ui' show ImageFilter, VertexMode, Vertices;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -285,16 +286,23 @@ class _BloomPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (amount <= 0.01) return;
-    final rect = Offset.zero & size;
+    // A fan of triangles rather than a `Gradient`, for the reason in [GlassRim].
+    const steps = 32;
     final reach = size.shortestSide * 1.4;
-    canvas.drawRRect(
-      radius.toRRect(rect),
-      Paint()
-        ..blendMode = BlendMode.softLight
-        ..shader = RadialGradient(
-          colors: [Colors.white.withValues(alpha: 0.6 * amount.clamp(0, 1)), Colors.white.withValues(alpha: 0)],
-        ).createShader(Rect.fromCircle(center: at, radius: reach)),
+    final fan = Vertices(
+      VertexMode.triangleFan,
+      [at, for (var i = 0; i <= steps; i++) at + Offset.fromDirection(2 * pi * i / steps, reach)],
+      colors: [
+        Colors.white.withValues(alpha: 0.6 * amount.clamp(0, 1)),
+        for (var i = 0; i <= steps; i++) Colors.white.withValues(alpha: 0),
+      ],
     );
+    canvas
+      ..save()
+      ..clipRRect(radius.toRRect(Offset.zero & size))
+      ..drawVertices(fan, BlendMode.dst, Paint()..blendMode = BlendMode.softLight)
+      ..restore();
+    fan.dispose();
   }
 
   @override
