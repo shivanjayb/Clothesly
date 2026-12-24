@@ -139,7 +139,14 @@ void main() {
     await waitFor(tester, find.textContaining('Seattle'));
     await shot(tester, 'forecast');
 
-    await open(tester, 'Wardrobe');
+    // Slide the lens there instead of tapping, and look at it on the way.
+    Offset tab(String label) =>
+        tester.getCenter(find.descendant(of: find.byType(ClotheslyBottomNav), matching: find.text(label)));
+    final finger = await tester.startGesture(tab('Forecast'));
+    await finger.moveTo(Offset.lerp(tab('Forecast'), tab('Wardrobe'), 0.3)!);
+    await finger.moveTo(Offset.lerp(tab('Forecast'), tab('Wardrobe'), 0.6)!);
+    await shot(tester, 'lens');
+    await finger.up();
     await waitFor(tester, find.byType(HangingRow));
     await shot(tester, 'wardrobe');
 
@@ -156,6 +163,8 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Add a piece').first);
     await waitFor(tester, find.text('Add a photo'));
     await press('Add a photo');
+    await waitFor(tester, find.text('Take a photo'));
+    await shot(tester, 'alert');
     await press('Choose from your photos');
     await waitFor(tester, find.text('Use another photo'));
     await type(tester, 'My blue jeans');

@@ -10,6 +10,7 @@ import '../services/style_profile.dart';
 import '../services/weather_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
+import '../widgets/glass_controls.dart';
 import '../widgets/ui.dart';
 import '../widgets/style_card.dart';
 import 'signin_screen.dart';
@@ -150,20 +151,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _forgetStyle() async {
-    final sure = await showCupertinoModalPopup<bool>(
-      context: context,
-      builder: (ctx) => CupertinoActionSheet(
-        title: const Text('Forget your style?'),
-        message: const Text('Your face shape, skin tone and body shape are deleted from your account.'),
-        actions: [
-          CupertinoActionSheetAction(
-            isDestructiveAction: true,
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Forget my style'),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-      ),
+    final sure = await showAppAlert<bool>(
+      context,
+      title: 'Forget your style?',
+      message: 'Your face shape, skin tone and body shape are deleted from your account.',
+      actions: const [GlassAction('Forget my style', true, destructive: true)],
     );
     if (sure != true) return;
     try {
@@ -175,22 +167,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _signOut() async {
-    final confirmed = await showCupertinoModalPopup<bool>(
-      context: context,
-      builder: (ctx) => CupertinoActionSheet(
-        message: const Text('You can sign back in at any time.'),
-        actions: [
-          CupertinoActionSheetAction(
-            isDestructiveAction: true,
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sign out'),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Cancel'),
-        ),
-      ),
+    final confirmed = await showAppAlert<bool>(
+      context,
+      message: 'You can sign back in at any time.',
+      actions: const [GlassAction('Sign out', true, destructive: true)],
     );
     if (confirmed != true || !mounted) return;
     try {
@@ -320,11 +300,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       const ExcludeSemantics(child: Icon(CupertinoIcons.snow, color: AppColors.cold, size: 20)),
                       Expanded(
-                        child: Semantics(
-                          label: 'Temperature sensitivity, from runs cold to runs warm',
-                          child: CupertinoSlider(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                          child: AppSlider(
+                            semanticLabel: 'Temperature sensitivity, from runs cold to runs warm',
                             value: _tempSensitivity,
-                            activeColor: AppColors.accent,
                             onChanged: (v) {
                               final crossed = (v < 0.4) != (_tempSensitivity < 0.4) ||
                                   (v > 0.6) != (_tempSensitivity > 0.6);

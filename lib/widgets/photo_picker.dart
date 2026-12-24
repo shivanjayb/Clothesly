@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../services/photo_analysis.dart' show PhotoProblem;
+import 'glass_controls.dart';
 
 /// Asks for the camera or the photo library and returns the photo, or null when
 /// the person changes their mind. [message] is the advice above the choices.
@@ -18,22 +19,13 @@ Future<Uint8List?> pickPhoto(
   String otherwise = '',
   CameraDevice camera = CameraDevice.rear,
 }) async {
-  final source = await showCupertinoModalPopup<ImageSource>(
-    context: context,
-    builder: (ctx) => CupertinoActionSheet(
-      message: Text(message),
-      actions: [
-        CupertinoActionSheetAction(
-          onPressed: () => Navigator.pop(ctx, ImageSource.camera),
-          child: const Text('Take a photo'),
-        ),
-        CupertinoActionSheetAction(
-          onPressed: () => Navigator.pop(ctx, ImageSource.gallery),
-          child: const Text('Choose from your photos'),
-        ),
-      ],
-      cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-    ),
+  final source = await showAppAlert<ImageSource>(
+    context,
+    message: message,
+    actions: const [
+      GlassAction('Take a photo', ImageSource.camera),
+      GlassAction('Choose from your photos', ImageSource.gallery),
+    ],
   );
   if (source == null) return null;
 

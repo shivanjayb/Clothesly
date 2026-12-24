@@ -17,6 +17,7 @@ import '../widgets/bottom_nav.dart';
 import '../widgets/clothesline.dart';
 import '../widgets/foggy_window.dart';
 import '../widgets/garment.dart';
+import '../widgets/glass_controls.dart';
 import '../widgets/hour_timeline.dart';
 import '../widgets/links.dart';
 import '../widgets/motion.dart';
@@ -740,6 +741,7 @@ class _ShuffleButtonState extends State<_ShuffleButton> {
           setState(() => _turns++);
           widget.onTap();
         },
+        glass: true,
         semanticLabel: 'Show another outfit',
         focusRadius: BorderRadius.circular(Radii.pill),
         child: Container(
