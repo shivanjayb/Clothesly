@@ -79,6 +79,13 @@ jobs:
           adb emu geo fix -122.33 47.61
           (while sleep 5; do adb emu geo fix -122.33 47.61; done) > /dev/null 2>&1 &
           python3 .github/scripts/drive.py emulator-5554 "$RUNNER_TEMP/shot"
+      - name: Show why the emulator failed
+        if: failure()
+        run: |
+          pgrep -fa qemu-system | cut -c1-120 || echo "The emulator is gone"
+          free -m
+          sudo dmesg | tail -20
+          tail -120 emulator.log
       - if: always()
         uses: actions/upload-artifact@v7
         with:
