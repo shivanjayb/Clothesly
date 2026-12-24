@@ -24,11 +24,8 @@ out vec4 fragColor;
 const float kIndex = 1.5; // refractive index of glass
 
 vec4 behind(vec2 p) {
-  vec2 uv = clamp(p, vec2(0.5), uSize - 0.5) / uSize;
-#ifdef IMPELLER_TARGET_OPENGLES
-  uv.y = 1.0 - uv.y;
-#endif
-  return texture(uBackdrop, uv);
+  // No flip for OpenGL, whatever older examples say: Flutter 3.47 and later store it upright.
+  return texture(uBackdrop, clamp(p, vec2(0.5), uSize - 0.5) / uSize);
 }
 
 float edge(vec2 p, vec2 halfSize, float r) {
