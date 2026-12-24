@@ -79,21 +79,8 @@ jobs:
           adb emu geo fix -122.33 47.61
           (while sleep 5; do adb emu geo fix -122.33 47.61; done) > /dev/null 2>&1 &
           python3 .github/scripts/drive.py emulator-5554 "$RUNNER_TEMP/shot"
-      - name: Probe the glass (temporary)
-        timeout-minutes: 15
-        continue-on-error: true
-        run: |
-          command -v gdb || (sudo apt-get update -qq && sudo apt-get install -yqq gdb)
-          pid=$(pgrep -f qemu-system | head -1)
-          sudo gdb -p "$pid" -batch -ex 'handle SIGUSR1 SIGUSR2 SIGPIPE SIG34 SIG35 SIGIO SIGALRM nostop noprint pass' -ex 'break abort' -ex 'break _exit' -ex continue -ex 'info threads' -ex bt -ex 'info registers' -ex 'x/6i $pc' > gdb.log 2>&1 &
-          sleep 25
-          flutter drive -d emulator-5554 --driver=test_driver/integration_test.dart --target=integration_test/probe_test.dart 2>&1 | grep -a "PROBE\|mpeller\|rror\|passed" || true
-          sleep 15
-          tail -150 gdb.log | cut -c1-250
-          pgrep -f qemu-system || echo "The emulator is gone"
-          sudo pkill gdb || true
       - name: Show why the emulator failed
-        if: always()
+        if: failure()
         run: |
           pgrep -fa qemu-system | cut -c1-120 || echo "The emulator is gone"
           free -m
