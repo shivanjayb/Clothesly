@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'catalog.dart';
 import 'outfit_photos.dart';
+import 'own_photos.dart';
 import 'sample_wardrobe.dart';
 import 'style_profile.dart';
 
@@ -100,10 +103,11 @@ class DatabaseService {
     return List<Map<String, dynamic>>.from(response);
   }
 
-  /// Add a new clothing item
+  /// Add a new clothing item. [photo] is the person's own, from `OwnPhotos.shrink`.
   Future<void> addCloth({
     required String name,
     required String category,
+    Uint8List? photo,
     String? imageUrl,
     String? imageCredit,
     String? imageSource,
@@ -112,18 +116,71 @@ class DatabaseService {
     final user = client.auth.currentUser;
     if (user == null) throw const NotSignedInException();
 
-    await client.from('clothes').insert({
-      'user_id': user.id,
-      'name': name,
-      'category': category,
-      'image_url': imageUrl,
-      'image_credit': ?imageCredit,
-      'image_source': ?imageSource,
-      'weather_tags': weatherTags,
-    });
+    await _withPhoto(
+      user.id,
+      photo,
+      (path) => client.from('clothes').insert({
+        'user_id': user.id,
+        'name': name,
+        'category': category,
+        'image_url': path ?? imageUrl,
+        'image_credit': ?imageCredit,
+        'image_source': ?imageSource,
+        'weather_tags': weatherTags,
+      }),
+    );
   }
 
-  /// Delete a clothing item
+  /// Changes a piece. The picture becomes [photo] when there is one, and
+  /// otherwise exactly what the image arguments say, null meaning none.
+  /// Throws when nothing was stored.
+  Future<void> updateCloth(
+    Map<String, dynamic> item, {
+    required String name,
+    required String category,
+    required List<String> weatherTags,
+    Uint8List? photo,
+    String? imageUrl,
+    String? imageCredit,
+    String? imageSource,
+  }) async {
+    final user = client.auth.currentUser;
+    if (user == null) throw const NotSignedInException();
+
+    final before = item['image_url'] as String?;
+    await _withPhoto(user.id, photo, (path) async {
+      final saved = await client
+          .from('clothes')
+          .update({
+            'name': name,
+            'category': category,
+            'image_url': path ?? imageUrl,
+            'image_credit': path == null ? imageCredit : null,
+            'image_source': path == null ? imageSource : null,
+            'weather_tags': weatherTags,
+          })
+          .eq('id', item['id'] as String)
+          .select('id');
+      if (saved.isEmpty) throw StateError('no such piece');
+    });
+    if (photo != null || imageUrl != before) OwnPhotos.delete(before).ignore();
+  }
+
+  /// Uploads [photo] first, so a piece never points at a missing file. If the
+  /// database refuses the write the photo is taken back; if there was no answer
+  /// it stays, because the write may have worked.
+  Future<void> _withPhoto(String userId, Uint8List? photo, Future<void> Function(String? path) write) async {
+    final path = photo == null ? null : await OwnPhotos.save(userId, photo);
+    try {
+      await write(path);
+    } catch (e) {
+      if (e is PostgrestException || e is StateError) OwnPhotos.delete(path).ignore();
+      rethrow;
+    }
+  }
+
+  /// Delete a clothing item. Its own photo stays until `OwnPhotos.delete`, so
+  /// that Undo can bring the piece back whole.
   Future<void> deleteCloth(String id) async {
     if (client.auth.currentUser == null) throw const NotSignedInException();
     await client.from('clothes').delete().eq('id', id);

@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart' show ImageRenderMethodForWeb;
 import 'package:flutter/material.dart';
 
 import '../services/catalog.dart';
+import '../services/own_photos.dart';
 import '../services/style_rules.dart';
 import '../theme/app_theme.dart';
 
@@ -83,10 +86,15 @@ class _GarmentTintState extends State<GarmentTint> {
     _photo = null;
     if (url == null || url.isEmpty) return;
     if (!_photos.containsKey(url)) {
-      _photos[url] = await _mainColor(CachedNetworkImageProvider(url));
+      _photos[url] = await _mainColor(_provider(url));
       GarmentTint.known.value++;
     }
     if (mounted && url == widget.imageUrl) setState(() => _photo = _photos[url]);
+  }
+
+  static ImageProvider _provider(String imageUrl) {
+    final (:url, :files) = OwnPhotos.source(imageUrl);
+    return CachedNetworkImageProvider(url, cacheManager: files, imageRenderMethodForWeb: _webRender(files));
   }
 
   /// The strongest colour in a tiny copy of the photo; null when it's mostly grey.
@@ -129,13 +137,17 @@ class _GarmentTintState extends State<GarmentTint> {
       );
 }
 
+/// A browser's own image loader can't sign in, so private photos go through the cache.
+ImageRenderMethodForWeb _webRender(Object? files) =>
+    files == null ? ImageRenderMethodForWeb.HtmlImage : ImageRenderMethodForWeb.HttpGet;
 
 /// The piece's photo, or a drawing of its kind when there is none.
 class GarmentPicture extends StatelessWidget {
   final String? imageUrl;
+  final Uint8List? photo; // just taken, not saved yet
   final String name;
   final String type;
-  const GarmentPicture({super.key, required this.imageUrl, required this.name, required this.type});
+  const GarmentPicture({super.key, required this.imageUrl, this.photo, required this.name, required this.type});
 
   @override
   Widget build(BuildContext context) {
@@ -146,9 +158,15 @@ class GarmentPicture extends StatelessWidget {
         painter: _GarmentPainter(GarmentShape.of(name, type), garmentColor(name, type)),
       ),
     );
+    if (photo case final bytes?) {
+      return Image.memory(bytes, fit: BoxFit.cover, width: double.infinity, height: double.infinity, gaplessPlayback: true);
+    }
     if (imageUrl == null || imageUrl!.isEmpty) return drawing;
+    final (:url, :files) = OwnPhotos.source(imageUrl!);
     return CachedNetworkImage(
-      imageUrl: imageUrl!,
+      imageUrl: url,
+      cacheManager: files,
+      imageRenderMethodForWeb: _webRender(files),
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
@@ -165,7 +183,8 @@ class GarmentCard extends StatelessWidget {
   final Map<String, dynamic> item;
   final Widget? badge; // sits at the end of the caption
   final bool compact;
-  const GarmentCard({super.key, required this.item, this.badge, this.compact = false});
+  final Uint8List? photo; // shown instead of the piece's own picture
+  const GarmentCard({super.key, required this.item, this.badge, this.compact = false, this.photo});
 
   @override
   Widget build(BuildContext context) {
@@ -194,7 +213,7 @@ class GarmentCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(radius - pad),
                   child: ColoredBox(
                     color: Color.lerp(tint, Colors.white, 0.4)!,
-                    child: GarmentPicture(imageUrl: url, name: name, type: type),
+                    child: GarmentPicture(imageUrl: url, photo: photo, name: name, type: type),
                   ),
                 ),
               ),

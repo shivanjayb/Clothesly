@@ -21,6 +21,7 @@ Only open source files the graph points you to.
 | `widgets/motion.dart` | `Reveal` (staggered entrance), `RevealWords`, `CountTo` |
 | `widgets/weather_tiles.dart` | `WhyTiles` on Today: temperature scale, rain filling a tile, wind, humidity, UV, air quality |
 | `widgets/style_card.dart` | Someone's palette and fits on a care label (Profile and setup) |
+| `widgets/photo_picker.dart` | `pickPhoto`: the one way to ask for the camera or photo library |
 | `widgets/links.dart` | `CreditLink`: photo and data credits |
 | `widgets/hour_line.dart` | Forecast's hourly temperatures as a line with the weather hanging from it |
 | `widgets/foggy_window.dart` | `FoggyWindow` (animated fogged pane, finger wipes; clears then mists over when the weather changes) and `WindowWeather.show(condition)`, which sets the weather behind every screen |
@@ -30,11 +31,11 @@ Only open source files the graph points you to.
 | `screens/style_setup_screen.dart` | Right after sign in: face photo, body photo, then the reading, every part of which can be changed |
 | `screens/home_screen.dart` | "Today": advice headline, occasions, outfit on the clothesline (tap the front card to turn it over), Ideas / My clothes, "Another outfit", temperature and hour timeline, why this outfit, next days |
 | `screens/forecast_screen.dart` | Current conditions, `HourLine`, daily range bars, what-to-wear tips |
-| `screens/wardrobe_screen.dart` | One clothesline per type, filter chips, piece sheet (tap a card; remove lives there), add-piece sheet (`showAddPieceSheet`), delete with rollback + Undo, guest prompt |
+| `screens/wardrobe_screen.dart` | One clothesline per type, filter chips, piece sheet (tap a card; edit and remove live there), one sheet to add (`showAddPieceSheet`) or edit a piece with its own photo, delete with rollback + Undo, guest prompt |
 | `screens/profile_screen.dart` | Account, thermal slider, units, validated city + GPS location, sign in / sign out |
 | `screens/signin_screen.dart` | Sign in; exports `AuthHero`, `LegalNote` (reused by create account) |
 | `screens/create_account_screen.dart` | Sign up |
-| `services/*` | `AuthService`; `DatabaseService` (CRUD, batched seed; writes throw `NotSignedInException` for guests); `WeatherService` (throws `WeatherException`, never fake data); `Stylist` (ideas for an occasion, anyone's wardrobe); `AIService` (deterministic rule-based picks from their own clothes + honest reasoning); `StyleProfile` (face, skin, body, wears) and `style_rules.dart` (palettes and fits from it); `traditions.dart` (local dress by region, then country); `PhotoAnalysis` (reads face and body photos on the phone); `LocationService`; `OutfitPhotos` (real garment photos); `sample_wardrobe.dart`; `Catalog` (shared clothing types/styles and `Occasion`); `wear_tips.dart` (one advice rule for Today and Forecast) |
+| `services/*` | `AuthService`; `DatabaseService` (CRUD, batched seed; writes throw `NotSignedInException` for guests); `WeatherService` (throws `WeatherException`, never fake data); `Stylist` (ideas for an occasion, anyone's wardrobe); `AIService` (deterministic rule-based picks from their own clothes + honest reasoning); `StyleProfile` (face, skin, body, wears) and `style_rules.dart` (palettes and fits from it); `traditions.dart` (local dress by region, then country); `PhotoAnalysis` (reads face and body photos on the phone); `LocationService`; `OutfitPhotos` (real garment photos); `OwnPhotos` (photos people take of their clothes); `sample_wardrobe.dart`; `Catalog` (shared clothing types/styles and `Occasion`); `wear_tips.dart` (one advice rule for Today and Forecast) |
 | `../shaders/foggy_glass.frag` | Fog, ripples, drops, trails, frost. `kMaxLuma` caps brightness so text stays readable |
 
 Clothing `category` is stored as `"<Type> - <Style>"`, split on `' - '` because `T-shirt` has its own hyphen (e.g. `Hoodie - Casual`); use `Catalog` for every list of types/styles.
@@ -52,6 +53,8 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 - `assets/photos.json` is a hand-picked list of links to free-licence Unsplash photos, each with its photographer and page. Nothing is downloaded into the app, and the credit is shown wherever the photo is.
 - A piece is only shown with a photo of that garment in that color (`colour`, a name from `styleColors`); otherwise it gets a drawing. Look at a photo before adding it, and never scrape an image search.
 - To change source, implement `OutfitPhotos`.
+- People's own photos go through `OwnPhotos`: shrunk on the phone to 900 px (roughly 50 to 150 KB, no location or camera details), then kept in the private `clothes` storage bucket under `<user id>/`. `image_url` holds that path; anything starting with `http` is a library link. Load pictures through `OwnPhotos.source`, because private files need the signed-in person's token.
+- Files never change once saved. Replacing a photo saves a new file and deletes the old one; removing a piece deletes its file only once Undo is gone.
 
 ## Android and iOS
 - One Flutter codebase, native build for each. Flutter 3.50 or newer; Android minSdk 24; iOS 15. Plugins come through Swift Package Manager, so there is no Podfile.

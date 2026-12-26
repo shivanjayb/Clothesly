@@ -1,10 +1,7 @@
-import 'dart:io' show File;
-
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:image_picker/image_picker.dart' show CameraDevice;
 
 import '../services/database_service.dart';
 import '../services/photo_analysis.dart';
@@ -12,6 +9,7 @@ import '../services/style_profile.dart';
 import '../theme/app_theme.dart';
 import '../widgets/foggy_window.dart';
 import '../widgets/motion.dart';
+import '../widgets/photo_picker.dart';
 import '../widgets/style_card.dart';
 import '../widgets/ui.dart';
 
@@ -49,40 +47,20 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
       StyleProfile(face: _face, depth: _depth, undertone: _undertone, body: _body, wears: _wears ?? Wears.both);
 
   Future<void> _photo(_Part part) async {
-    final source = await showCupertinoModalPopup<ImageSource>(
-      context: context,
-      builder: (ctx) => CupertinoActionSheet(
-        message: Text(part == _Part.face
-            ? 'Face the camera in daylight, without glasses or a filter.'
-            : 'Stand back in fitted clothes, arms slightly away from your body.'),
-        actions: [
-          CupertinoActionSheetAction(
-            onPressed: () => Navigator.pop(ctx, ImageSource.camera),
-            child: const Text('Take a photo'),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () => Navigator.pop(ctx, ImageSource.gallery),
-            child: const Text('Choose from your photos'),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-      ),
-    );
-    if (source == null || !mounted) return;
-
-    XFile? file;
     try {
-      file = await ImagePicker().pickImage(
-        source: source,
-        requestFullMetadata: false,
-        preferredCameraDevice: part == _Part.face ? CameraDevice.front : CameraDevice.rear,
+      final bytes = await pickPhoto(
+        context,
+        message: part == _Part.face
+            ? 'Face the camera in daylight, without glasses or a filter.'
+            : 'Stand back in fitted clothes, arms slightly away from your body.',
+        otherwise: ', or choose yourself below',
+        camera: part == _Part.face ? CameraDevice.front : CameraDevice.rear,
       );
-      if (file == null || !mounted) return;
+      if (bytes == null || !mounted) return;
       setState(() {
         _reading = part;
         _problems.remove(part);
       });
-      final bytes = await file.readAsBytes();
       if (part == _Part.face) {
         final read = await PhotoAnalysis().face(bytes);
         _face = read.shape;
@@ -94,16 +72,9 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
       HapticFeedback.mediumImpact();
     } on PhotoProblem catch (e) {
       _problems[part] = e.message;
-    } on PlatformException catch (e) {
-      _problems[part] = e.code.contains('denied')
-          ? 'Clothesly can’t use your ${source == ImageSource.camera ? 'camera' : 'photos'}. Allow it in Settings, or choose yourself below.'
-          : 'Your ${source == ImageSource.camera ? 'camera' : 'photo library'} didn’t open. Try again, or choose yourself below.';
     } catch (_) {
       _problems[part] = 'That photo couldn’t be read. Try another one, or choose yourself below.';
     } finally {
-      // The picker leaves a copy in the app's cache. The photo itself, if it
-      // came from the library, stays where it was.
-      if (file != null && !kIsWeb) File(file.path).delete().ignore();
       if (mounted) setState(() => _reading = null);
     }
   }

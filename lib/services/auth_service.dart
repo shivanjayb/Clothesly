@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'own_photos.dart';
+
 class AuthService {
   SupabaseClient get client => Supabase.instance.client;
 
@@ -22,6 +24,7 @@ class AuthService {
   /// Sign out
   Future<void> signOut() async {
     await client.auth.signOut();
+    OwnPhotos.forget().ignore();
   }
 
   /// Get current user
