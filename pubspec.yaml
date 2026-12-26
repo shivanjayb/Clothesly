@@ -6,22 +6,32 @@ version: 1.0.0+1
 
 environment:
   sdk: ^3.11.1
+  flutter: ">=3.50.0"
 
 dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
-  google_fonts: ^6.2.1
   cached_network_image: ^3.3.1
   supabase_flutter: ^2.6.0
   http: ^1.6.0
   geolocator: ^14.0.2
-  permission_handler: ^12.0.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  integration_test:
+    sdk: flutter
+  shared_preferences: ^2.3.0
   flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/foggy_glass.frag
+  assets:
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: Rubik
+      fonts:
+        - asset: assets/fonts/Rubik.ttf

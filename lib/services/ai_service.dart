@@ -6,9 +6,11 @@ import 'catalog.dart';
 
 class RecommendationResult {
   final List<Map<String, dynamic>> items;
+  final List<String> reasons; // why each item was picked, in the same order
   final String reasoning;
+  final double? feels; // the temperature it was picked for, in Celsius
 
-  RecommendationResult({required this.items, required this.reasoning});
+  RecommendationResult({required this.items, this.reasons = const [], required this.reasoning, this.feels});
 }
 
 /// Rule-based outfit picker.
@@ -55,27 +57,55 @@ class AIService {
     final warmTops = tops.where((e) => warmWords.any(lc(e).contains)).toList();
     final lightTops = tops.where((e) => !warmWords.any(lc(e).contains)).toList();
 
+    final f = formatTemp(feels, useCelsius: useCelsius);
+    final chance = weather.rainChance.round();
     final selected = <Map<String, dynamic>>[];
+    final reasons = <String>[];
+    void add(Map<String, dynamic>? item, String reason) {
+      if (item == null) return;
+      selected.add(item);
+      reasons.add(reason);
+    }
+
+    // Says so when the style had to give way because nothing in it was found.
+    String fromStyle(Map<String, dynamic>? item, String what) =>
+        item != null && Catalog.normaliseStyle(Catalog.styleOf(item)) == style
+            ? 'One of your $style $what.'
+            : 'You have no $style $what yet, so this comes from the rest of your wardrobe.';
+
     final top = pick(isCold && warmTops.isNotEmpty ? warmTops : (!isCold && lightTops.isNotEmpty ? lightTops : tops));
-    if (top != null) selected.add(top);
+    add(
+      top,
+      isCold
+          ? (warmTops.isNotEmpty
+              ? 'It’s $f for you, so this is your warm layer.'
+              : 'It’s $f for you and there’s no warm layer in your wardrobe yet, so wear something under this.')
+          : 'Light enough for $f.',
+    );
 
     final noShorts = isCold || rainy;
     final bottomPool = noShorts ? bottoms.where((e) => !lc(e).contains('shorts')).toList() : bottoms;
     final bottom = pick(bottomPool.isNotEmpty ? bottomPool : bottoms);
-    if (bottom != null) selected.add(bottom);
+    final covered = bottom != null && noShorts && !lc(bottom).contains('shorts');
+    add(
+      bottom,
+      covered
+          ? (rainy ? 'Full length, because rain is likely.' : 'Full length, because it’s $f for you.')
+          : fromStyle(bottom, 'pants'),
+    );
 
     final shoe = pick(shoes);
-    if (shoe != null) selected.add(shoe);
+    add(shoe, fromStyle(shoe, 'shoes'));
 
     Map<String, dynamic>? umbrella;
     if (rainy) {
       umbrella = pick(accessories.where((e) => lc(e).contains('umbrella') || lc(e).contains('rain')).toList());
-      if (umbrella != null) selected.add(umbrella);
+      add(umbrella, chance > 0 ? 'The chance of rain reaches $chance% today.' : 'It’s raining right now.');
     }
     Map<String, dynamic>? warmAccessory;
     if (feels < 8) {
       warmAccessory = pick(accessories.where((e) => ['beanie', 'scarf', 'glove'].any(lc(e).contains)).toList());
-      if (warmAccessory != null) selected.add(warmAccessory);
+      add(warmAccessory, 'At $f you’ll want this too.');
     }
 
     // ─── Explanation built from the actual picks ──────────────────────────────
@@ -83,10 +113,10 @@ class AIService {
     final parts = <String>['It’s ${weather.condition.toLowerCase()} and $t in ${weather.cityName}.'];
 
     if (shift.abs() >= 1.5) {
-      final f = formatTemp(feels, useCelsius: useCelsius, showUnit: true);
+      final treated = formatTemp(feels, useCelsius: useCelsius, showUnit: true);
       parts.add(shift < 0
-          ? 'You run cold, so I treated it like $f.'
-          : 'You run warm, so I treated it like $f.');
+          ? 'You run cold, so I treated it like $treated.'
+          : 'You run warm, so I treated it like $treated.');
     }
     if (top != null) {
       parts.add(isCold
@@ -94,7 +124,6 @@ class AIService {
           : 'That’s mild enough for something light: ${top['name']}.');
     }
     if (rainy) {
-      final chance = weather.rainChance.round();
       parts.add(umbrella != null
           ? 'Rain is likely ($chance%), so I added your ${umbrella['name']}.'
           : 'Rain is likely ($chance%). You don’t have an umbrella in your wardrobe yet.');
@@ -102,6 +131,6 @@ class AIService {
     if (warmAccessory != null) parts.add('It’s cold enough for your ${warmAccessory['name']} too.');
     if (selected.length < 3) parts.add('Add more $style pieces for fuller outfits.');
 
-    return RecommendationResult(items: selected, reasoning: parts.join(' '));
+    return RecommendationResult(items: selected, reasons: reasons, reasoning: parts.join(' '), feels: feels);
   }
 }

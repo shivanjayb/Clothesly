@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/foggy_window.dart';
 import '../widgets/ui.dart';
 import 'signin_screen.dart' show AuthHero, LegalNote, goToApp, validateEmail;
 
@@ -101,18 +102,18 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     return Scaffold(
       backgroundColor: AppColors.canvas,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
-        child: ContentWidth(
+        value: AppTheme.systemBars,
+        child: FoggyWindow(
+          child: ContentWidth(
           child: CustomScrollView(
+            clipBehavior: Clip.none,
             physics: const ClampingScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(
                 child: AuthHero(
-                  height: 260,
-                  headline: 'Your closet, matched\nto every forecast.',
+                  headline: 'Your closet, matched to every forecast.',
                   leading: IconCircleButton(
                     icon: CupertinoIcons.chevron_back,
-                    onDark: true,
                     semanticLabel: 'Back to sign in',
                     onPressed: () => Navigator.of(context).maybePop(),
                   ),
@@ -125,6 +126,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 ),
               ),
             ],
+          ),
           ),
         ),
       ),
