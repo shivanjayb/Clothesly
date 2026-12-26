@@ -201,18 +201,34 @@ void main() {
     await open(tester, 'Profile');
     await waitFor(tester, find.text('Colors to wear'));
     await shot(tester, 'style');
-    final locate = find.text('Use my current location');
-    // It's further down than the page has built yet.
-    for (var i = 0; i < 20 && locate.evaluate().isEmpty; i++) {
-      await tester.dragFrom(tester.view.physicalSize.center(Offset.zero) / tester.view.devicePixelRatio, const Offset(0, -200));
-      await tester.pump(const Duration(milliseconds: 300));
+    // Further down than the page has built yet.
+    Future<void> scrollTo(Finder finder) async {
+      for (var i = 0; i < 20 && finder.evaluate().isEmpty; i++) {
+        await tester.dragFrom(tester.view.physicalSize.center(Offset.zero) / tester.view.devicePixelRatio, const Offset(0, -200));
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      await tester.ensureVisible(finder);
     }
-    await tester.ensureVisible(locate);
+
+    final locate = find.text('Use my current location');
+    await scrollTo(locate);
     await shot(tester, 'profile');
     // Asks the phone itself; the sample server says the coordinates are Seattle.
     await tester.tap(locate);
     await waitFor(tester, find.widgetWithText(TextField, 'Seattle'));
     await shot(tester, 'located');
+
+    final delete = find.text('Delete account');
+    await scrollTo(delete);
+    // Clear of the tab bar, which floats over the end of the page.
+    await tester.dragFrom(tester.view.physicalSize.center(Offset.zero) / tester.view.devicePixelRatio, const Offset(0, -400));
+    await shot(tester, 'account');
+    await tester.tap(delete);
+    await waitFor(tester, find.text('Delete my account'));
+    await shot(tester, 'deletion');
+    await tester.tap(find.text('Delete my account'));
+    await waitFor(tester, find.text('Create an account'));
+    expect(SampleBackend.accountDeleted, isTrue);
   });
 }
 

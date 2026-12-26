@@ -34,10 +34,11 @@ Only open source files the graph points you to.
 | `screens/home_screen.dart` | "Today": advice headline, occasions, outfit on the clothesline (tap the front card to turn it over), Ideas / My clothes, "Another outfit", temperature and hour timeline, why this outfit, next days |
 | `screens/forecast_screen.dart` | Current conditions, `HourLine`, daily range bars, what-to-wear tips |
 | `screens/wardrobe_screen.dart` | One clothesline per type, filter chips, piece sheet (tap a card; edit and remove live there), one sheet to add (`showAddPieceSheet`) or edit a piece with its own photo, delete with rollback + Undo, guest prompt |
-| `screens/profile_screen.dart` | Account, thermal slider, units, validated city + GPS location, sign in / sign out |
+| `screens/profile_screen.dart` | Account, thermal slider, units, validated city + GPS location, privacy policy, sign in / sign out, delete account |
 | `screens/signin_screen.dart` | Sign in; exports `AuthHero`, `LegalNote` (reused by create account) |
 | `screens/create_account_screen.dart` | Sign up |
 | `services/*` | `AuthService`; `DatabaseService` (CRUD, batched seed; writes throw `NotSignedInException` for guests); `WeatherService` (throws `WeatherException`, never fake data); `Stylist` (ideas for an occasion, anyone's wardrobe); `AIService` (deterministic rule-based picks from their own clothes + honest reasoning); `StyleProfile` (face, skin, body, wears) and `style_rules.dart` (palettes and fits from it); `traditions.dart` (local dress by region, then country); `PhotoAnalysis` (reads face and body photos on the phone); `LocationService`; `OutfitPhotos` (real garment photos); `OwnPhotos` (photos people take of their clothes); `sample_wardrobe.dart`; `Catalog` (shared clothing types/styles and `Occasion`); `wear_tips.dart` (one advice rule for Today and Forecast) |
+| `../docs/` | The public site (GitHub Pages): privacy policy and account deletion, which both stores link to. `docs/release.md` says how to release |
 | `../shaders/foggy_glass.frag` | Fog, ripples, drops, trails, frost. `kMaxLuma` caps brightness so text stays readable |
 | `../shaders/liquid_glass.frag` | Refraction at a rounded rim, magnification, colour fringe, and the same brightness cap |
 
@@ -60,6 +61,9 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 - Files never change once saved. Replacing a photo saves a new file and deletes the old one; removing a piece deletes its file only once Undo is gone.
 
 ## Android and iOS
+- App ID `io.github.shivanjayb.clothesly` on both, permanent once released. Store signing comes from `android/key.properties`, which is never committed; without it the test key signs.
+- New data collected or a new service called: update `docs/privacy.html` and `ios/Runner/PrivacyInfo.xcprivacy` in the same change.
+- Accounts are deleted by `AuthService.deleteAccount`: photos first, then `delete_my_account()` in the database, which refuses while photos are left.
 - One Flutter codebase, native build for each. Flutter 3.50 or newer; Android minSdk 24; iOS 15. Plugins come through Swift Package Manager, so there is no Podfile.
 - `.github/workflows/apps.yml` builds both on every pull request, opens the app on an emulator and a simulator (`integration_test/app_test.dart`, sample data in `sample_backend.dart`) and uploads the APK and screenshots.
 - Release builds must stay unshrunk (`isMinifyEnabled = false`): R8 removes constructors ML Kit finds by name, and the emulator test is a debug build, so it would not notice.

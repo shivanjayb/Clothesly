@@ -9,6 +9,7 @@ import '../services/database_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/clothesline.dart';
 import '../widgets/foggy_window.dart';
+import '../widgets/links.dart';
 import '../widgets/motion.dart';
 import '../widgets/ui.dart';
 import 'create_account_screen.dart';
@@ -203,7 +204,7 @@ class _SignInScreenState extends State<SignInScreen> {
                           ),
                         ),
                         const SizedBox(height: Space.lg),
-                        const LegalNote(prefix: 'By continuing, you agree to the'),
+                        const LegalNote(),
                         SizedBox(height: MediaQuery.paddingOf(context).bottom + Space.xxl),
                       ],
                     ),
@@ -249,18 +250,11 @@ class AuthHero extends StatelessWidget {
   }
 }
 
-/// Plain text: there are no Terms / Privacy pages to link to yet, so nothing
-/// here pretends to be tappable.
+/// Opens the privacy policy, before anyone hands over an email or a photo.
 class LegalNote extends StatelessWidget {
-  final String prefix;
-  const LegalNote({super.key, required this.prefix});
+  const LegalNote({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Text(
-      '$prefix Clothesly Terms and Privacy Policy.',
-      style: AppText.footnote(),
-      textAlign: TextAlign.center,
-    );
-  }
+  Widget build(BuildContext context) =>
+      const Center(child: CreditLink('Privacy policy', url: privacyPolicyUrl));
 }

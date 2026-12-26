@@ -4,6 +4,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import 'ui.dart';
 
+/// The site is `docs/` in this repo. Both stores ask for this address too.
+const privacyPolicyUrl = 'https://shivanjayb.github.io/Clothesly/privacy.html';
+
 /// A line of small print that opens a web page: photo and data credits.
 class CreditLink extends StatelessWidget {
   final String text;

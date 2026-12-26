@@ -1,4 +1,4 @@
-package com.example.shivanjay
+package io.github.shivanjayb.clothesly
 
 import android.graphics.Bitmap
 import android.graphics.PointF

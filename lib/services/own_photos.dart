@@ -70,6 +70,17 @@ class OwnPhotos {
     await _files.removeFile(source(imageUrl).url);
   }
 
+  /// Deletes every photo the person saved, a page at a time. Throws when some stay.
+  static Future<void> deleteAll(String userId) async {
+    final folder = _client.storage.from(_bucket);
+    while (true) {
+      final page = await folder.list(path: userId, searchOptions: const SearchOptions(limit: 100));
+      if (page.isEmpty) return;
+      final gone = await folder.remove([for (final file in page) '$userId/${file.name}']);
+      if (gone.isEmpty) throw StateError('photos were not deleted');
+    }
+  }
+
   /// Clears the copies on this phone, for signing out.
   static Future<void> forget() => _files.emptyCache();
 }

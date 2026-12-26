@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete your Clothesly account</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1>Delete your Clothesly account</h1>
+<p>In the app: open <b>Profile</b>, then tap <b>Delete account</b>. Without the app, sign in here.</p>
+<p>This deletes your account, your wardrobe and its photos, your style and your settings straight away. It can’t be undone, and we keep nothing afterwards except routine backups and logs, which expire.</p>
+<form id="form">
+<label for="email">Email</label>
+<input id="email" type="email" autocomplete="email" required>
+<label for="password">Password</label>
+<input id="password" type="password" autocomplete="current-password" required>
+<button id="button">Delete my account</button>
+</form>
+<p id="status" role="status"></p>
+<p class="muted">Can’t sign in? <a href="https://github.com/shivanjayb/Clothesly/issues">Ask for help</a>, without posting personal details. See also the <a href="privacy.html">privacy policy</a>.</p>
+<script>
+// The same address and public key as the app (lib/main.dart).
+const server = 'https://cmfllxmnkyepzgvzwuub.supabase.co';
+const key = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNtZmxseG1ua3llcHpndnp3dXViIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcxOTA0NTcsImV4cCI6MjA5Mjc2NjQ1N30.sWd8Q5m_-u4976ypHkTEILtDAS1GM61-55QG7_9qGXM';
+
+async function call(method, path, body, token) {
+  const reply = await fetch(server + path, {
+    method,
+    headers: { apikey: key, Authorization: 'Bearer ' + (token ?? key), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!reply.ok) throw Object.assign(new Error('refused'), { status: reply.status });
+  const text = await reply.text();
+  return text ? JSON.parse(text) : null;
+}
+
+document.getElementById('form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.target, button = document.getElementById('button'), status = document.getElementById('status');
+  if (!confirm('Delete your account and everything in it? This can’t be undone.')) return;
+  button.disabled = true;
+  status.textContent = 'Deleting…';
+  let token;
+  try {
+    const session = await call('POST', '/auth/v1/token?grant_type=password',
+      { email: form.email.value.trim(), password: form.password.value });
+    token = session.access_token;
+    const me = session.user.id;
+    // Photos first: the database refuses to delete an account that still has some.
+    while (true) {
+      const page = await call('POST', '/storage/v1/object/list/clothes', { prefix: me, limit: 100, offset: 0 }, token);
+      if (!page.length) break;
+      const gone = await call('DELETE', '/storage/v1/object/clothes', { prefixes: page.map((f) => me + '/' + f.name) }, token);
+      if (!gone.length) throw new Error('photos were not deleted');
+    }
+    await call('POST', '/rest/v1/rpc/delete_my_account', {}, token);
+    form.remove();
+    status.textContent = 'Your account and everything in it have been deleted.';
+  } catch (error) {
+    status.textContent = !token && error.status === 400
+      ? 'That email and password don’t match an account.'
+      : 'Your account was not deleted. Check your connection and try again.';
+    button.disabled = false;
+  }
+});
+</script>
+</main>
+</body>
+</html>

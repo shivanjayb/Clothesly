@@ -121,7 +121,7 @@ jobs:
         run: |
           flutter build ios --simulator --debug --target=integration_test/app_test.dart
           xcrun simctl install "$DEVICE" build/ios/iphonesimulator/Runner.app
-          xcrun simctl privacy "$DEVICE" grant location com.example.shivanjay
+          xcrun simctl privacy "$DEVICE" grant location io.github.shivanjayb.clothesly
           xcrun simctl location "$DEVICE" set 47.61,-122.33
           python3 .github/scripts/drive.py "$DEVICE" xcrun simctl io "$DEVICE" screenshot
       - if: always()

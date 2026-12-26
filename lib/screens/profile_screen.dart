@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
@@ -12,6 +13,7 @@ import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/glass_controls.dart';
 import '../widgets/ui.dart';
+import '../widgets/links.dart';
 import '../widgets/style_card.dart';
 import 'signin_screen.dart';
 import 'style_setup_screen.dart';
@@ -41,6 +43,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _cityError;
   String? _cityStatus;
   String? _prefsError;
+  bool _deleting = false;
+  String? _accountError; // beside the button, which is far below _prefsError
 
   @override
   void initState() {
@@ -175,13 +179,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (confirmed != true || !mounted) return;
     try {
       await AuthService().signOut();
-      if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const SignInScreen()),
-        (route) => false,
-      );
+      _leave();
     } catch (_) {
       if (mounted) setState(() => _prefsError = "Couldn't sign out. Check your connection and try again.");
+    }
+  }
+
+  /// Back to sign in, with nothing of the account left behind it.
+  void _leave() {
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const SignInScreen()),
+      (route) => false,
+    );
+  }
+
+  Future<void> _deleteAccount() async {
+    if (_deleting) return;
+    final sure = await showAppAlert<bool>(
+      context,
+      title: 'Delete your account?',
+      message: 'Your wardrobe, its photos, your style and your settings are deleted for good. This can’t be undone.',
+      actions: const [GlassAction('Delete my account', true, destructive: true)],
+    );
+    if (sure != true || !mounted) return;
+    setState(() {
+      _deleting = true;
+      _accountError = null;
+    });
+    try {
+      await AuthService().deleteAccount();
+      _leave();
+    } catch (_) {
+      if (mounted) setState(() => _accountError = "Couldn't delete your account. Check your connection and try again.");
+    } finally {
+      if (mounted) setState(() => _deleting = false);
     }
   }
 
@@ -410,15 +442,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
         // Account actions
         SliverToBoxAdapter(
           child: InsetGroup(
-            footer: 'Your data is only used to personalise outfit suggestions and is never sold or shared.',
+            footer: 'Your data is used to suggest outfits and is never sold.',
             children: [
-              if (signedIn)
-                ListRow(title: 'Sign out', titleColor: AppColors.danger, onTap: _signOut)
-              else
+              ListRow(
+                title: 'Privacy policy',
+                onTap: () => launchUrl(Uri.parse(privacyPolicyUrl), mode: LaunchMode.externalApplication),
+              ),
+              if (signedIn) ...[
+                ListRow(title: 'Sign out', titleColor: AppColors.danger, onTap: _signOut),
+                ListRow(
+                  title: _deleting ? 'Deleting your account…' : 'Delete account',
+                  titleColor: AppColors.danger,
+                  onTap: _deleting ? null : _deleteAccount,
+                ),
+              ] else
                 ListRow(title: 'Sign in or create account', titleColor: AppColors.accent, onTap: _openSignIn),
             ],
           ),
         ),
+        if (_accountError != null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
+              child: FormMessage(_accountError!),
+            ),
+          ),
       ],
     );
   }

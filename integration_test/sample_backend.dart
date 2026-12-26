@@ -78,6 +78,8 @@ class SampleBackend extends HttpOverrides {
         ],
       };
 
+  static bool accountDeleted = false;
+
   /// Photos uploaded so far, by path. Only the person signed in gets them back.
   static final photos = <String, List<int>>{};
 
@@ -107,10 +109,20 @@ class SampleBackend extends HttpOverrides {
     final host = request.headers.host ?? '';
     final path = request.uri.path;
     final bytes = await request.fold(<int>[], (all, part) => all..addAll(part));
-    if (path.contains('/storage/v1/object/')) return _photo(request, path, bytes);
+    final photoList = path.endsWith('/object/list/clothes');
+    final photoRemoval = path.endsWith('/object/clothes') && request.method == 'DELETE';
+    if (path.contains('/storage/v1/object/') && !photoList && !photoRemoval) return _photo(request, path, bytes);
     final body = utf8.decode(bytes);
     Object reply = const <Object>[];
-    if (host == 'wttr.in') {
+    if (photoList) {
+      final folder = '${(jsonDecode(body) as Map)['prefix']}/';
+      reply = [for (final p in photos.keys) if (p.startsWith(folder)) {'name': p.substring(folder.length), 'id': p}];
+    } else if (photoRemoval) {
+      final paths = ((jsonDecode(body) as Map)['prefixes'] as List).cast<String>();
+      reply = [for (final p in paths) if (photos.remove(p) != null) {'name': p, 'id': p}];
+    } else if (path.endsWith('/rpc/delete_my_account')) {
+      accountDeleted = photos.isEmpty; // the real one refuses while photos are left
+    } else if (host == 'wttr.in') {
       reply = _weather(Uri.decodeComponent(path.substring(1)).replaceAll('+', ' '));
     } else if (host.startsWith('nominatim')) {
       reply = {'address': {'city': 'Seattle', 'state': 'Washington', 'country': 'United States'}};

@@ -222,7 +222,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           const SizedBox(height: Space.lg),
-          const LegalNote(prefix: 'By creating an account, you agree to the'),
+          const LegalNote(),
           SizedBox(height: MediaQuery.paddingOf(context).bottom + Space.xxl),
         ],
       ),

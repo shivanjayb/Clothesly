@@ -27,6 +27,18 @@ class AuthService {
     OwnPhotos.forget().ignore();
   }
 
+  /// Deletes the account with everything saved in it, then signs out. Photos go
+  /// first: the database refuses to delete an account that still has some.
+  Future<void> deleteAccount() async {
+    await OwnPhotos.deleteAll(client.auth.currentUser!.id);
+    await client.rpc('delete_my_account');
+    try {
+      await signOut();
+    } catch (_) {
+      // The account is gone and this phone has already forgotten it.
+    }
+  }
+
   /// Get current user
   User? get currentUser => client.auth.currentUser;
 

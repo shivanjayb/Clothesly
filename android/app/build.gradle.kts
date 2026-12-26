@@ -1,11 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// The store key's location and passwords, kept out of git (see docs/release.md).
+val storeKey = Properties().apply {
+    rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
+}
+
 android {
-    namespace = "com.example.shivanjay"
+    namespace = "io.github.shivanjayb.clothesly"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,8 +22,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.shivanjay"
+        // Permanent once the app is on Google Play.
+        applicationId = "io.github.shivanjayb.clothesly"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -29,11 +36,19 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (!storeKey.isEmpty) create("release") {
+            storeFile = file(storeKey.getProperty("storeFile"))
+            storePassword = storeKey.getProperty("storePassword")
+            keyAlias = storeKey.getProperty("keyAlias")
+            keyPassword = storeKey.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without key.properties (CI, contributors) the test key signs it, which Google Play refuses.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             // Shrinking removes constructors that ML Kit looks up by name, which breaks photo
             // reading only in release builds. Ship the same code the emulator test runs.
             isMinifyEnabled = false
