@@ -534,14 +534,19 @@ class ChoiceRow extends StatelessWidget {
             for (final o in options)
               Padding(
                 padding: const EdgeInsets.only(right: Space.sm),
-                child: ChoicePill(
-                  label: o,
-                  selected: o == value,
-                  onTap: () {
-                    if (o == value) return;
-                    HapticFeedback.selectionClick();
-                    onChanged(o);
-                  },
+                child: Builder(
+                  builder: (pill) => ChoicePill(
+                    label: o,
+                    selected: o == value,
+                    onTap: () {
+                      if (o == value) return;
+                      HapticFeedback.selectionClick();
+                      onChanged(o);
+                      // A pill cut off at the edge slides into view once chosen.
+                      Scrollable.ensureVisible(pill,
+                          alignment: 0.5, duration: Motion.of(context, Motion.base), curve: Motion.out);
+                    },
+                  ),
                 ),
               ),
           ],

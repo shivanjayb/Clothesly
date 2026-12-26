@@ -26,8 +26,12 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Clothesly reads a photo of your face and body on this phone to suggest colors and fits. The photo isn’t uploaded or kept.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Clothesly uses your location to find your city, so outfits match the weather outside.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Clothesly reads the photo you pick on this phone to suggest colors and fits. The photo isn’t uploaded or kept.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

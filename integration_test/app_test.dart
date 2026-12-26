@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:integration_test/integration_test.dart';
 import 'package:shivanjay/main.dart' as app;
+import 'package:shivanjay/services/location_service.dart';
+import 'package:shivanjay/services/photo_analysis.dart';
 import 'package:shivanjay/widgets/bottom_nav.dart';
 import 'package:shivanjay/widgets/clothesline.dart';
 
@@ -44,19 +48,71 @@ void main() {
   Future<void> open(WidgetTester tester, String tab) =>
       tester.tap(find.descendant(of: find.byType(ClotheslyBottomNav), matching: find.text(tab)));
 
+  // Runs first, while the real internet is still there to fetch two photos from
+  // the app's own library. This is the only check of the Kotlin and Swift code.
+  // A testWidgets because only those report a failure to `flutter drive`.
+  testWidgets('the phone reads a face and a body photo by itself', (tester) async {
+    Future<Uint8List> photo(String id) async {
+      final reply = await http.get(Uri.parse('https://images.unsplash.com/$id?h=1600&q=80&fm=jpg'));
+      expect(reply.statusCode, 200);
+      return reply.bodyBytes;
+    }
+
+    final reader = PhotoAnalysis();
+    final portrait = await photo('photo-1624835567150-0c530a20d8cc');
+    // The same photo has to give the same answer every time. On the iPhone
+    // simulator Vision finds a different face each time, so there the app has to
+    // refuse it; `.github/scripts/photos` runs the same Swift code on a Mac.
+    final readings = <FaceReading>[];
+    for (var i = 0; i < 6; i++) {
+      try {
+        readings.add(await reader.face(portrait));
+      } on PhotoProblem catch (e) {
+        if (!Platform.isIOS || e.cause != 'unsteady') rethrow;
+      }
+    }
+    expect(readings.toSet().length, lessThanOrEqualTo(1), reason: '$readings');
+    if (!Platform.isIOS) expect(readings, hasLength(6));
+    debugPrint('READ face: $readings');
+    final standing = await photo('photo-1733043014211-8d699f6a82b1');
+    if (Platform.isIOS) {
+      await expectLater(reader.body(standing), throwsA(isA<PhotoProblem>())); // the simulator can't, so the app says so
+    } else {
+      final body = await reader.body(standing).onError<PhotoProblem>((e, _) => fail('$e (${e.cause})'));
+      debugPrint('READ body: ${body.name}');
+    }
+    // A photo with nobody in it is refused, never guessed at.
+    await expectLater(reader.face(await photo('photo-1542272604-787c3835535d')), throwsA(isA<PhotoProblem>()));
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   testWidgets('every tab works on the device, and it can find your city', (tester) async {
+    // A new emulator needs a while for its first position; phones have one ready.
+    for (var i = 0; i < 6; i++) {
+      try {
+        await LocationService.locate();
+        break;
+      } on TimeoutException {
+        debugPrint('No position yet');
+      }
+    }
     HttpOverrides.global = await SampleBackend.start();
     await app.main();
 
+    // The phone's own position wins over the saved city, Portland.
+    await waitFor(tester, find.textContaining('Seattle'));
     await waitFor(tester, find.text('Another outfit'));
-    await waitFor(tester, find.textContaining('Portland'));
     await shot(tester, 'today');
 
     await tester.tap(find.text('Another outfit'));
     await shot(tester, 'another');
 
+    final wedding = find.text('Wedding');
+    await tester.ensureVisible(wedding);
+    await tester.tap(wedding);
+    await shot(tester, 'wedding');
+
     await open(tester, 'Forecast');
-    await waitFor(tester, find.textContaining('Portland'));
+    await waitFor(tester, find.textContaining('Seattle'));
     await shot(tester, 'forecast');
 
     await open(tester, 'Wardrobe');
@@ -64,8 +120,14 @@ void main() {
     await shot(tester, 'wardrobe');
 
     await open(tester, 'Profile');
+    await waitFor(tester, find.text('Colors to wear'));
+    await shot(tester, 'style');
     final locate = find.text('Use my current location');
-    await waitFor(tester, locate);
+    // It's further down than the page has built yet.
+    for (var i = 0; i < 20 && locate.evaluate().isEmpty; i++) {
+      await tester.dragFrom(tester.view.physicalSize.center(Offset.zero) / tester.view.devicePixelRatio, const Offset(0, -200));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     await tester.ensureVisible(locate);
     await shot(tester, 'profile');
     // Asks the phone itself; the sample server says the coordinates are Seattle.

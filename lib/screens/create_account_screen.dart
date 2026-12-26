@@ -83,7 +83,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       final res = await _authService.client.auth.signUp(email: email, password: pass, data: {'full_name': name});
       if (!mounted) return;
       if (res.session != null) {
-        goToApp(context); // email confirmation is off: signed in straight away
+        await goToApp(context); // email confirmation is off: signed in straight away
       } else {
         setState(() => _awaitingConfirmation = true); // must confirm before signing in
       }

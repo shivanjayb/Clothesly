@@ -37,14 +37,14 @@ class _ForecastScreenState extends State<ForecastScreen> {
     _loadAll();
   }
 
-  Future<void> _loadAll() async {
+  Future<void> _loadAll({bool refresh = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final profile = await _db.getProfile();
-      final weather = await _weatherService.getWeather(profile?['location'] ?? 'Seattle');
+      final weather = await _weatherService.getLocalWeather(profile?['location'] as String?, refresh: refresh);
       if (!mounted) return;
       setState(() {
         _profile = profile;
@@ -68,7 +68,7 @@ class _ForecastScreenState extends State<ForecastScreen> {
 
     return LargeTitlePage(
       title: 'Forecast',
-      onRefresh: _loadAll,
+      onRefresh: () => _loadAll(refresh: true),
       header: _ForecastHeader(
         weather: w,
         loading: _loading,
