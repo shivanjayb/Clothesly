@@ -12,7 +12,8 @@ class AppColors {
   // Window & surfaces
   static const Color canvas = Color(0xFF141A2C); // behind the window while it loads
   static const Color surface = Color(0x66465264); // smoky glass panel
-  static const Color surfaceDense = Color(0xB31F2839); // blurred glass over content or photos
+  static const Color surfaceDeep = Color(0x991F2839); // glass that bends content behind it; wells in a panel
+  static const Color surfaceDense = Color(0xB31F2839); // the same where light can't be bent
   static const Color surfaceMuted = Color(0x33A9B7CE); // tracks, placeholders
   static const Color hairline = Color(0x38FFFFFF);
 
@@ -194,6 +195,9 @@ class Motion {
 
   /// Things you let go of: quick, with a hint of overshoot.
   static const SpringDescription spring = SpringDescription(mass: 1, stiffness: 240, damping: 25);
+
+  /// Glass settling after it was pressed: wobbles once or twice.
+  static const SpringDescription jelly = SpringDescription(mass: 1, stiffness: 420, damping: 15);
   static const Curve pop = Cubic(0.34, 1.5, 0.64, 1);
   static const Curve out = Cubic(0.23, 1, 0.32, 1); // strong ease-out
   static const Curve inOut = Cubic(0.77, 0, 0.175, 1);

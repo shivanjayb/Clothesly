@@ -65,7 +65,7 @@ class _HourTimelineState extends State<HourTimeline> {
       children: [
         Pressable(
           onTap: _togglePlay,
-          scale: 0.92,
+          glass: true,
           semanticLabel: playing ? 'Pause' : 'Play the next hours',
           focusRadius: BorderRadius.circular(Radii.pill),
           child: Container(

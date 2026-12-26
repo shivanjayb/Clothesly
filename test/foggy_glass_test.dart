@@ -12,7 +12,9 @@ import 'package:shivanjay/widgets/bottom_nav.dart';
 import 'package:shivanjay/widgets/clothesline.dart';
 import 'package:shivanjay/widgets/foggy_window.dart';
 import 'package:shivanjay/widgets/garment.dart';
+import 'package:shivanjay/widgets/glass_controls.dart';
 import 'package:shivanjay/widgets/hour_timeline.dart';
+import 'package:shivanjay/widgets/liquid_glass.dart';
 import 'package:shivanjay/widgets/motion.dart';
 import 'package:shivanjay/widgets/ui.dart';
 import 'package:shivanjay/widgets/weather_tiles.dart';
@@ -68,8 +70,12 @@ void main() {
     final cap = double.parse(RegExp(r'kMaxLuma = ([\d.]+)').firstMatch(shader)!.group(1)!);
     final window = _grey(cap);
     final panel = Color.alphaBlend(AppColors.surface, window);
-    final overPhoto = Color.alphaBlend(AppColors.surfaceDense, Colors.white);
-    final selectedTab = Color.alphaBlend(AppColors.surfaceMuted, Color.alphaBlend(AppColors.surfaceDense, window));
+    expect(LiquidGlass.maxLuma, cap); // bent glass is as dark as the window, whatever is behind it
+    final overPhoto = Color.alphaBlend(AppColors.surfaceDense, Colors.white); // where glass can't bend light
+    final bar = Color.alphaBlend(AppColors.surfaceDeep, window);
+    final selectedTab = Color.alphaBlend(AppColors.surfaceMuted, bar);
+    final segment = Color.alphaBlend(AppColors.surfaceMuted, Color.alphaBlend(AppColors.surfaceDeep, panel));
+    final destructive = Color.alphaBlend(AppColors.dangerSoft, bar);
     final formError = Color.alphaBlend(AppColors.dangerSoft, window);
 
     void readable(String name, Color text, Color behind) =>
@@ -83,10 +89,13 @@ void main() {
     ]) {
       readable('$name on the window', color, window);
       readable('$name on a panel', color, panel);
-      readable('$name on a sheet', color, AppColors.solid);
+      readable('$name on a sheet', color, bar);
+      readable('$name on a solid sheet', color, AppColors.solid);
     }
     readable('ink over a photo', AppColors.ink, overPhoto);
     readable('selected tab', AppColors.accent, selectedTab);
+    readable('selected segment', AppColors.ink, segment);
+    readable('destructive button', AppColors.danger, destructive);
     readable('danger in a message', AppColors.danger, formError);
     readable('button label', AppColors.onInk, AppColors.ink);
     readable('ink over the rain tile', AppColors.ink, Color.alphaBlend(AppColors.water, panel));
@@ -259,6 +268,137 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1600));
     expect(hour, 0);
     expect(find.bySemanticsLabel('Play the next hours'), findsOneWidget);
+  });
+
+  group('glass controls', () {
+    Widget segments({required bool value, required ValueChanged<bool> onChanged}) => _app(Center(
+          child: SizedBox(
+            width: 300,
+            child: AppSegmented<bool>(segments: const {true: 'Ideas', false: 'My clothes'}, value: value, onChanged: onChanged),
+          ),
+        ));
+
+    for (final still in [false, true]) {
+      testWidgets('the lens can be tapped or slid to a tab${still ? ' under Reduce Motion' : ''}', (tester) async {
+        final picked = <NavTab>[];
+        await tester.pumpWidget(_app(
+          StatefulBuilder(
+            builder: (_, set) => ClotheslyBottomNav(
+              activeTab: picked.lastOrNull ?? NavTab.home,
+              onTap: (t) => set(() => picked.add(t)),
+            ),
+          ),
+          still: still,
+        ));
+        await tester.tap(find.text('Forecast'));
+        await tester.pumpAndSettle();
+        expect(picked, [NavTab.forecast]);
+        final finger = await tester.startGesture(tester.getCenter(find.text('Forecast')));
+        await finger.moveTo(tester.getCenter(find.text('Wardrobe')));
+        await tester.pump();
+        await finger.moveTo(tester.getCenter(find.text('Profile')) + const Offset(200, 0)); // past the end
+        await tester.pump();
+        expect(picked, [NavTab.forecast], reason: 'nothing changes until the finger lifts');
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(picked, [NavTab.forecast, NavTab.profile]);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a refused change leaves the lens where the choice is', (tester) async {
+      var asked = 0;
+      await tester.pumpWidget(segments(value: true, onChanged: (_) => asked++));
+      await tester.drag(find.text('Ideas'), const Offset(150, 0));
+      await tester.pumpAndSettle();
+      expect(asked, 1);
+      await tester.tap(find.text('Ideas'));
+      expect(asked, 1);
+      await tester.drag(find.text('Ideas'), const Offset(150, 0));
+      expect(asked, 2);
+    });
+
+    testWidgets('segments announce which one is chosen', (tester) async {
+      await tester.pumpWidget(segments(value: false, onChanged: (_) {}));
+      expect(tester.getSemantics(find.bySemanticsLabel('My clothes')), isSemantics(isButton: true, isSelected: true));
+      expect(tester.getSemantics(find.bySemanticsLabel('Ideas')), isSemantics(isButton: true, isSelected: false));
+    });
+
+    testWidgets('the slider follows the finger, stops at its ends and saves once', (tester) async {
+      var value = 0.5;
+      final saved = <double>[];
+      await tester.pumpWidget(_app(StatefulBuilder(
+        builder: (_, set) => AppSlider(
+          semanticLabel: 'Warmth',
+          value: value,
+          onChanged: (v) => set(() => value = v),
+          onChangeEnd: saved.add,
+        ),
+      )));
+      await tester.tap(find.byType(AppSlider));
+      await tester.pumpAndSettle();
+      expect(value, 0.5, reason: 'a tap must not move it');
+      expect(saved, isEmpty);
+      await tester.drag(find.byType(AppSlider), const Offset(2000, 0));
+      await tester.pumpAndSettle();
+      expect(value, 1);
+      expect(saved, [1.0]);
+      tester.semantics.decrease(find.semantics.byLabel('Warmth'));
+      expect(value, closeTo(0.9, 1e-9));
+      expect(saved, hasLength(2));
+    });
+
+    testWidgets('an alert answers with the action, or nothing', (tester) async {
+      final answers = <bool?>[];
+      await tester.pumpWidget(_app(Builder(
+        builder: (context) => AppButton(
+          label: 'Ask',
+          onPressed: () async => answers.add(await showAppAlert<bool>(
+            context,
+            title: 'Remove it?',
+            message: 'It will be gone.',
+            actions: const [GlassAction('Remove', true, destructive: true)],
+          )),
+        ),
+      )));
+      Future<void> answer(Future<void> Function() how) async {
+        await tester.tap(find.text('Ask'));
+        await tester.pumpAndSettle();
+        await how();
+        await tester.pumpAndSettle();
+      }
+
+      await answer(() => tester.tap(find.text('Remove')));
+      await answer(() => tester.tap(find.text('Cancel')));
+      await answer(() => tester.tapAt(const Offset(4, 590)));
+      expect(answers, [true, null, null]);
+    });
+
+    testWidgets('an alert fits a small phone with large text', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await tester.pumpWidget(_app(Builder(
+        builder: (context) => GestureDetector(
+          onTap: () => showAppAlert<bool>(
+            context,
+            message: 'Lay the piece flat or hang it up, in daylight, and fill the frame.',
+            actions: const [GlassAction('Take a photo', true), GlassAction('Choose from your photos', false)],
+          ),
+          child: const Text('Ask'),
+        ),
+      )));
+      await tester.tap(find.text('Ask'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel'), findsNothing);
+    });
   });
 
   testWidgets('the tab bar fits a small phone with large text', (tester) async {
