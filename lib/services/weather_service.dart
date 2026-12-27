@@ -91,14 +91,26 @@ class WeatherData {
 
 class WeatherService {
   static ({String key, DateTime at, WeatherData weather})? _latest;
+  static int _forgotten = 0; // an answer asked for before that isn't kept
 
   /// Weather where the phone is, or in the person's saved city when location
   /// is off. Kept for ten minutes so tabs agree and load at once. Offline it is
   /// the last forecast this phone had, with `savedAt` set.
   Future<WeatherData> getLocalWeather(String? savedCity, {bool refresh = false}) async {
-    final here = await LocationService.whereAmI();
+    final forgotten = _forgotten;
     final city = (savedCity ?? '').trim();
     final saved = await _Saved.read();
+    final asked = LocationService.whereAmI();
+    var offline = false;
+    final here = await asked.timeout(const Duration(seconds: 2), onTimeout: () async {
+      // Without internet a position takes up to a quarter of a minute, and would be no use.
+      offline = saved != null && await _unreachable(saved.key);
+      return offline ? null : asked;
+    });
+    if (offline) {
+      if (_read(saved!.data, saved.place, savedAt: saved.at) case final old?) return old;
+      throw const UnreachableException();
+    }
     if (here == null && city.isEmpty && (saved == null || LocationService.refused)) throw const NoPlaceException();
     final key = here != null
         ? '${here.lat},${here.lon}'
@@ -119,8 +131,10 @@ class WeatherService {
       final data = await _fetch(key);
       final weather = await _fresh(data, key, place);
       final now = DateTime.now();
-      _latest = (key: key, at: now, weather: weather);
-      _Saved(key, now, place, data).write().ignore();
+      if (forgotten == _forgotten) {
+        _latest = (key: key, at: now, weather: weather);
+        _Saved(key, now, place, data).write().ignore();
+      }
       return weather;
     } on WeatherException catch (e) {
       if (saved != null && (e is _NoAnswer || saved.key == key)) {
@@ -133,9 +147,12 @@ class WeatherService {
 
   /// Forgets the last forecast, which says where someone was.
   static Future<void> forget() {
+    _forgotten++;
     _latest = null;
     return LocalStore.delete(_Saved._name);
   }
+
+  Future<bool> _unreachable(String key) => _fetch(key).then((_) => false, onError: (e) => e is UnreachableException);
 
   /// Names the place at a position. Throws if none is found.
   Future<Place> placeAt(double lat, double lon) async {
