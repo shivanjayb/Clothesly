@@ -127,6 +127,20 @@ void main() {
       }
     });
 
+    test('straight seams stay smooth: triangles hardly differ from the curve between their corners', () {
+      for (final f in Figure.values) {
+        final bend = Bend.of(Outline.listFrom(outlines[f.prefix] as List), Proportions.of(BodyShape.oval), 1.5)!;
+        final to = bend.points(0, x0: 0, floor: 0, scale: 1).to;
+        for (var row = 8; row < 34; row++) { // from the knees to the chest
+          final a = row * Bend.across + Bend.across ~/ 2 - 1;
+          double x(int v) => to[v * 2];
+          // On the shared side of two triangles, how far a point is from the middle of all four corners.
+          final off = ((x(a + 1) + x(a + Bend.across)) / 2 - (x(a) + x(a + 1) + x(a + Bend.across) + x(a + Bend.across + 1)) / 4).abs();
+          expect(off, lessThan(.003), reason: '$f row $row'); // metres
+        }
+      }
+    });
+
     test('the plain model is left as it was drawn', () {
       final rows = Outline.listFrom(outlines['on_'] as List);
       expect(Bend.of(rows, const Proportions(), 0), isNull);

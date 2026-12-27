@@ -275,20 +275,23 @@ class Bend {
       return hang.last.$2;
     }
 
-    double arm(double z) => z > top
-        ? from * (1 - (z - top) / .12).clamp(0, 1)
+    // Above it, sleeves go at least as far as the shoulder under them, or they leave a step there.
+    double arm(int i, double z) => z > top
+        ? max(from * (1 - (z - top) / .12).clamp(0, 1), shift(i))
         : [for (final d in const [-.12, -.06, 0, .06, .12]) straight((top - z + d).clamp(0, top - hand))].reduce((a, b) => a + b) / 5;
     return Bend._(
       rows,
       half,
       [for (final r in rows) r.front * (r.front < 0 ? front(r.z) : 1)],
       [for (final r in rows) r.back * (r.back > 0 ? back(r.z) : 1)],
-      [for (final r in rows) arm(r.z)],
+      [for (final (i, r) in rows.indexed) arm(i, r.z)],
       1 + up * .16 - down * .10,
     );
   }
 
-  static const across = 10; // points in a row
+  /// Points in a row: the ten that are worked out and some between them. A
+  /// triangle can't follow a curve, so with wide ones a straight seam zigzags.
+  static const across = 8 * _beside + _within + 1, _beside = 3, _within = 8;
 
   /// The furthest anything can move sideways, in metres.
   double get most => [
@@ -364,26 +367,35 @@ class Bend {
       put(farL, -outL - grown);
       put(inL, -outL);
       // Loose clothes stay with the body for part of the way to the arm.
-      put(l + (inL - l) * .35, -bodyL);
+      put(l + (inL - l) * .6, -bodyL);
       put(l, -bodyL);
       put(right, bodyR);
-      put(right + (inR - right) * .35, bodyR);
+      put(right + (inR - right) * .6, bodyR);
       put(inR, outR);
       put(farR, outR + grown);
       put(.62, outR + grown);
       // Going out from the body, things may come closer together but never cross.
-      const mid = across ~/ 2;
-      for (var k = mid + 1; k < across; k++) {
+      const mid = 5;
+      for (var k = mid + 1; k < xs.length; k++) {
         goes[k] = max(goes[k], goes[k - 1] + (xs[k] - xs[k - 1]) * .2);
       }
       for (var k = mid - 2; k >= 0; k--) {
         goes[k] = min(goes[k], goes[k + 1] - (xs[k + 1] - xs[k]) * .2);
       }
-      for (var k = 0; k < across; k++) {
-        final at = (row * across + k) * 2;
-        from[at] = x0 + xs[k] * scale;
-        to[at] = x0 + goes[k] * scale;
+      var at = row * across * 2;
+      void point(double x, double gone) {
+        from[at] = x0 + x * scale;
+        to[at] = x0 + gone * scale;
         from[at + 1] = to[at + 1] = y;
+        at += 2;
+      }
+
+      point(xs.first, goes.first);
+      for (var k = 1; k < xs.length; k++) {
+        final parts = k == mid ? _within : _beside;
+        for (var j = 1; j <= parts; j++) {
+          point(xs[k - 1] + (xs[k] - xs[k - 1]) * j / parts, goes[k - 1] + (goes[k] - goes[k - 1]) * j / parts);
+        }
       }
     }
     return (from: from, to: to);

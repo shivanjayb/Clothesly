@@ -256,12 +256,14 @@ class _ModelPainter extends CustomPainter {
 
     // The body's own shape: one bend for all layers, so they stay in line.
     final bend = who == null ? null : _bendFor(who!, models);
-    final bent = bend?.mesh(
-      turn?.value ?? angle,
-      x0: frame.center.dx,
-      floor: frame.bottom - _underFloor / whole.height * frame.height,
-      scale: scale,
-    );
+    // A picture standing in for this angle is bent for its own.
+    final meshes = <int, ui.Vertices Function(Color)>{};
+    ui.Vertices Function(Color) bent(int step) => meshes[step] ??= bend!.mesh(
+          step == near ? turn?.value ?? angle : step * 2 * pi / _steps,
+          x0: frame.center.dx,
+          floor: frame.bottom - _underFloor / whole.height * frame.height,
+          scale: scale,
+        );
 
     for (final part in parts) {
       final pictures = models.turn(part.kind);
@@ -296,7 +298,7 @@ class _ModelPainter extends CustomPainter {
                 : part.kind.endsWith('_body')
                     ? dyed(part.dye!, lift: _skinLift, sheen: 0)
                     : dyed(part.dye!);
-        final flat = bent == null || layer == 'shadow';
+        final flat = bend == null || layer == 'shadow';
         paint
           ..colorFilter = dye == null || !flat ? null : _filter(dye)
           ..color = Color.fromRGBO(0, 0, 0, layer == 'shadow' ? 0.34 : 1);
@@ -318,7 +320,7 @@ class _ModelPainter extends CustomPainter {
             ..[13] = to.top
             ..[15] = 1;
           final shader = ui.ImageShader(image, TileMode.decal, TileMode.decal, placed, filterQuality: FilterQuality.medium);
-          final room = bend!.most * scale + 1; // nothing outside this is touched
+          final room = bend.most * scale + 1; // nothing outside this is touched
           canvas.clipRect(Rect.fromLTRB(to.left - room, to.top, to.right + room, to.bottom));
           paint.shader = shader;
           // Triangles can only be dyed darker. What makes a white shirt whiter
@@ -327,7 +329,7 @@ class _ModelPainter extends CustomPainter {
           double upTo1(double v) => v.clamp(0, 1).toDouble();
           for (final (k, blend) in [((r, g, b), BlendMode.srcOver), ((r - 1, g - 1, b - 1), BlendMode.plus)]) {
             if (max(k.$1, max(k.$2, k.$3)) <= 0) continue;
-            final triangles = bent(Color.from(alpha: 1, red: upTo1(k.$1), green: upTo1(k.$2), blue: upTo1(k.$3)));
+            final triangles = bent(step)(Color.from(alpha: 1, red: upTo1(k.$1), green: upTo1(k.$2), blue: upTo1(k.$3)));
             canvas.drawVertices(triangles, BlendMode.modulate, paint..blendMode = blend);
             triangles.dispose();
           }
