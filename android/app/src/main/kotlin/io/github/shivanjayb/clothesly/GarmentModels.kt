@@ -16,7 +16,8 @@ import java.nio.channels.FileChannel
  * in, numbers out. What the numbers mean is decided in garment_reader_find.dart.
  */
 class GarmentModels(private val assets: AssetManager) : MethodChannel.MethodCallHandler {
-    private val loaded = mutableMapOf<String, Interpreter>()
+    private val loaded = LinkedHashMap<String, Interpreter>(4, 0.75f, true) // the one used last stands last
+    private var closed = false
 
     // One call at a time, on a thread of Flutter's own and never the screen's.
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -24,8 +25,7 @@ class GarmentModels(private val assets: AssetManager) : MethodChannel.MethodCall
             when (call.method) {
                 "run" -> result.success(run(call.argument("model")!!, call.argument("input")!!))
                 "rest" -> {
-                    loaded.values.forEach { it.close() }
-                    loaded.clear()
+                    rest()
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -35,7 +35,28 @@ class GarmentModels(private val assets: AssetManager) : MethodChannel.MethodCall
         }
     }
 
+    @Synchronized
+    private fun rest() {
+        loaded.values.forEach { it.close() }
+        loaded.clear()
+    }
+
+    /** The screen is gone, and with it whoever would have called "rest". */
+    fun close() {
+        // Waits for a model that is still running, so not on the screen's thread.
+        Thread {
+            synchronized(this) {
+                closed = true
+                rest()
+            }
+        }.start()
+    }
+
+    @Synchronized
     private fun run(name: String, input: FloatArray): FloatArray {
+        check(!closed) { "closed" }
+        // All four take about 190 MB and two at most 130. Loading one again is quick.
+        if (name !in loaded && loaded.size > 1) loaded.remove(loaded.keys.first())?.close()
         val model = loaded.getOrPut(name) { load(name) }
         val into = floats(input.size)
         into.asFloatBuffer().put(input)
@@ -72,8 +93,9 @@ class GarmentModels(private val assets: AssetManager) : MethodChannel.MethodCall
     companion object {
         private const val CHANNEL = "clothesly/garments"
 
-        fun listen(messenger: BinaryMessenger, assets: AssetManager) =
+        fun listen(messenger: BinaryMessenger, assets: AssetManager) = GarmentModels(assets).also {
             MethodChannel(messenger, CHANNEL, StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue())
-                .setMethodCallHandler(GarmentModels(assets))
+                .setMethodCallHandler(it)
+        }
     }
 }

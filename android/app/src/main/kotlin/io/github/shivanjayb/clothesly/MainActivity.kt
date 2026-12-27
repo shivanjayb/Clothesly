@@ -7,13 +7,20 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var reminder: ReminderChannel? = null
+    private var garments: GarmentModels? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         MethodChannel(messenger, PhotoAnalysis.CHANNEL).setMethodCallHandler(PhotoAnalysis())
-        GarmentModels.listen(messenger, assets)
+        garments = GarmentModels.listen(messenger, assets)
         reminder = ReminderChannel(this, MethodChannel(messenger, ReminderChannel.CHANNEL))
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        super.cleanUpFlutterEngine(flutterEngine)
+        garments?.close()
+        garments = null
     }
 
     override fun onNewIntent(intent: Intent) {
