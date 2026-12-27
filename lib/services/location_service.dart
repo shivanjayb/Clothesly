@@ -9,6 +9,9 @@ import 'weather_service.dart';
 class LocationService {
   static Future<({double lat, double lon})?> _asked = Future.value();
   static bool _refused = false;
+
+  /// Whether they said no to sharing where the phone is.
+  static bool get refused => _refused;
   static ({double lat, double lon})? _found;
   static DateTime _foundAt = DateTime(0);
 

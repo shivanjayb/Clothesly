@@ -38,7 +38,7 @@ class _Server {
         }
         return json([for (final c in hit) {'id': c['id']}]);
       case ('POST', 'saved_looks'):
-        looks.insert(0, {...(body as Map).cast(), 'id': 'look${looks.length}', 'created_at': '2026-12-26T10:00:00+00:00'});
+        looks.insert(0, {'id': 'look${looks.length}', 'created_at': '2026-12-26T10:00:00+00:00', ...(body as Map).cast()});
         return request.headers['accept']!.contains('object') ? json(looks.first, 201) : json([looks.first], 201);
       case ('GET', 'saved_looks'):
         return json(looks);
@@ -141,10 +141,14 @@ void main() {
     expect(await db.getLooks(), isEmpty);
   });
 
-  test('guests have no looks, and are told to sign in to save', () async {
+  test('guests keep looks too, by the same rules', () async {
     expect(await db.getLooks(), isEmpty);
-    await expectLater(db.saveLook(name: 'x', pieces: const []), throwsA(isA<NotSignedInException>()));
-    await expectLater(db.setFavorite('a', true), throwsA(isA<NotSignedInException>()));
-    await expectLater(db.deleteLook('a'), throwsA(isA<NotSignedInException>()));
+    await expectLater(db.saveLook(name: 'x', pieces: const []), throwsArgumentError);
+    await expectLater(db.setFavorite('a', true), throwsStateError);
+    await expectLater(db.deleteLook('a'), throwsStateError);
+    await db.addCloth(name: 'Navy Tee', category: 'T-shirt - Casual');
+    await db.saveLook(name: 'x', pieces: await db.getClothes());
+    expect((await db.getLooks()).single.pieces.single['name'], 'Navy Tee');
+    expect(server.looks, isEmpty);
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'services/auth_service.dart';
+import 'services/database_service.dart';
 import 'theme/app_theme.dart';
 import 'screens/signin_screen.dart';
 import 'screens/home_screen.dart';
@@ -22,6 +23,7 @@ Future<void> main() async {
     url: supabaseUrl,
     anonKey: supabaseKey,
   );
+  DatabaseService.start();
 
   SystemChrome.setSystemUIOverlayStyle(AppTheme.systemBars);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
