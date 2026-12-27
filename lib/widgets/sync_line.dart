@@ -36,6 +36,7 @@ class _QuietLine extends StatelessWidget {
     // Beside the words when both have room.
     final beside = actions.length == 1 && MediaQuery.textScalerOf(context).scale(10) <= 12;
     return Row(
+      crossAxisAlignment: beside ? CrossAxisAlignment.center : CrossAxisAlignment.start,
       children: [
         Icon(icon, size: 16, color: AppColors.inkSecondary),
         const SizedBox(width: Space.sm),
