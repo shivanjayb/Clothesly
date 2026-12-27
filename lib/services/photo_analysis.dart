@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'body_model.dart';
 import 'style_profile.dart';
 
 /// Why a photo couldn't be read, in words to show the person.
@@ -15,7 +16,10 @@ class PhotoProblem implements Exception {
   String toString() => message;
 }
 
-typedef FaceReading = ({FaceShape shape, SkinDepth depth, Undertone undertone});
+/// [tone] is the colour the 3D model's skin is drawn in.
+typedef FaceReading = ({FaceShape shape, SkinDepth depth, Undertone undertone, ui.Color tone});
+
+typedef BodyReading = ({BodyShape shape, Proportions proportions});
 
 /// Reads a face or body photo on the phone itself. The points come from native
 /// code (ML Kit on Android, Apple Vision on iOS); this file turns them into
@@ -42,17 +46,18 @@ class PhotoAnalysis {
     final points = FacePoints.fromMap(found);
     if (points == null) throw const PhotoProblem('Part of your face is hidden. Look straight at the camera and try again.');
     final skin = readSkin(photo, points);
-    return (shape: faceShapeOf(points), depth: skin.depth, undertone: skin.undertone);
+    return (shape: faceShapeOf(points), depth: skin.depth, undertone: skin.undertone, tone: skin.tone);
   }
 
-  Future<BodyShape> body(Uint8List file) async {
+  Future<BodyReading> body(Uint8List file) async {
     final photo = await PixelPhoto.decode(file);
     final found = await _call('body', photo);
     final outline = BodyOutline.fromMap(found);
     if (outline == null) {
       throw const PhotoProblem('We couldn’t see your whole body. Step back until your head and hips are both in the photo.');
     }
-    return bodyShapeOf(outline);
+    final widths = bodyWidths(outline);
+    return (shape: shapeOfWidths(widths), proportions: proportionsOf(widths));
   }
 
   Future<Map<Object?, Object?>> _call(String method, PixelPhoto photo) async {
@@ -197,8 +202,8 @@ FaceShape faceShapeOf(FacePoints p) {
   return FaceShape.oval;
 }
 
-/// Skin depth and undertone from the middle of both cheeks.
-({SkinDepth depth, Undertone undertone}) readSkin(PixelPhoto photo, FacePoints p) {
+/// Skin depth, undertone and colour from the middle of both cheeks.
+({SkinDepth depth, Undertone undertone, ui.Color tone}) readSkin(PixelPhoto photo, FacePoints p) {
   final eyeY = (_middle(p.leftEye).y + _middle(p.rightEye).y) / 2;
   final y = eyeY + (p.mouthY - eyeY) * 0.55;
   final sides = p.sidesAt(y);
@@ -227,7 +232,20 @@ FaceShape faceShapeOf(FacePoints p) {
   final (l, a, b) = (median((s) => s.$1), median((s) => s.$2), median((s) => s.$3));
   if (l < 12) throw const PhotoProblem('This photo is too dark to read your colors. Try again near a window.');
   if (l > 94) throw const PhotoProblem('This photo is too bright to read your colors. Step out of direct light and try again.');
-  return skinFromLab(l, a, b);
+  final read = skinFromLab(l, a, b);
+  return (depth: read.depth, undertone: read.undertone, tone: skinToneOf(l, a, b));
+}
+
+/// The colour to draw skin in. Colored light or a dim room can push a photo
+/// outside what skin looks like, so the colour is brought back to where skin
+/// colours are; how light it is stays what was read.
+ui.Color skinToneOf(double l, double a, double b) {
+  final light = l.clamp(18.0, 86.0);
+  final hue = atan2(max(b, 0.1), max(a, 0.1)).clamp(38 * pi / 180, 72 * pi / 180);
+  // Skin is most colorful in the middle, and less so when very light or very deep.
+  final most = 36 - 0.012 * pow(light - 56, 2), least = most * 0.45;
+  final chroma = sqrt(a * a + b * b).clamp(least, most).toDouble();
+  return labToColor(light, chroma * cos(hue), chroma * sin(hue));
 }
 
 /// Depth by the individual typology angle, the measure used in skin research;
@@ -238,6 +256,19 @@ FaceShape faceShapeOf(FacePoints p) {
   return (
     depth: ita > 41 ? SkinDepth.light : (ita > 10 ? SkinDepth.medium : (ita > -30 ? SkinDepth.brown : SkinDepth.deep)),
     undertone: hue < 50 ? Undertone.cool : (hue > 60 ? Undertone.warm : Undertone.neutral),
+  );
+}
+
+ui.Color labToColor(double l, double a, double b) {
+  double inverse(double t) => t > 0.206893 ? t * t * t : (t - 16 / 116) / 7.787;
+  final fy = (l + 16) / 116;
+  final x = 0.95047 * inverse(fy + a / 500), y = inverse(fy), z = 1.08883 * inverse(fy - b / 200);
+  double gamma(double v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055).clamp(0, 1).toDouble();
+  return ui.Color.from(
+    alpha: 1,
+    red: gamma(3.2406 * x - 1.5372 * y - 0.4986 * z),
+    green: gamma(-0.9689 * x + 1.8758 * y + 0.0415 * z),
+    blue: gamma(0.0557 * x - 0.2040 * y + 1.0570 * z),
   );
 }
 
@@ -303,7 +334,12 @@ class BodyOutline {
   }
 }
 
-BodyShape bodyShapeOf(BodyOutline o) {
+/// How wide a body is at the shoulders, waist and hips, as parts of the photo.
+typedef BodyWidths = ({double shoulders, double waist, double hips});
+
+BodyShape bodyShapeOf(BodyOutline o) => shapeOfWidths(bodyWidths(o));
+
+BodyWidths bodyWidths(BodyOutline o) {
   final top = (o.leftShoulder.y + o.rightShoulder.y) / 2;
   final hip = (o.leftHip.y + o.rightHip.y) / 2;
   final torso = hip - top;
@@ -334,10 +370,23 @@ BodyShape bodyShapeOf(BodyOutline o) {
   if (shoulders == null || waist.length < 3 || hips.length < 3) {
     throw const PhotoProblem('Your arms are hiding your waist. Hold them slightly away from your body and try again.');
   }
-  final s = shoulders.$2 - shoulders.$1;
-  final w = waist.reduce(min);
-  final h = hips.reduce(max);
+  return (shoulders: shoulders.$2 - shoulders.$1, waist: waist.reduce(min), hips: hips.reduce(max));
+}
 
+/// The model's proportions for a body in a photo: halfway between what was
+/// measured and the shape it was read as, because clothes add width of their own.
+Proportions proportionsOf(BodyWidths b) {
+  final shape = Proportions.of(shapeOfWidths(b)), even = (b.shoulders + b.hips) / 2;
+  double mix(double measured, double usual) => ((measured + usual) / 2).clamp(0.85, 1.32);
+  return Proportions(
+    mix(b.shoulders / even / 1.02, shape.shoulders), //
+    mix(b.waist / even / 0.80, shape.waist),
+    mix(b.hips / even / 0.98, shape.hips),
+  );
+}
+
+BodyShape shapeOfWidths(BodyWidths b) {
+  final (shoulders: s, waist: w, hips: h) = b;
   if (w >= 0.95 * max(s, h)) return BodyShape.oval;
   if (s > h * 1.18) return BodyShape.invertedTriangle;
   if (h > s * 1.06) return BodyShape.triangle;

@@ -194,7 +194,8 @@ class Bend {
     double at(double z, List<(double, double)> knots) {
       if (z <= knots.first.$1) return knots.first.$2;
       for (var i = 1; i < knots.length; i++) {
-        final (z0, v0) = knots[i - 1], (z1, v1) = knots[i];
+        final (z0, v0) = knots[i - 1];
+        final (z1, v1) = knots[i];
         if (z <= z1) {
           final t = (z - z0) / (z1 - z0);
           return v0 + (v1 - v0) * t * t * (3 - 2 * t);
@@ -283,7 +284,8 @@ class Bend {
         return (middle - h, middle + h);
       }
 
-      final (l, right) = seen(r.half, r.front, r.back), (l2, r2) = seen(_half[i], _front[i], _back[i]);
+      final (l, right) = seen(r.half, r.front, r.back);
+      final (l2, r2) = seen(_half[i], _front[i], _back[i]);
       final hasArm = r.armOut > 0;
       final inner = max(max(r.armIn, r.half + .004) * sideways, .02), outer = max(inner + .02, r.armOut * sideways);
       final grown = hasArm ? (r.armOut - max(r.armIn, r.half)).clamp(0, .10) * (_thick - 1) * sideways : 0.0;

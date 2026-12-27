@@ -14,6 +14,7 @@ import '../widgets/links.dart';
 import '../widgets/showroom.dart';
 import '../widgets/ui.dart';
 import 'style_setup_screen.dart';
+import 'your_model_screen.dart';
 
 /// The questions, one to a page. Photos, colors and what someone likes to wear
 /// come last, on [StyleSetupScreen].
@@ -66,7 +67,7 @@ class AboutYouScreen extends StatefulWidget {
 }
 
 class _AboutYouScreenState extends State<AboutYouScreen> {
-  static const _total = 7; // AboutStep, then the photos
+  static const _total = 8; // AboutStep, then the photos, then the 3D model
 
   late AboutYou _saved = AboutYou.fromRow(widget.profile);
   late StyleProfile? _style = StyleProfile.fromRow(widget.profile);
@@ -315,8 +316,13 @@ class _AboutYouScreenState extends State<AboutYouScreen> {
     Navigator.of(context).push(CupertinoPageRoute(
       builder: (_) => StyleSetupScreen(
         initial: _style ?? (wears == null ? null : StyleProfile(wears: wears)),
-        step: (_total, _total),
-        onDone: widget.onDone ?? (context) => Navigator.of(context)..pop()..pop(true),
+        step: (_total - 1, _total),
+        onDone: (context) => Navigator.of(context).push(CupertinoPageRoute(
+          builder: (_) => YourModelScreen(
+            step: (_total, _total),
+            onDone: widget.onDone ?? (context) => Navigator.of(context)..pop()..pop()..pop(true),
+          ),
+        )),
       ),
     ));
   }

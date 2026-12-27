@@ -64,7 +64,8 @@ class Palette {
   static Palette? of(StyleProfile? p) {
     if (p == null || !p.knowsColour) return null;
     final want = switch (p.undertone!) { Undertone.cool => -0.65, Undertone.neutral => 0.0, Undertone.warm => 0.8 };
-    final skin = _skinLightness[p.depth]!;
+    // The skin itself when it is known, else what its word stands for.
+    final skin = p.skin == null ? _skinLightness[p.depth]! : HSLColor.fromColor(p.skin!).lightness;
     double score(StyleColor c) {
       final light = HSLColor.fromColor(c.color).lightness;
       return -(c.warmth - want).abs() + 0.9 * (light - skin).abs();

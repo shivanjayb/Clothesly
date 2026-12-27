@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'body_model.dart';
 import 'catalog.dart';
+import 'local_store.dart';
 import 'outfit_photos.dart';
 import 'own_photos.dart';
 import 'sample_wardrobe.dart';
@@ -29,16 +31,49 @@ class DatabaseService {
   /// Fetch user profile
   Future<Map<String, dynamic>?> getProfile() async {
     final user = client.auth.currentUser;
-    if (user == null) return {..._guest};
+    if (user == null) {
+      await null; // a screen may be asking while it is being built
+      return _show({..._guest});
+    }
 
     final response = await client
         .from('profiles')
         .select()
         .eq('id', user.id)
         .maybeSingle();
-    // The database fills this in for new accounts; nobody chose it.
-    if (response?['location'] == 'Seattle, WA') return {...response!, 'location': null};
-    return response;
+    final model = response == null ? null : response['model'] ?? await LocalStore.read('model/${user.id}');
+    return _show(response == null
+        ? null
+        : {
+            ...response,
+            // The database fills this in for new accounts; nobody chose it.
+            if (response['location'] == 'Seattle, WA') 'location': null,
+            if (model is Map) 'model': model,
+          });
+  }
+
+  static (String?, Map<String, dynamic>?) _seen = (null, null);
+
+  /// The profile as last read or saved, if that was this person's.
+  static Map<String, dynamic>? get _row => _seen.$1 == client.auth.currentUser?.id ? _seen.$2 : null;
+
+  /// Every screen's 3D model follows the profile.
+  static Map<String, dynamic>? _show(Map<String, dynamic>? row) {
+    _seen = (client.auth.currentUser?.id, row);
+    BodyModel.current.value = BodyModel.fromRow(row);
+    return row;
+  }
+
+  /// The model's settings with [changes] made; null takes one away.
+  Map<String, dynamic> _modelWith(Map<String, Object?> changes) =>
+      <String, dynamic>{...?(_row?['model'] as Map?)?.cast<String, dynamic>(), ...changes}..removeWhere((_, v) => v == null);
+
+  /// Saves settings of the 3D model: `figure`, `size`, `skin` and `hair_color`
+  /// as `#rrggbb`, `hair`, and `shoulders`, `waist`, `hips` from a body photo.
+  /// Throws when nothing was stored.
+  Future<void> saveModel(Map<String, Object?> changes) async {
+    _row ?? await getProfile();
+    await _saveProfile({'model': _modelWith(changes)});
   }
 
   /// Update user profile settings
@@ -74,6 +109,7 @@ class DatabaseService {
     final hasStyle = StyleProfile.fromRow(account) != null;
     final bring = {
       if (!hasStyle) ...?style?.toRow(),
+      if (account?['model'] == null && _guest['model'] != null) 'model': _guest['model'],
       for (final MapEntry(:key, :value) in AboutYou.fromRow(_guest).toRow().entries)
         if (value != null && '${account?[key] ?? ''}'.trim().isEmpty) key: value,
     };
@@ -84,7 +120,16 @@ class DatabaseService {
 
   /// Saves the style words (never a photo); null forgets them. Throws when
   /// nothing was stored.
-  Future<void> saveStyle(StyleProfile? style) => _saveProfile(style?.toRow() ?? StyleProfile.emptyRow);
+  Future<void> saveStyle(StyleProfile? style) async {
+    _row ?? await getProfile();
+    final columns = style?.toRow() ?? StyleProfile.emptyRow;
+    // What a photo said goes when they say something else, or want it forgotten.
+    final model = _modelWith({
+      if (style == null || columns['skin_depth'] != _row?['skin_depth'] || columns['undertone'] != _row?['undertone']) 'skin': null,
+      if (style == null || columns['body_shape'] != _row?['body_shape']) ...{'shoulders': null, 'waist': null, 'hips': null},
+    });
+    await _saveProfile({...columns, if (model.length != ((_row?['model'] as Map?)?.length ?? 0)) 'model': model});
+  }
 
   /// Saves what someone says about themselves; parts left out are cleared.
   /// Throws when nothing was stored.
@@ -92,13 +137,30 @@ class DatabaseService {
 
   Future<void> _saveProfile(Map<String, dynamic> columns) async {
     final user = client.auth.currentUser;
-    if (user == null) return _guest.addAll(columns);
-    final saved = await client
-        .from('profiles')
-        .update({...columns, 'updated_at': DateTime.now().toIso8601String()})
-        .eq('id', user.id)
-        .select('id');
-    if (saved.isEmpty) throw StateError('no profile row');
+    if (user == null) {
+      _guest.addAll(columns);
+      _show({..._guest});
+      return;
+    }
+    Future<void> send(Map<String, dynamic> columns) async {
+      final saved = await client
+          .from('profiles')
+          .update({...columns, 'updated_at': DateTime.now().toIso8601String()})
+          .eq('id', user.id)
+          .select('id');
+      if (saved.isEmpty) throw StateError('no profile row');
+    }
+
+    try {
+      await send(columns);
+      if (columns.containsKey('model')) await LocalStore.delete('model/${user.id}').catchError((_) {});
+    } on PostgrestException catch (e) {
+      // A database from before there were models: keep it on this phone.
+      if (!columns.containsKey('model') || !(e.code == 'PGRST204' || e.code == '42703')) rethrow;
+      await LocalStore.write('model/${user.id}', columns['model']);
+      if (columns.length > 1) await send({...columns}..remove('model'));
+    }
+    _show({...?_row, ...columns});
   }
 
   // ─── Clothes Logic ─────────────────────────────────────────────────────────

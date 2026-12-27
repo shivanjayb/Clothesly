@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'local_store.dart';
 import 'own_photos.dart';
 
 const supabaseUrl = 'https://cmfllxmnkyepzgvzwuub.supabase.co';
@@ -69,8 +70,10 @@ class AuthService {
   /// Deletes the account with everything saved in it, then signs out. Photos go
   /// first: the database refuses to delete an account that still has some.
   Future<void> deleteAccount() async {
-    await OwnPhotos.deleteAll(client.auth.currentUser!.id);
+    final id = client.auth.currentUser!.id;
+    await OwnPhotos.deleteAll(id);
     await client.rpc('delete_my_account');
+    await LocalStore.delete('model/$id').catchError((_) {});
     try {
       await signOut();
     } catch (_) {

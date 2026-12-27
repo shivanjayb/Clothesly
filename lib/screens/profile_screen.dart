@@ -18,6 +18,7 @@ import '../widgets/ui.dart';
 import 'about_you_screen.dart';
 import 'signin_screen.dart';
 import 'style_setup_screen.dart';
+import 'your_model_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final ValueChanged<NavTab> onNavTap;
@@ -182,6 +183,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (mounted) _loadProfile();
   }
 
+  Future<void> _editModel() async {
+    final saved = await Navigator.of(context).push<bool>(CupertinoPageRoute(builder: (_) => const YourModelScreen()));
+    if (saved == true) _loadProfile();
+  }
+
   Future<void> _forgetStyle() async {
     final sure = await showAppAlert<bool>(
       context,
@@ -319,6 +325,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _section(_knowsMe ? _aboutRows() : _aboutInvite()),
           const SliverToBoxAdapter(child: SectionHeader('My colors and fits')),
           _section(_style == null ? _styleInvite() : _styleCard()),
+          _section(
+            InsetGroup(
+              gutter: false,
+              topGap: false,
+              footer: 'The 3D model your outfits are shown on.',
+              children: [ListRow(title: 'Your model', subtitle: 'Shape, skin and hair', trailing: _chevron, onTap: _editModel)],
+            ),
+            top: Space.md,
+          ),
         ],
 
         // Thermal comfort + units
