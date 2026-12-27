@@ -234,7 +234,10 @@ void main() {
     await waitFor(tester, find.widgetWithText(GarmentCard, 'Weekend jeans'));
 
     // Everything of one type on the rail, and the outfit kept earlier.
-    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 3000));
+    // To the top without a pull: no finger pulls a page down by a whole screen,
+    // and iPhone's pull to refresh fails a debug check when one does.
+    final page = find.descendant(of: find.byType(CustomScrollView).last, matching: find.byType(Scrollable)).first;
+    tester.state<ScrollableState>(page).position.jumpTo(0);
     await tester.pump(const Duration(seconds: 2));
     final rail = find.bySemanticsLabel(RegExp('Opens the rail'));
     await show(rail);
