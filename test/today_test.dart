@@ -9,11 +9,9 @@ import 'package:shivanjay/main.dart';
 import 'package:shivanjay/screens/home_screen.dart';
 import 'package:shivanjay/services/database_service.dart';
 import 'package:shivanjay/services/local_store.dart';
-import 'package:shivanjay/services/local_store_io.dart' as disk;
 import 'package:shivanjay/services/location_service.dart';
 import 'package:shivanjay/services/outfit_catalog.dart';
 import 'package:shivanjay/services/outfit_photos.dart';
-import 'package:shivanjay/services/sync.dart';
 import 'package:shivanjay/services/weather_service.dart';
 import 'package:shivanjay/theme/app_theme.dart';
 import 'package:shivanjay/widgets/controls.dart';
@@ -40,19 +38,15 @@ void main() {
     await (PhotoLibrary.load(), OutfitCatalog.load(), RecentLooks.load()).wait;
   });
   setUp(() {
-    disk.memory = {};
     server = FakeAccount();
     who = who == ann ? ben : ann;
     server.profile(who)['location'] = 'Oslo';
     WeatherService.forget();
     LocationService.forget();
-    Sync.restart();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('flutter.baseflow.com/geolocator'), (_) async => 0); // location is off
     return FakeAccount.signIn(who);
   });
-
-  tearDown(() => disk.memory = null);
 
   Future<void> wait(WidgetTester tester, [int frames = 14]) async {
     for (var i = 0; i < frames; i++) {
