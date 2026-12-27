@@ -47,13 +47,10 @@ jobs:
       - *flutter
       - run: flutter pub get
       - name: Build the app
-        # Maven Central turns busy machines away for a minute or two (HTTP 429).
         run: |
-          for wait in 60 120 0; do
-            flutter build apk --release && exit
-            sleep $wait
-          done
-          exit 1
+          mkdir -p ~/.gradle/init.d
+          cp .github/scripts/maven-mirror.gradle ~/.gradle/init.d/
+          flutter build apk --release
       - uses: actions/upload-artifact@v7
         with:
           name: clothesly-android
