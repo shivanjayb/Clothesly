@@ -6,12 +6,37 @@ App ID on both stores: `io.github.shivanjayb.clothesly`. It can't change after t
 1. In the repository's **Settings > Pages**, publish the `main` branch's `/docs` folder. That puts these online:
    - Privacy policy: https://shivanjayb.github.io/Clothesly/privacy.html
    - Account deletion: https://shivanjayb.github.io/Clothesly/delete-account.html
-2. Apply `supabase/migrations`, or saving looks, favorites and the answers about yourself fails, and so does **Delete account**.
+2. Apply every file in `supabase/migrations` that the database doesn't have yet, oldest first, **before** the app goes out: see [below](#the-database).
 3. Turn on **Continue with Google**. Until then the button says it isn't available yet.
    1. In [Google Cloud](https://console.cloud.google.com/auth/clients), create an OAuth client of type **Web application**, with the redirect URI `https://cmfllxmnkyepzgvzwuub.supabase.co/auth/v1/callback`. On the consent screen, add the privacy policy and publish the app: in testing, only listed testers can sign in.
    2. In Supabase, **Authentication > Sign In / Providers > Google**, paste the client ID and secret, and enable it. The secret stays there: never commit it.
    3. In **Authentication > URL Configuration**, add the redirect URL `io.github.shivanjayb.clothesly://signed-in`.
 4. Open-Meteo's free air quality is for non-commercial use. Before charging or showing ads, buy its plan or change the source.
+
+### Only the owner can do these
+Nothing in the code can stand in for them:
+- Apply the migrations, publish the pages and set up Google sign-in (steps 1 to 3 above).
+- **Set up your own mail sender** in Supabase, **Authentication > Emails > SMTP settings**. The built-in one only writes to members of your Supabase team, a few times an hour, so other people never get the link that confirms their account. Then create an account with an address outside the team.
+- Choose a plan in Supabase. Projects on the free plan are paused after about a week without use, and then nobody can sign in or sync.
+- Choose an email address for questions. Google shows it to everybody. Put it in the last section of `docs/privacy.html` too: until then the only way to ask is a public page.
+- Decide about `kind.tflite`, the model that names clothes: its license allows this use, but it learned from pictures on the web that were not licensed one by one. [`tool/garments/SOURCES.md`](../tool/garments/SOURCES.md) says more.
+- Ask people who wear them about the traditional looks in `tool/catalog/traditions.txt`. They were written from general knowledge.
+- Open the Play account, keep the upload key, find the testers, and try the app on a real phone (below).
+
+### The database
+These three are new. Apply them in this order, which is also the order of their names:
+
+| File | What it does | Without it |
+|---|---|---|
+| `20261227090000_edited_at.sql` | Notes when each field changed | When two phones changed the same thing, the change that arrives last wins, not the later one |
+| `20261227160000_outfit_catalog.sql` | The outfit collection, 0.4 MB | Phones only have the looks that came with the app |
+| `20261227180000_body_model.sql` | A column for the 3D model | The model stays on the phone it was made on |
+
+The app keeps working without them. Without the older files, saving looks, favorites and answers fails, and so does **Delete account**.
+
+From the project folder, with the [Supabase CLI](https://supabase.com/docs/guides/cli), `supabase db push --dry-run` lists what is missing and `supabase db push` applies it, after `supabase login` and `supabase link --project-ref cmfllxmnkyepzgvzwuub`. Or paste one file after the other into the **SQL Editor**. All three can safely run twice. Once the collection is applied, never edit that file: [`tool/catalog/README.md`](../tool/catalog/README.md) says how to send new looks.
+
+Then check in the app: change your model, close the app and open it on a second phone with the same account.
 
 ## Google Play
 New to Play? Do these in order. The rules below were checked on December 27, 2026; Google changes them, so follow Play Console when it says something else.
@@ -42,11 +67,17 @@ ANDROID_HOME=~/Android/Sdk python3 .github/scripts/check_android.py build/app/ou
 ```
 The last line checks what Google Play checks: 16 KB memory pages, Android 16 (API 36) and the permissions. Raise the build number every time. Without `key.properties` the test key signs the bundle, and Google Play refuses it.
 
+Expect a download of roughly 80 MB on a phone, about twice what it was before the app could find clothes in photos (31 MB) and dress three models (18 MB). Google Play allows 200 MB; **App size** in Play Console has the exact number. Warn testers who pay for mobile data.
+
 ### 4. Fill in Play Console
 1. **Create app**: `Clothesly: weather outfits`, English (United States), App, Free.
 2. Work through **Dashboard > Set up your app** with [`store/play/listing.md`](../store/play/listing.md) and [`store/play/data-safety.md`](../store/play/data-safety.md). They have every text, picture and answer.
 3. Make the test account for the reviewers in the app first, and add a few clothes to it.
-4. **Test and release > Testing > Internal testing**: upload the bundle, add your own address, and install it from the link on your phone. Sign in, take a photo of a piece, turn the morning reminder on, delete an account.
+4. **Test and release > Testing > Internal testing**: upload the bundle, add your own address, and install it from the link on your phone. On a real phone, not only an emulator:
+   - Scan clothes: a few pieces on the floor, one after another, and an outfit on you. If the camera closes the app, the photo should be there when it opens again. The store page promises this, so change the page if it doesn't work well.
+   - Turn on flight mode: add and change a piece, close the app and open it again. Go back online and see it in the account.
+   - Use it as a guest, then sign in: the clothes move into the account.
+   - Turn the model, change your model, turn the morning reminder on, and delete an account.
 5. If people sign in with Google, nothing more is needed: that runs through Supabase, not through the signing key.
 
 ### 5. The closed test (at least 14 days)
@@ -71,4 +102,4 @@ Apple's [guideline 4.8](https://developer.apple.com/app-store/review/guidelines/
 
 Open `ios/Runner.xcworkspace` in Xcode, choose the team under **Signing & Capabilities**, then `flutter build ipa` and upload it. The build runs on iPad too, so the listing needs iPad screenshots.
 
-App privacy answers match `ios/Runner/PrivacyInfo.xcprivacy`. Ethnicity counts as sensitive info there, height and weight as health data, and birth year, gender, job and style words as other data. In the review notes, say that face and body photos are read on the device with Apple's Vision framework, are optional, and are never stored or sent, and give the reviewer a test account.
+App privacy answers match `ios/Runner/PrivacyInfo.xcprivacy`. Ethnicity and skin color count as sensitive info there; height, weight and body proportions as health data; birth year, gender, job and style words as other data; clothes, looks and the 3D model's settings as other user content. The rough location counts as linked, because a chosen city is saved in the account. In the review notes, say that face and body photos are read on the device with Apple's Vision framework, are optional, and are never stored or sent (only words, a skin color and three proportions are kept), and give the reviewer a test account.
