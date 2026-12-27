@@ -83,6 +83,7 @@ class Pressable extends StatefulWidget {
   final bool? selected;
   final String? longPressHint;
   final BorderRadius focusRadius;
+  final bool fades; // when it can't be tapped
 
   const Pressable({
     super.key,
@@ -95,6 +96,7 @@ class Pressable extends StatefulWidget {
     this.selected,
     this.longPressHint,
     this.focusRadius = const BorderRadius.all(Radius.circular(Radii.md)),
+    this.fades = true,
   });
 
   @override
@@ -156,7 +158,7 @@ class _PressableState extends State<Pressable> {
             duration: Motion.of(context, Motion.press),
             curve: Motion.out,
             child: AnimatedOpacity(
-              opacity: enabled ? 1 : 0.45,
+              opacity: enabled || !widget.fades ? 1 : 0.45,
               duration: Motion.of(context, Motion.quick),
               child: DecoratedBox(
                 position: DecorationPosition.foreground,
@@ -254,6 +256,7 @@ class AppButton extends StatelessWidget {
       onTap: loading ? null : onPressed,
       semanticLabel: loading ? '$label, in progress' : label,
       focusRadius: shape,
+      fades: variant != ButtonVariant.done, // "Saved" is news, to be read
       child: box,
     );
   }

@@ -16,9 +16,26 @@ import 'garment3d.dart';
 /// The colour a piece's name gives it ("Navy tee"), or null.
 Color? _colorInName(String name) => swatchIn(name)?.color;
 
-/// Colour of a piece from its name, or a likely one for its type.
+/// What some pieces are usually made in, for a drawing of one whose name
+/// doesn't say. Never given as its color in words.
+final _usual = [
+  (RegExp(r'gold|kundan|temple jewel|nath|\bmuga\b|tussar'), const Color(0xFFC39A45)),
+  (RegExp(r'silver|pearl|wristwatch|solje'), const Color(0xFFB9BDC4)),
+  (RegExp(r'jade'), const Color(0xFF6E9C7C)),
+  (RegExp(r'abaya|shayla|bisht|songkok|charro suit|prince charlie|traje corto|chokha|cordoba|montera|sporran|silver-buckle|khan dong'),
+      const Color(0xFF2B2B2E)),
+  (RegExp(r'tartan|chechia|tsarouchi|shemagh|gamcha'), const Color(0xFFA63A36)),
+  (RegExp(r'\bloden'), const Color(0xFF55694F)),
+  (RegExp(r'kasavu|dho?ti\b|panch[ae]\b|garad|mekhela|barong|dishdasha|jalabiya|kanzu|foustanella|vyshyvanka|\bie blouse|romanian shirt|guayabera|huipil'
+      r'|panamanian|kemis|gabi|netela|kofia|kumma|ghutra|keffiyeh|marama|churidar|pajama|gamosa|gomusin|kkotsin'), const Color(0xFFF0E8D8)),
+  (RegExp(r'straw|leaf hat|sombrero|chupalla|pintado|espadrille|zori|\bgeta\b|\bmat\b|kiekie|woven clutch'), const Color(0xFFCDB37E)),
+  (RegExp(r'lederhosen|pakol|chappal|jutti|mojari|khussa|opinci|boots|brogue|haferl|ahenema|tweed|gaucho|mdamma|fedora'), const Color(0xFF7C5A40)),
+];
+
+/// Colour of a piece from its name, or a likely one for its kind.
 Color garmentColor(String name, String type) {
   if (_colorInName(name) case final c?) return c;
+  if (_usual.where((e) => e.$1.hasMatch(name.toLowerCase())).firstOrNull case (_, final c)?) return c;
   return switch (type) {
     'Hoodie' => const Color(0xFF6E8FB8),
     'Outerwear' => const Color(0xFFB98A4E),

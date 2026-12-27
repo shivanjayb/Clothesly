@@ -578,17 +578,20 @@ class _PlaceSheet extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(Space.xxl, Space.xl, Space.xxl, Space.lg),
             sliver: SliverToBoxAdapter(child: Heading('Dress from one place', eyebrow: 'Traditions')),
           ),
-          SliverList.builder(
-            itemCount: places.length + 1,
-            itemBuilder: (context, i) {
-              final place = i == 0 ? null : places[i - 1];
-              return ListRow(
-                title: place ?? 'Every place',
-                selected: place == value,
-                trailing: place == value ? const Icon(CupertinoIcons.check_mark, size: 18, color: AppColors.accent) : null,
-                onTap: () => Navigator.pop(context, place ?? _everywhere),
-              );
-            },
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.sm), // in line with the heading
+            sliver: SliverList.builder(
+              itemCount: places.length + 1,
+              itemBuilder: (context, i) {
+                final place = i == 0 ? null : places[i - 1];
+                return ListRow(
+                  title: place ?? 'Every place',
+                  selected: place == value,
+                  trailing: place == value ? const Icon(CupertinoIcons.check_mark, size: 18, color: AppColors.accent) : null,
+                  onTap: () => Navigator.pop(context, place ?? _everywhere),
+                );
+              },
+            ),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: Space.lg)),
         ],

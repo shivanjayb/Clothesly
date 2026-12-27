@@ -115,6 +115,13 @@ void main() {
       }
     });
 
+    test('a piece whose name gives no color is drawn in its usual one', () {
+      expect(garmentColor('foustanella', 'Traditional').computeLuminance(), greaterThan(0.7));
+      expect(garmentColor('embroidered abaya', 'Traditional').computeLuminance(), lessThan(0.05));
+      expect(garmentColor('gold bangles', 'Accessory'), garmentColor('kundan jewelry', 'Accessory'));
+      expect(garmentColor('Navy pakol', 'Accessory'), garmentColor('Navy suit', 'Top')); // its name goes first
+    });
+
     test('a garment that names a photo is that garment', () async {
       final photos = await PhotoLibrary.load();
       final named = garments.where((g) => g.photo != null);
