@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shivanjay/main.dart' as app;
+import 'package:shivanjay/services/garment_reader_phone.dart';
 import 'package:shivanjay/services/location_service.dart';
 import 'package:shivanjay/services/photo_analysis.dart';
 import 'package:shivanjay/widgets/bottom_nav.dart';
@@ -111,6 +112,18 @@ void main() {
     }
     // A photo with nobody in it is refused, never guessed at.
     await expectLater(reader.face(await photo('photo-1542272604-787c3835535d')), throwsA(isA<PhotoProblem>()));
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  testWidgets('the phone finds the jeans in a photo by itself', (tester) async {
+    final reader = PhoneGarmentReader();
+    expect(reader.supported, Platform.isAndroid); // on an iPhone people say what each piece is
+    if (!reader.supported) return;
+    final reply = await http.get(Uri.parse('https://images.unsplash.com/photo-1542272604-787c3835535d?w=1600&q=88&fm=jpg'));
+    expect(reply.statusCode, 200);
+    final clock = Stopwatch()..start();
+    final found = await reader.read(reply.bodyBytes).onError<PhotoProblem>((e, _) => fail('$e (${e.cause})'));
+    debugPrint('READ clothes in ${clock.elapsedMilliseconds} ms: ${[for (final f in found) '${f.name} ${f.sure.toStringAsFixed(2)}']}');
+    expect(found.map((f) => f.type), ['Pants']);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   testWidgets('every tab works on the device, and it can find your city', (tester) async {
