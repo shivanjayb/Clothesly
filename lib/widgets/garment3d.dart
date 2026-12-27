@@ -198,12 +198,13 @@ class _ModelPainter extends CustomPainter {
 
   bool get worn => who != null;
 
-  /// Grey cloth lit by the photo, in the piece's colour, with a little sheen so
-  /// that folds still show on black.
-  static ColorFilter dyed(Color c, {double lift = 1.10, double sheen = 0.035}) {
-    double k(double v) => v * lift + sheen;
-    return ColorFilter.matrix([k(c.r), 0, 0, 0, 0, 0, k(c.g), 0, 0, 0, 0, 0, k(c.b), 0, 0, 0, 0, 0, 1, 0]);
-  }
+  /// What grey cloth lit by the photo is multiplied by to be in the piece's
+  /// colour, with a little sheen so that folds still show on black.
+  static (double, double, double) dyed(Color c, {double lift = 1.10, double sheen = 0.035}) =>
+      (c.r * lift + sheen, c.g * lift + sheen, c.b * lift + sheen);
+
+  static ColorFilter _filter((double, double, double) k) =>
+      ColorFilter.matrix([k.$1, 0, 0, 0, 0, 0, k.$2, 0, 0, 0, 0, 0, k.$3, 0, 0, 0, 0, 0, 1, 0]);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -288,14 +289,16 @@ class _ModelPainter extends CustomPainter {
           frame.left + box.right * frame.width, frame.top + box.bottom * frame.height,
         );
         if (layer == 'shadow') to = to.translate(frame.width * 0.045, frame.width * 0.055);
+        final dye = layer == 'hard' && part.base != null
+            ? dyed(part.base!)
+            : layer != 'cloth' || part.dye == null
+                ? null
+                : part.kind.endsWith('_body')
+                    ? dyed(part.dye!, lift: _skinLift, sheen: 0)
+                    : dyed(part.dye!);
+        final flat = bent == null || layer == 'shadow';
         paint
-          ..colorFilter = layer == 'hard' && part.base != null
-              ? dyed(part.base!)
-              : layer != 'cloth' || part.dye == null
-              ? null
-              : part.kind.endsWith('_body')
-                  ? dyed(part.dye!, lift: _skinLift, sheen: 0)
-                  : dyed(part.dye!)
+          ..colorFilter = dye == null || !flat ? null : _filter(dye)
           ..color = Color.fromRGBO(0, 0, 0, layer == 'shadow' ? 0.34 : 1);
         canvas.save();
         if (part.under) {
@@ -304,7 +307,7 @@ class _ModelPainter extends CustomPainter {
             clipOp: ui.ClipOp.difference,
           );
         }
-        if (bent == null || layer == 'shadow') {
+        if (flat) {
           canvas.drawImageRect(image, Offset.zero & Size(image.width.toDouble(), image.height.toDouble()), to, paint);
         } else {
           final placed = Float64List(16)
@@ -316,16 +319,25 @@ class _ModelPainter extends CustomPainter {
             ..[15] = 1;
           final shader = ui.ImageShader(image, TileMode.decal, TileMode.decal, placed, filterQuality: FilterQuality.medium);
           final room = bend!.most * scale + 1; // nothing outside this is touched
-          canvas
-            ..clipRect(Rect.fromLTRB(to.left - room, to.top, to.right + room, to.bottom))
-            ..drawVertices(bent, BlendMode.src, paint..shader = shader);
+          canvas.clipRect(Rect.fromLTRB(to.left - room, to.top, to.right + room, to.bottom));
+          paint.shader = shader;
+          // Triangles can only be dyed darker. What makes a white shirt whiter
+          // than the picture of it goes on top.
+          final (r, g, b) = dye ?? (1.0, 1.0, 1.0);
+          double upTo1(double v) => v.clamp(0, 1).toDouble();
+          for (final (k, blend) in [((r, g, b), BlendMode.srcOver), ((r - 1, g - 1, b - 1), BlendMode.plus)]) {
+            if (max(k.$1, max(k.$2, k.$3)) <= 0) continue;
+            final triangles = bent(Color.from(alpha: 1, red: upTo1(k.$1), green: upTo1(k.$2), blue: upTo1(k.$3)));
+            canvas.drawVertices(triangles, BlendMode.modulate, paint..blendMode = blend);
+            triangles.dispose();
+          }
+          paint.blendMode = BlendMode.srcOver;
           paint.shader = null;
           shader.dispose();
         }
         canvas.restore();
       }
     }
-    bent?.dispose();
   }
 
   /// How far below the floor the pictures of a model go, in metres.

@@ -299,8 +299,10 @@ class Bend {
 
   /// Triangles that carry pixels of the unbent picture to where they go when
   /// the model is turned by [angle]. [x0], [floor] and [scale] place the model:
-  /// its middle, height 0 and pixels to the metre.
-  Vertices mesh(double angle, {required double x0, required double floor, required double scale}) {
+  /// its middle, height 0 and pixels to the metre. Give the result the colour to
+  /// dye the picture with, by [BlendMode.modulate]: phones (Impeller) ignore a
+  /// paint's colour filter on triangles.
+  Vertices Function(Color) mesh(double angle, {required double x0, required double floor, required double scale}) {
     final (:from, :to) = points(angle, x0: x0, floor: floor, scale: scale);
     final rows = _rows.length + 2;
     final corners = Uint16List((rows - 1) * (across - 1) * 6);
@@ -313,7 +315,13 @@ class Bend {
         }
       }
     }
-    return Vertices.raw(VertexMode.triangles, to, textureCoordinates: from, indices: corners);
+    return (dye) => Vertices.raw(
+          VertexMode.triangles,
+          to,
+          textureCoordinates: from,
+          indices: corners,
+          colors: Int32List(to.length ~/ 2)..fillRange(0, to.length ~/ 2, dye.toARGB32()),
+        );
   }
 
   /// The corners of those triangles, [across] in a row from the feet up.
