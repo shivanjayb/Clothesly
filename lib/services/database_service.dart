@@ -30,6 +30,14 @@ class DatabaseService {
   /// Keeps the phone and the account the same from now on.
   static void start() => Sync.start(first: _moveGuest);
 
+  /// Whether a guest kept something on this phone, and nobody was just signed out.
+  static Future<bool> guestIsHere() async {
+    if (isSignedIn) return false;
+    final it = await Sync.current();
+    return !Sync.state.value.signedOut &&
+        (it.rows('clothes').isNotEmpty || it.rows('saved_looks').isNotEmpty || it.rows('profiles').first.length > 1);
+  }
+
   // ─── Profile Logic ─────────────────────────────────────────────────────────
 
   /// The user's profile. [fresh] waits for the account's own copy when online.

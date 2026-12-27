@@ -32,11 +32,13 @@ Future<void> main() async {
   });
   // Flutter web keeps its accessibility tree off unless asked; screen readers need it.
   if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
-  runApp(const ClotheslyApp());
+  runApp(ClotheslyApp(guest: await DatabaseService.guestIsHere()));
 }
 
 class ClotheslyApp extends StatelessWidget {
-  const ClotheslyApp({super.key});
+  /// A guest who kept something on this phone goes straight back to it.
+  final bool guest;
+  const ClotheslyApp({super.key, this.guest = false});
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +48,7 @@ class ClotheslyApp extends StatelessWidget {
       title: 'Clothesly',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
-      home: session != null ? const MainShell() : const SignInScreen(),
+      home: session != null || guest ? const MainShell() : const SignInScreen(),
     );
   }
 }

@@ -360,6 +360,7 @@ void main() {
       expect((await db.getLooks()).single.name, 'Monday');
       expect((await db.getAbout()).job, 'Teacher');
       expect(server.log, isEmpty);
+      expect(await DatabaseService.guestIsHere(), isTrue);
       await db.deleteLook((await db.getLooks()).single.id);
       await db.deleteCloth(kept['id'] as String);
       await OwnPhotos.delete(kept['image_url'] as String);

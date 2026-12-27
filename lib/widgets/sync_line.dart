@@ -16,43 +16,41 @@ class _QuietLine extends StatelessWidget {
   const _QuietLine(this.icon, this.text, {required this.actions});
 
   @override
-  Widget build(BuildContext context) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(icon, size: 16, color: AppColors.inkSecondary),
-          ),
-          const SizedBox(width: Space.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(liveRegion: true, child: Text(text, style: AppText.footnote())),
-                Wrap(
-                  spacing: Space.xl,
-                  children: [
-                    for (final (label, onTap) in actions)
-                      Pressable(
-                        onTap: onTap,
-                        semanticLabel: label,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: 1,
-                            heightFactor: 1,
-                            child: Text(label, style: AppText.footnote(color: AppColors.accent, weight: FontWeight.w700)),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
+  Widget build(BuildContext context) {
+    final buttons = [
+      for (final (label, onTap) in actions)
+        Pressable(
+          onTap: onTap,
+          semanticLabel: label,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(label, style: AppText.footnote(color: AppColors.accent, weight: FontWeight.w700)),
             ),
           ),
-        ],
-      );
+        ),
+    ];
+    final words = Semantics(liveRegion: true, child: Text(text, style: AppText.footnote()));
+    // Beside the words when both have room.
+    final beside = actions.length == 1 && MediaQuery.textScalerOf(context).scale(10) <= 12;
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: AppColors.inkSecondary),
+        const SizedBox(width: Space.sm),
+        Expanded(
+          child: beside
+              ? words
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [words, Wrap(spacing: Space.xl, children: buttons)],
+                ),
+        ),
+        if (beside) ...[const SizedBox(width: Space.lg), ...buttons],
+      ],
+    );
+  }
 }
 
 /// Says when something is only on this phone, and why. Shows nothing while the
