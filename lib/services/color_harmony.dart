@@ -15,6 +15,13 @@ const _everyday = <String, (Color, bool)>{
   'orange': (Color(0xFFD9813F), false), 'yellow': (Color(0xFFDDB341), false), 'purple': (Color(0xFF7E5FA8), false), //
 };
 
+/// Everyday colors that fill the gaps between the palette's, by the names
+/// [swatchIn] reads back.
+final everydayColours = <Swatch>[
+  for (final n in const ['gray', 'beige', 'brown', 'turquoise', 'blue', 'green', 'red', 'pink', 'orange', 'yellow', 'purple'])
+    (name: n[0].toUpperCase() + n.substring(1), color: _everyday[n]!.$1, quiet: _everyday[n]!.$2),
+];
+
 /// The color in a garment's name, or null when it doesn't say.
 Swatch? swatchIn(String garment) {
   if (styleColorIn(garment) case final c?) return swatchOf(c);
