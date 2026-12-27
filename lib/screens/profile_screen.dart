@@ -541,6 +541,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 title: 'Privacy policy',
                 onTap: () => launchUrl(Uri.parse(privacyPolicyUrl), mode: LaunchMode.externalApplication),
               ),
+              // The licenses of the font, the models and the code ask to be shown in the app.
+              ListRow(title: 'Licenses', onTap: () => showLicensePage(context: context, applicationName: 'Clothesly')),
               if (signedIn) ...[
                 ListRow(title: _signingOut ? 'Signing out…' : 'Sign out', titleColor: AppColors.danger, onTap: _signOut),
                 ListRow(
