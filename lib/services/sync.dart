@@ -34,7 +34,8 @@ typedef SyncState = ({int waiting, int refused, bool failing, bool signedOut});
 /// - Changes are per field. A new name here and a heart there are both kept.
 /// - For one field the later edit wins. The database notes when each field
 ///   changed (`edited_at`); without that column, the edit that arrives last wins.
-///   A piece's picture and its credit count as one field.
+///   A piece's picture and its credit count as one field; each setting of the
+///   3D model counts as its own.
 /// - Deleting wins over editing.
 ///
 /// Without an account the id is [guest], and the phone's copy is all there is.
@@ -108,7 +109,9 @@ class Sync {
   // ─── Changes ───────────────────────────────────────────────────────────────
 
   static Json add(String table, List<Json> rows) => {'do': 'add', 'in': table, 'id': rows.first['id'], 'rows': rows};
-  static Json edit(String table, String id, Json set) => {'do': 'edit', 'in': table, 'id': id, 'set': set};
+  /// [model] says which settings of the 3D model in [set] are new; null took one away.
+  static Json edit(String table, String id, Json set, {Json? model}) =>
+      {'do': 'edit', 'in': table, 'id': id, 'set': set, 'model': ?model};
   static Json remove(String table, String id) => {'do': 'remove', 'in': table, 'id': id};
   static Json addPhoto(String path) => {'do': 'photo', 'in': 'photos', 'id': path};
   static Json removePhoto(String path) => {'do': 'unphoto', 'in': 'photos', 'id': path};
@@ -193,6 +196,10 @@ class Sync {
       _unsaved.removeAll(ops);
     }
     ops.forEach(_replaceOlder);
+    // Or there would be nothing to show it on once it is sent.
+    for (final op in ops) {
+      if (tables.contains(op['in']) && !loaded(op['in'] as String)) _load(op['in'] as String);
+    }
     if (!wait || _failures > 0 || _paused) {
       unawaited(_work());
       return;
@@ -247,8 +254,11 @@ class Sync {
       final same = c['id'] == op['id'];
       final pointless = switch ((op['do'], c['do'])) {
         ('edit', 'edit') when same => () {
-            final set = c['set'] as Map;
-            (op['set'] as Map).keys.forEach(set.remove);
+            final set = c['set'] as Map, now = op['set'] as Map;
+            if (set['model'] case final Map all when now.containsKey('model')) {
+              op['model'] = {...?(c['model'] ?? all) as Map?, ...?op['model'] as Map?};
+            }
+            now.keys.forEach(set.remove);
             return set.isEmpty;
           }(),
         ('remove', 'edit') => same,
@@ -670,23 +680,33 @@ class Sync {
           if (e.code != '23505') rethrow; // it arrived earlier; only the answer was lost
         }
       case 'edit':
-        final set = <String, dynamic>{...change['set'] as Map};
+        final set = <String, dynamic>{...change['set'] as Map}..remove(_modelHere);
+        final settings = set.containsKey('model') ? change['model'] as Map? : null;
         final made = DateTime.parse(change['at'] as String);
         Map? edited; // when each field was, as the account knows it
         String? lost; // our picture, when theirs is the later one
         String? theirs; // the picture there now, which another phone may have taken
         final old = DateTime.now().difference(made).inSeconds.abs() > 60;
-        if (old || set.containsKey('image_url')) {
+        if (old || settings != null || set.containsKey('image_url')) {
           final now = await _client.from(table).select().eq('id', row).retry(enabled: false).maybeSingle().timeout(rowLimit);
           if (now == null) throw const _Gone();
           theirs = now['image_url'] as String?;
           if (now['edited_at'] case final Map times when old) edited = times;
           final rows = _base[table] ?? const <Json>[];
           final at = rows.indexWhere((r) => r['id'] == row);
+          bool later(String field) => at >= 0 && (DateTime.tryParse('${edited?[field]}')?.isAfter(made) ?? false);
+          if (now['model'] case final Map all when settings != null) {
+            final before = at < 0 ? null : rows[at]['model'] as Map?;
+            set['model'] = <String, dynamic>{
+              ...all,
+              for (final MapEntry(:key, :value) in settings.entries)
+                if (!later('model') || all[key] == before?[key]) key: value,
+            }..removeWhere((_, v) => v == null);
+          }
           // Changed since, and not by this phone: that edit is the later one.
           if (edited != null && at >= 0) {
             set.removeWhere((field, _) =>
-                (DateTime.tryParse('${edited![field]}')?.isAfter(made) ?? false) && jsonEncode(now[field]) != jsonEncode(rows[at][field]));
+                later(field) && (field != 'model' || settings == null) && jsonEncode(now[field]) != jsonEncode(rows[at][field]));
             if (change['set']['image_url'] case final String mine when !set.containsKey('image_url')) {
               set
                 ..remove('image_credit')

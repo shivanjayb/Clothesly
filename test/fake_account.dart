@@ -27,6 +27,7 @@ class FakeAccount {
 
   bool online = true;
   bool notesEdits = true; // whether the `edited_at` migration was applied
+  bool hasModel = true; // whether the 3D model's column was added
   bool sessionEnded = false; // the refresh token no longer works
   int loseAnswers = 0; // how many of the next changes are done, but not heard of
   Duration delay = Duration.zero;
@@ -138,6 +139,7 @@ class FakeAccount {
       case 'PATCH':
         for (final row in found) {
           final set = (jsonDecode(request.body) as Map).cast<String, dynamic>();
+          if (!hasModel && set.containsKey('model') || set.containsKey('model_only_here')) return json({'code': 'PGRST204', 'message': 'no such column'}, 400);
           final times = set.remove('edited_at') as Map?, before = {...?row['edited_at'] as Map?};
           if (times != null && !notesEdits) return json({'code': 'PGRST204', 'message': 'no such column'}, 400);
           final changed = {for (final MapEntry(:key, :value) in set.entries) if (jsonEncode(row[key]) != jsonEncode(value)) key: value};
