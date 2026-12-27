@@ -102,6 +102,9 @@ class _Day {
     return f;
   }
 
+  /// Whether the air and the rain now are what a look is for, as it is.
+  bool wearable(CatalogLook l) => feels >= l.low && feels < l.high && !(wet && l.rain == 0);
+
   /// How well a look suits the person, the weather's finer points and the day.
   double worth(CatalogLook l) {
     var s = 0.7 * _daily('${date.year}-${date.month}-${date.day} ${occasion?.name} ${l.id}');
@@ -120,18 +123,26 @@ class _Day {
     return s;
   }
 
-  /// Shoes someone's work calls for more than the ones in [l], if they go with it.
-  CatalogGarment? shoesForWork(CatalogLook l, Iterable<CatalogGarment> all) {
-    if (occasion != Occasion.office && occasion != Occasion.everyday) return null;
-    final now = l.worn.where((g) => g.type == 'Shoes').firstOrNull;
-    if (now == null || l.worn.any((g) => g.type == 'Dress' || RegExp('short|skirt').hasMatch(g.name))) return null;
+  /// Shoes that go with [l] and that someone's work calls for more than its own,
+  /// or, when the look is for [now], ones to wear when the ground spoils its own.
+  CatalogGarment? betterShoes(CatalogLook l, Iterable<CatalogGarment> all, {required bool now}) {
+    final own = l.worn.where((g) => g.type == 'Shoes').firstOrNull;
+    if (own == null || l.place != null) return null;
+    final legs = l.worn.any((g) => g.type == 'Dress' || RegExp('short|skirt').hasMatch(g.name));
     int weigh(CatalogGarment g) => guide.suitsWork(g.name, g.type) ? guide.weigh(g.name, g.type) : 0;
-    final better = [
+    final right = [
       for (final g in all)
-        if (g.type == 'Shoes' && weigh(g) > weigh(now) + 2 && (g.who == 'all' || (g.who == 'women') == l.womens))
-          if (g.places.isEmpty && feels >= g.low && feels < 28 && !(wet && g.rain == 0) && !(!wet && _foulWeather.hasMatch(g.name)) && suits(g))
+        if (g.type == 'Shoes' && (g.who == 'all' || (g.who == 'women') == l.womens))
+          if (g.places.isEmpty && feels >= g.low && !(wet && g.rain == 0) && !(!wet && _foulWeather.hasMatch(g.name)) && suits(g))
             if (l.body.every((b) => (b.formality - g.formality).abs() <= 1 && b.vibes.intersection(g.vibes).isNotEmpty)) g,
     ];
+    var better = [
+      if ((occasion == Occasion.office || occasion == Occasion.everyday) && !legs && feels < 28)
+        for (final g in right) if (weigh(g) > weigh(own) + 2) g,
+    ];
+    if (better.isEmpty && now && occasion != Occasion.workout && !suits(own)) {
+      better = [for (final g in right) if (feels < g.high && (legs || !g.name.contains('knee-high'))) g];
+    }
     return better.isEmpty ? null : better[(_daily(l.id) * better.length).floor() % better.length];
   }
 
@@ -165,7 +176,7 @@ class Stylist {
 
   OutfitCatalog get _all => _catalog ?? OutfitCatalog.current;
 
-  ({List<Object?> of, List<CatalogLook> looks})? _last;
+  final _last = <bool, ({List<Object?> of, List<CatalogLook> looks})>{}; // by womenswear or not
 
   /// Load the catalog before the first call: `await OutfitCatalog.load()`.
   RecommendationResult suggest({
@@ -188,9 +199,10 @@ class Stylist {
     final turn = wears == Wears.both ? shuffle ~/ 2 : shuffle;
 
     // Walking on to the next outfit asks for the same list again and again.
-    final of = [_all, weather, occasion, style, about, sensitivity, womens, RecentLooks.dayOf(day.date)];
-    if (_last == null || !of.indexed.every((e) => _last!.of[e.$1] == e.$2)) _last = (of: of, looks: _lineUp(day, womens));
-    final looks = _last!.looks;
+    final of = [_all, weather, occasion, style, about, sensitivity, RecentLooks.dayOf(day.date)];
+    var last = _last[womens];
+    if (last == null || !of.indexed.every((e) => last!.of[e.$1] == e.$2)) last = _last[womens] = (of: of, looks: _lineUp(day, womens));
+    final looks = last.looks;
     if (looks.isEmpty) throw StateError('The outfit collection has not been loaded.');
     return _explain(looks[turn % looks.length], day, photos: photos, shuffle: shuffle, useCelsius: useCelsius);
   }
@@ -256,12 +268,19 @@ class Stylist {
     final traditional = _inTurn([
       for (final place in places)
         _ranked(
-          [for (final l in _all.looks) if (l.womens == womens && l.place == place && l.occasions.contains(o)) l],
+          [
+            for (final l in _all.looks)
+              if (l.womens == womens && l.place == place && l.occasions.contains(o) && (!strict || day.wearable(l))) l,
+          ],
           // Best known first, unless the weather or the last days speak against it.
           (l, i) => day.fault(l) + 0.5 * i + (day.recent.daysSince(l.id, day.date) == null ? 0 : 1.2),
         ),
     ]);
-    return _inTurn([traditional, modern]);
+    // Folk dress is for a guest whose own it is.
+    final local = Tradition.near(country: here.country, region: here.region);
+    final modernFirst = o == Occasion.wedding && (local?.forFolkDays ?? false) &&
+        Tradition.named(day.about?.ethnicity, country: here.country) == null;
+    return _inTurn(modernFirst ? [modern, traditional] : [traditional, modern]);
   }
 
   static List<CatalogLook> _ranked(List<CatalogLook> looks, double Function(CatalogLook, int) cost) {
@@ -351,9 +370,9 @@ class Stylist {
   /// The look in the colors that suit someone best. It keeps the catalog's own
   /// colors unless their palette, strong sun or a photo speaks for others that
   /// go together just as well.
-  List<CatalogPiece> _dye(CatalogLook look, _Day day, OutfitPhotos photos) {
+  List<CatalogPiece> _dye(CatalogLook look, _Day day, OutfitPhotos photos, {bool now = false}) {
     final pieces = [...look.pieces];
-    if (day.shoesForWork(look, _all.garments.values) case final g?) {
+    if (day.betterShoes(look, _all.garments.values, now: now) case final g?) {
       final at = pieces.indexWhere((p) => p.garment.type == 'Shoes');
       final was = pieces[at].color;
       pieces[at] = (garment: g, color: g.colors.contains(was) ? was : g.colors.firstOrNull);
@@ -378,7 +397,7 @@ class Stylist {
       return has.isEmpty || has.contains(c.name) ? 0 : -0.4;
     }
 
-    final guests = day.occasion == Occasion.wedding && look.womens && look.place == null;
+    final guests = day.occasion == Occasion.wedding && look.womens;
     final small = {for (final p in pieces) if (p.garment.type == 'Accessory') ?p.color};
     final legsColors = base.isEmpty
         ? const <StyleColor?>[null]
@@ -386,7 +405,8 @@ class Stylist {
     (double, StyleColor, StyleColor?)? best;
     for (final c in shared(lead)) {
       final own = c == pieces[leads].color;
-      if (guests && !own && const {'White', 'Cream', 'Stone'}.contains(c.name)) continue; // left to the couple
+      // Left to the couple, and in many places to mourning.
+      if (guests && !own && (look.place == null ? const {'White', 'Cream', 'Stone'} : const {'White', 'Black'}).contains(c.name)) continue;
       var s = shown(lead, c) + (own ? 0.25 : 0) + 0.5 * _daily('${day.date.day} ${look.id} ${c.name}');
       if (palette != null) {
         final at = palette.wear.indexOf(c);
@@ -469,7 +489,7 @@ class Stylist {
         : ' ${c.name} suits your ${style!.undertone!.label.toLowerCase()} undertone.';
     String cutWhy(CatalogGarment g) => day.cutToAskFor(g) == null ? '' : ' ${_upper(fit!.why)}.';
 
-    final pieces = _dye(look, day, photos);
+    final pieces = _dye(look, day, photos, now: true);
     final worn = [for (final p in pieces) if (p.garment.type != 'Accessory') p];
     final layers = [for (final p in worn) if (p.garment.type == 'Outerwear') p];
     final shoes = worn.where((p) => p.garment.type == 'Shoes').firstOrNull;
@@ -487,7 +507,7 @@ class Stylist {
           garment,
           color,
           i == 0
-              ? '${theirs ? 'Traditional dress from ${look.place}, the background you told us about.' : 'Traditional dress in ${look.place}, right for a ${occasion.label.toLowerCase()} here.'}'
+              ? '${theirs ? 'Traditional dress from ${look.place}, the background you told us about.' : 'Traditional dress from ${look.place}.'}'
                   '${flatters(color)}'
               : 'Goes with it in ${look.place}.',
         );
@@ -611,7 +631,7 @@ class Stylist {
         if (local)
           theirs
               ? 'It follows the traditional dress of ${look.place}, the background you told us about. Ask for another outfit to see a modern one.'
-              : 'It follows what people wear in ${look.place}. Ask for another outfit to see a modern one.',
+              : 'It follows the traditional dress of ${look.place}. Ask for another outfit to see a modern one.',
         if (!local && warmer != null) 'It warms up to ${at(warmer)}.',
         ?harmony?.why,
         if (palette != null) palette.why,

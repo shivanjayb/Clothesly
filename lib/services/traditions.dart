@@ -9,6 +9,14 @@ class Tradition {
       : countries = country.split('|').toSet(),
         _people = RegExp('\\b($people)\\b');
 
+  /// Where this is dress for folk days and stages, and guests at a wedding wear
+  /// a suit or a dress.
+  bool get forFolkDays => _folkDays.contains(place);
+  static const _folkDays = {
+    'Austria', 'Ukraine', 'Romania', 'Greece', 'Andalusia', 'Russia', 'Georgia', 'Turkey', 'Kazakhstan', 'Peru', //
+    'Ecuador', 'Colombia', 'Venezuela', 'Panama', 'Cuba', 'Chile', 'Argentina',
+  };
+
   static Iterable<String> get places => _all.map((t) => t.place);
 
   /// The closest match for a place: its region first, then its country.

@@ -3,7 +3,8 @@
 #
 # Pieces, one to a line: name | type | who | from..to | material | colors | flags
 #   type   T worn on the body, S shoes, X everything else
-#   colors - when the color is part of the tradition
+#   colors - when the color is part of the tradition. No white or black where
+#          that is for the couple or for mourning, such as a kimono
 #   A name that starts with a place or a people keeps its capital.
 #
 # Looks, one to a line: = place | who | pieces, in the order they are told
@@ -50,7 +51,7 @@ muga silk kurta | T | M | 14..34 | muga silk | - |
 mekhela chador | T | W | 18..60 | cotton silk | - |
 muga silk mekhela chador | T | W | 14..34 | muga silk | - |
 Chikankari kurta | T | M | 22..60 | cotton | WH PB SA CR LA |
-Chikankari anarkali | T | W | 22..60 | cotton | WH RO SA PB LA |
+Chikankari anarkali | T | W | 22..60 | cotton | RO SA PB LA |
 sherwani | T | M | 4..28 | brocade | CR NA BU EM |
 Banarasi silk saree | T | W | 10..32 | silk | BU EM PL NA RO MU |
 gharara suit | T | W | 14..34 | silk | EM RO MU TE |
@@ -98,14 +99,14 @@ Afghan firaq partug | T | W | 14..32 | velvet and cotton | - |
 
 # East and Southeast Asia
 kimono with hakama | T | M | 6..26 | silk | - |
-kimono | T | W | 8..26 | silk | PL RO WH BK | photo=kimono
+kimono | T | W | 8..26 | silk | PL RO | photo=kimono
 homongi kimono | T | W | 8..26 | silk | RO SA PB LA |
 cotton yukata | T | A | 24..60 | cotton | NA WH PB |
 hanbok jeogori and baji | T | M | 6..26 | silk | - |
 hanbok jeogori and chima | T | W | 6..26 | silk | - | photo=hanbok jeogori and chima
-ramie hanbok | T | A | 24..60 | ramie | WH PB SA RO |
+ramie hanbok | T | A | 24..60 | ramie | PB SA RO |
 ao dai tunic | T | M | 16..34 | silk | - | photo=ao dai tunic
-ao dai | T | W | 18..60 | silk | WH RO BK | photo=ao dai
+ao dai | T | W | 18..60 | silk | RO TE BU | photo=ao dai
 velvet ao dai | T | W | 10..22 | velvet | BU EM PL NA |
 Raj pattern jacket | T | M | 18..60 | cotton | - |
 chong kraben | T | M | 20..60 | silk | - |
@@ -126,7 +127,7 @@ Maria Clara gown | T | W | 18..60 | cotton and lace | - |
 Tang jacket | T | M | 12..26 | silk brocade | BU NA BK EM |
 padded silk Tang jacket | T | A | -6..12 | padded silk | BU NA BK |
 changshan robe | T | M | 8..26 | silk | NA BK CH |
-qipao | T | W | 18..34 | silk | BU EM NA RO BK |
+qipao | T | W | 18..34 | silk | BU EM NA RO |
 velvet qipao | T | W | 6..20 | velvet | BU EM NA PL |
 hanfu ruqun | T | W | 16..32 | silk gauze | - |
 sampot chang kben | T | M | 20..60 | silk | - |
@@ -231,6 +232,7 @@ guayabera shirt | T | M | 22..60 | linen cotton | - |
 charro suit | T | M | 6..28 | wool and suede | - |
 embroidered huipil | T | W | 18..60 | cotton | - |
 China Poblana dress | T | W | 18..60 | cotton | - |
+white bayeta shirt | T | M | -6..20 | handwoven wool | - |
 Andean wool poncho | T | M | -4..18 | alpaca wool | - |
 Andean pollera skirt and jacket | T | W | 2..22 | wool | - |
 Otavalo blue poncho | T | M | 4..24 | wool | - |
@@ -243,6 +245,7 @@ joropo dress | T | W | 20..60 | cotton | - |
 Panamanian montuno shirt | T | M | 22..60 | cotton | - |
 Panamanian pollera | T | W | 20..60 | fine cotton | - |
 bata cubana dress | T | W | 22..60 | cotton | - |
+white huaso shirt | T | M | 4..30 | cotton | - |
 huaso chamanto | T | M | 4..22 | silk and wool | - |
 huasa dress | T | W | 16..34 | cotton | - |
 bombachas de campo | T | M | 6..30 | cotton | - |
@@ -616,7 +619,7 @@ woven clutch | X | W | -40..60 | woven fiber | - |
 = Mexico | M | charro suit, wide sombrero, charro boots
 = Mexico | W | embroidered huipil, rebozo shawl, leather huaraches
 = Mexico | W | China Poblana dress, rebozo shawl, leather shoes
-= Peru | M | Andean wool poncho, dark trousers, chullo, leather shoes
+= Peru | M | Andean wool poncho, white bayeta shirt, dark trousers, chullo, leather shoes
 = Peru | W | Andean pollera skirt and jacket, lliclla shawl, montera hat, leather shoes
 = Ecuador | M | Otavalo blue poncho, white collarless shirt, white cotton trousers, felt fedora, fiber espadrilles
 = Ecuador | W | Otavalo blouse and anaco, embroidered shawl, gold beads, fiber espadrilles
@@ -629,7 +632,7 @@ woven clutch | X | W | -40..60 | woven fiber | - |
 = Panama | W | Panamanian pollera, tembleques hair flowers, velvet slippers
 = Cuba | M | guayabera shirt, linen trousers, leather shoes
 = Cuba | W | bata cubana dress, gold jewelry, heeled sandals
-= Chile | M | huaso chamanto, dark trousers, chupalla hat, huaso boots
+= Chile | M | huaso chamanto, white huaso shirt, dark trousers, chupalla hat, huaso boots
 = Chile | W | huasa dress, leather shoes
 = Argentina | M | bombachas de campo, white cotton shirt, gaucho belt, fiber espadrilles
 = Argentina | W | paisana dress, embroidered shawl, leather shoes

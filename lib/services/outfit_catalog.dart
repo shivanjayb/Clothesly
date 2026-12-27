@@ -187,11 +187,10 @@ class OutfitCatalog {
         await LocalStore.write(_store, fresh);
       }
       await LocalStore.write(_checked, time);
-    } on PostgrestException {
+    } catch (e) {
+      if (e is! PostgrestException && e is! FormatException) return; // no connection
       // The server answered, but not with a catalog. Ask again tomorrow.
       await LocalStore.write(_checked, time).onError((_, _) {});
-    } catch (_) {
-      return;
     }
   }
 

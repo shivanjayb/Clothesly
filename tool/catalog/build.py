@@ -104,7 +104,8 @@ def read_traditions(garments):
         if high - low < 6: sys.exit(f"{place}: {', '.join(g['name'] for g in pieces)} only suit {low}..{high}")
         picks, taken = [], random.Random(place + who + pieces[0]['id'])
         for g in pieces:
-            c = taken.choice(g['colors']) if g['colors'] and g['type'] == 'Traditional' and not any(p[1] for p in picks) else None
+            mine = [c for c in g['colors'] if who == 'M' or c not in ('White', 'Black')]  # left to the couple, and to mourning
+            c = taken.choice(mine or g['colors']) if g['colors'] and g['type'] == 'Traditional' and not any(p[1] for p in picks) else None
             picks.append((g['id'], c or (g['colors'][0] if g['colors'] else None)))
         looks.append(dict(
             id=mark(place, who, [g['id'] for g in pieces]), name=f"{upper(pieces[0]['name'])} from {place}",

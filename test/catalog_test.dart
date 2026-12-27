@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shivanjay/services/ai_service.dart';
 import 'package:shivanjay/services/avoid_rules.dart';
 import 'package:shivanjay/services/catalog.dart';
 import 'package:shivanjay/services/color_harmony.dart';
@@ -118,6 +119,7 @@ void main() {
     test('a piece whose name gives no color is drawn in its usual one', () {
       expect(garmentColor('foustanella', 'Traditional').computeLuminance(), greaterThan(0.7));
       expect(garmentColor('embroidered abaya', 'Traditional').computeLuminance(), lessThan(0.05));
+      expect(garmentColor('dark trousers', 'Traditional').computeLuminance(), lessThan(0.05));
       expect(garmentColor('gold bangles', 'Accessory'), garmentColor('kundan jewelry', 'Accessory'));
       expect(garmentColor('Navy pakol', 'Accessory'), garmentColor('Navy suit', 'Top')); // its name goes first
     });
@@ -243,6 +245,15 @@ void main() {
       expect(await LocalStore.read('catalog'), isNull);
     });
 
+    test('is not fetched again and again when it is broken', () async {
+      final broken = _Tables({'version': 9, 'garments': json['garments'], 'outfits': <Map<String, dynamic>>[]});
+      await OutfitCatalog.refresh(broken, now: day);
+      await OutfitCatalog.refresh(broken, now: day.add(const Duration(hours: 1)));
+      expect(broken.read, 1);
+      await OutfitCatalog.refresh(broken, now: day.add(const Duration(hours: 25)));
+      expect(broken.read, 2);
+    });
+
     test('is not missed when there are no tables, or no connection', () async {
       final none = _Tables(json, error: const PostgrestException(message: 'no such table', code: 'PGRST205'));
       await OutfitCatalog.refresh(none, now: day);
@@ -305,6 +316,58 @@ void main() {
       expect(first(tomorrow).toSet().intersection(today.toSet()), isEmpty);
       expect(recent.today(today.first!, tomorrow), isFalse);
       expect(recent.daysSince(today.first!, day.add(const Duration(days: 20))), isNull);
+    });
+
+    test('called right for today are, traditional ones too', () {
+      final stylist = Stylist(catalog: catalog);
+      for (final (country, temp) in [('India', 41.0), ('India', 2.0), ('Norway', 28.0), ('Japan', 33.0), ('India', 30.0)]) {
+        final right = stylist.browse(weather: _weather(temp, country: country), occasion: Occasion.wedding, now: day);
+        for (final l in right.where((l) => l.place != null)) {
+          expect(temp >= l.low && temp < l.high, isTrue, reason: '${words(l)} for ${l.low} to ${l.high}, at $temp');
+        }
+        if (temp == 30) expect(right.where((l) => l.place == 'India'), isNotEmpty);
+      }
+      final wet = stylist.browse(weather: _weather(26, sky: 'Rain', country: 'Fiji'), occasion: Occasion.wedding, now: day);
+      expect(wet.where((l) => l.place != null && l.rain == 0), isEmpty);
+    });
+
+    test('never put smooth soles on snow while other shoes go with the look', () {
+      final weather = _weather(-2, sky: 'Snow');
+      for (final o in [Occasion.wedding, Occasion.formal, Occasion.party]) {
+        final rules = AvoidRules.of(weather: weather, feels: -2, occasion: o);
+        for (final gender in [Gender.man, Gender.woman]) {
+          for (var i = 0; i < 12; i++) {
+            final result = Stylist(catalog: catalog)
+                .suggest(weather: weather, occasion: o, about: AboutYou(gender: gender), shuffle: i, now: day);
+            for (final item in result.items) {
+              expect(rules.all.where((r) => r.firm && r.hits(item)), isEmpty, reason: '${item['name']} for ${o.name}, number $i');
+            }
+          }
+        }
+      }
+    });
+
+    test('say of local dress only what is true, and leave folk dress to its own days', () {
+      RecommendationResult ask(String country, int shuffle, {Occasion occasion = Occasion.wedding, String? ethnicity}) => Stylist(catalog: catalog)
+          .suggest(weather: _weather(22, country: country), occasion: occasion, shuffle: shuffle, now: day,
+              about: AboutYou(gender: Gender.man, ethnicity: ethnicity));
+      String? place(RecommendationResult r) => catalog.looks.firstWhere((l) => l.id == r.look).place;
+      // Nobody goes to a wedding in Athens in a foustanella because it's the custom for guests.
+      expect((place(ask('Greece', 0)), place(ask('Greece', 1))), (null, 'Greece'));
+      expect(place(ask('Greece', 0, ethnicity: 'Greek')), 'Greece'); // unless it is theirs
+      expect(place(ask('India', 0)), 'India');
+      final greek = ask('Greece', 1);
+      expect('${greek.reasoning} ${greek.reasons.join(' ')}', isNot(contains(RegExp('what people wear|right for a'))));
+    });
+
+    test('leave white and black to others at a wedding, in traditional dress too', () {
+      for (final l in looks.where((l) => l.womens && l.place != null && l.occasions.contains(Occasion.wedding))) {
+        for (var d = 1; d < 6; d++) {
+          final items = Stylist(catalog: catalog).wear(l, weather: _weather(22), occasion: Occasion.wedding, now: DateTime(2026, 5, d));
+          expect(items.where((i) => Catalog.typeOf(i) == 'Traditional' && RegExp('^(White|Black) (?!silk blouse)').hasMatch('${i['name']}')), isEmpty,
+              reason: words(l));
+        }
+      }
     });
 
     test('can be browsed by plan, weather and place', () {
