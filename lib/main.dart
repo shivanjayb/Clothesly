@@ -1,8 +1,9 @@
-import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry, kIsWeb;
+import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry, kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'services/auth_service.dart';
+import 'services/reminder.dart';
 import 'theme/app_theme.dart';
 import 'screens/signin_screen.dart';
 import 'screens/home_screen.dart';
@@ -10,18 +11,15 @@ import 'screens/forecast_screen.dart';
 import 'screens/wardrobe_screen.dart';
 import 'screens/profile_screen.dart';
 import 'widgets/bottom_nav.dart';
+import 'widgets/broken.dart';
 import 'widgets/showroom.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
-  // Initialize Supabase
-  await Supabase.initialize(
-    url: supabaseUrl,
-    anonKey: supabaseKey,
-  );
+  // While developing, Flutter's own red box says more.
+  if (!kDebugMode) ErrorWidget.builder = (_) => const BrokenPart();
 
   SystemChrome.setSystemUIOverlayStyle(AppTheme.systemBars);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -30,11 +28,23 @@ Future<void> main() async {
   });
   // Flutter web keeps its accessibility tree off unless asked; screen readers need it.
   if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
-  runApp(const ClotheslyApp());
+  await _open();
+}
+
+/// Reads who is signed in from this phone, so it also works offline.
+Future<void> _open() async {
+  try {
+    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
+  } catch (_) {
+    return runApp(BrokenStart(onRetry: _open));
+  }
+  runApp(ClotheslyApp(fromReminder: await Reminder.wasTapped()));
 }
 
 class ClotheslyApp extends StatelessWidget {
-  const ClotheslyApp({super.key});
+  /// The morning reminder opened the app, so a guest goes to Today too.
+  final bool fromReminder;
+  const ClotheslyApp({super.key, this.fromReminder = false});
 
   @override
   Widget build(BuildContext context) {
@@ -44,50 +54,90 @@ class ClotheslyApp extends StatelessWidget {
       title: 'Clothesly',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
-      home: session != null ? const MainShell() : const SignInScreen(),
+      restorationScopeId: 'app',
+      home: session != null || fromReminder ? MainShell(fromReminder: fromReminder) : const SignInScreen(),
     );
   }
 }
 
 /// Main navigation shell that holds the bottom-nav tabs.
 class MainShell extends StatefulWidget {
-  const MainShell({super.key});
+  final bool fromReminder;
+  const MainShell({super.key, this.fromReminder = false});
 
   @override
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
-  NavTab _activeTab = NavTab.home;
+class _MainShellState extends State<MainShell> with RestorationMixin {
+  // Phones close apps to free memory; this comes back to the tab that was open.
+  final _tab = RestorableEnum<NavTab>(NavTab.home, values: NavTab.values);
+  NavTab get _activeTab => _tab.value;
+
+  @override
+  String get restorationId => 'tabs';
+
+  @override
+  void restoreState(RestorationBucket? old, bool first) {
+    registerForRestoration(_tab, 'tab');
+    if (first && widget.fromReminder) _tab.value = NavTab.home;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    Reminder.onTap(_openToday);
+  }
+
+  @override
+  void dispose() {
+    _tab.dispose();
+    super.dispose();
+  }
+
+  /// From wherever they left the app.
+  void _openToday() {
+    if (!mounted) return; // signed out since
+    final here = ModalRoute.of(context);
+    Navigator.of(context).popUntil((route) => route == here || route.isFirst);
+    _onNavTap(NavTab.home);
+  }
 
   void _onNavTap(NavTab tab) {
-    setState(() => _activeTab = tab);
+    setState(() => _tab.value = tab);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
-      extendBody: true,
-      resizeToAvoidBottomInset: false,
-      body: Showroom(
-        child: AnimatedSwitcher(
-          duration: Motion.of(context, Motion.base),
-          // With no opaque page behind the text, the old tab must be gone before
-          // the new one appears.
-          switchInCurve: const Interval(0.35, 1, curve: Motion.out),
-          switchOutCurve: const Interval(0.6, 1, curve: Motion.out),
-          transitionBuilder: (child, anim) => FadeTransition(
-            opacity: anim,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.985, end: 1).animate(anim),
-              child: child,
+    // Android's back goes to Today first, and only from there out of the app.
+    return PopScope(
+      canPop: _activeTab == NavTab.home,
+      onPopInvokedWithResult: (left, _) {
+        if (!left) _onNavTap(NavTab.home);
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.canvas,
+        extendBody: true,
+        resizeToAvoidBottomInset: false,
+        body: Showroom(
+          child: AnimatedSwitcher(
+            duration: Motion.of(context, Motion.base),
+            // With no opaque page behind the text, the old tab must be gone before
+            // the new one appears.
+            switchInCurve: const Interval(0.35, 1, curve: Motion.out),
+            switchOutCurve: const Interval(0.6, 1, curve: Motion.out),
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.985, end: 1).animate(anim),
+                child: child,
+              ),
             ),
+            child: _buildScreen(),
           ),
-          child: _buildScreen(),
         ),
+        bottomNavigationBar: ClotheslyBottomNav(activeTab: _activeTab, onTap: _onNavTap),
       ),
-      bottomNavigationBar: ClotheslyBottomNav(activeTab: _activeTab, onTap: _onNavTap),
     );
   }
 

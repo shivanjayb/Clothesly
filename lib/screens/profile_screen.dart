@@ -7,12 +7,14 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
 import '../services/location_service.dart';
+import '../services/reminder.dart';
 import '../services/style_profile.dart';
 import '../services/weather_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/controls.dart';
 import '../widgets/links.dart';
+import '../widgets/reminder_card.dart';
 import '../widgets/style_card.dart';
 import '../widgets/ui.dart';
 import 'about_you_screen.dart';
@@ -237,6 +239,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
     try {
       await AuthService().deleteAccount();
+      if (Reminder.available) Reminder.turnOff().ignore();
       _leave();
     } catch (_) {
       if (mounted) setState(() => _accountError = "Couldn't delete your account. Check your connection and try again.");
@@ -362,8 +365,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('I run cold', style: AppText.caption()),
-                          Text('I run warm', style: AppText.caption()),
+                          Flexible(child: Text('I run cold', style: AppText.caption())),
+                          Flexible(child: Text('I run warm', style: AppText.caption(), textAlign: TextAlign.end)),
                         ],
                       ),
                     ),
@@ -453,6 +456,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ),
+
+        if (Reminder.available) ...[
+          const SliverToBoxAdapter(child: SectionHeader('Morning reminder')),
+          _section(const ReminderCard()),
+        ],
 
         // Account actions
         SliverToBoxAdapter(

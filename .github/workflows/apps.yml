@@ -51,6 +51,12 @@ jobs:
           mkdir -p ~/.gradle/init.d
           cp .github/scripts/maven-mirror.gradle ~/.gradle/init.d/
           flutter build apk --release
+          flutter build appbundle --release # what Google Play gets; most of the work is done by now
+      - name: Check both as Google Play does
+        run: python3 .github/scripts/check_android.py build/app/outputs/bundle/release/app-release.aab build/app/outputs/flutter-apk/app-release.apk
+      - name: Test the morning reminder
+        working-directory: android
+        run: ./gradlew --quiet :app:testDebugUnitTest
       - uses: actions/upload-artifact@v7
         with:
           name: clothesly-android

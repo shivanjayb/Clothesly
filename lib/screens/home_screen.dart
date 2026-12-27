@@ -438,14 +438,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final large = media.textScaler.scale(10) > 13; // then the words need the wall to themselves
     final room = media.size.height - media.padding.top - navClearance(context);
     final model = (room * 0.74).clamp(300.0, 520.0);
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (weather != null) _Conditions(weather: weather, hour: _hour, celsius: _celsius),
-        if (weather != null) const SizedBox(height: Space.xl),
-        _WearList(items: items, loading: _loadingRecommend, onTap: _showPiece),
-      ],
-    );
+    // On a short screen the wall has room for the weather, and the pieces go under it.
+    final short = model < media.textScaler.scale(220) + max(3, items.length) * (media.size.width < 360 ? 60 : 44);
+    final conditions = weather == null ? null : _Conditions(weather: weather, hour: _hour, celsius: _celsius);
+    final pieces = _WearList(items: items, loading: _loadingRecommend, onTap: _showPiece);
+    Widget words({required bool above, required bool below}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (above) ?conditions,
+            if (above && below && conditions != null) const SizedBox(height: Space.xl),
+            if (below) pieces,
+          ],
+        );
     final dressed = _Model(items: items, turn: _turn, height: model);
 
     return Column(
@@ -472,7 +476,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 width: min(box.maxWidth * 0.62, model * 0.6),
                                 child: dressed,
                               ),
-                              Positioned(left: 0, top: Space.lg, width: box.maxWidth * 0.47, child: words),
+                              Positioned(left: 0, top: Space.lg, width: box.maxWidth * 0.47, child: words(above: true, below: !short)),
                             ],
                           ),
                         ),
@@ -481,10 +485,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ),
           ),
         ),
-        if (large)
+        if (large || short)
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.xl),
-            child: Align(alignment: Alignment.centerLeft, child: words),
+            child: Align(alignment: Alignment.centerLeft, child: words(above: large, below: true)),
           ),
       ],
     );

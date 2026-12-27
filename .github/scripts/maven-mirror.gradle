@@ -17,3 +17,5 @@ if (gradle.parent == null) {
 } else {
     beforeSettings { s -> s.dependencyResolutionManagement.repositories { maven { url = mirror } } }
 }
+// Robolectric fetches its own copies of Android.
+allprojects { tasks.withType(Test).configureEach { systemProperty 'robolectric.dependency.repo.url', mirror } }
