@@ -34,9 +34,9 @@ Future<({PhotoUse use, String? piece, List<Uint8List> photos})?> lostPhotos() as
   if (!_canLose) return null;
   try {
     final lost = await ImagePicker().retrieveLostData();
-    if (lost.isEmpty) return null;
     final note = await LocalStore.read(_use);
-    LocalStore.delete(_use).ignore();
+    LocalStore.delete(_use).ignore(); // also when they had changed their mind
+    if (lost.isEmpty) return null;
     final photos = await _taken(lost.files ?? [?lost.file]);
     final use = note is Map ? PhotoUse.values.asNameMap()[note['use']] : null;
     return use == null || photos.isEmpty ? null : (use: use, piece: (note as Map)['piece'] as String?, photos: photos);

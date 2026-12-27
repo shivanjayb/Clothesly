@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'local_store.dart';
+import 'outfit_catalog.dart' show RecentLooks;
 import 'own_photos.dart';
 import 'weather_service.dart';
 
@@ -295,7 +296,10 @@ class Sync {
     if (_isGuest) {
       _lost = last != null;
     } else if (last != id) {
-      if (last != null) await WeatherService.forget(); // it says where the other person was
+      if (last != null) {
+        await WeatherService.forget(); // it says where the other person was
+        await RecentLooks.forget();
+      }
       await LocalStore.write('account/last', id).catchError((_) {});
     }
     for (final change in _queue.where((c) => c['held'] == 'busy')) {
@@ -424,7 +428,10 @@ class Sync {
     _life ??= AppLifecycleListener(onResume: now, onPause: () => _now?._timer?.cancel());
     _auth ??= _client.auth.onAuthStateChange.listen((change) {
       if (change.event == AuthChangeEvent.tokenRefreshed) return;
-      if (change.event == AuthChangeEvent.signedOut) WeatherService.forget().ignore();
+      if (change.event == AuthChangeEvent.signedOut) {
+        WeatherService.forget().ignore();
+        RecentLooks.forget().ignore();
+      }
       changes.value++;
       now();
     }, onError: (_) {});

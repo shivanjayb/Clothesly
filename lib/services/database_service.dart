@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'body_model.dart';
 import 'catalog.dart';
+import 'garment_reader_queue.dart' show ScanQueue;
+import 'local_store.dart';
 import 'outfit_photos.dart';
 import 'own_photos.dart';
 import 'sample_wardrobe.dart';
@@ -22,12 +24,15 @@ class DatabaseService {
   /// Keeps the phone and the account the same from now on.
   static void start() => Sync.start(first: _moveGuest);
 
-  /// Whether a guest kept something on this phone, and nobody was just signed out.
+  /// Whether a guest kept something on this phone, or was adding their first
+  /// clothes when it closed the app, and nobody was just signed out.
   static Future<bool> guestIsHere() async {
     if (isSignedIn) return false;
     final it = await Sync.current();
     return !Sync.state.value.signedOut &&
-        (it.rows('clothes').isNotEmpty || it.rows('saved_looks').isNotEmpty || it.rows('profiles').first.length > 1);
+        (it.rows('clothes').isNotEmpty || it.rows('saved_looks').isNotEmpty || it.rows('profiles').first.length > 1 ||
+            await ScanQueue.waiting() > 0 ||
+            await LocalStore.read('photo_use') != null); // of `photo_picker.dart`
   }
 
   /// Fetches what other phones changed. Offline, or when that takes too long,
