@@ -90,7 +90,8 @@ class Reminder : BroadcastReceiver() {
             if (!allowed(context)) return
             val open = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
             val tap = PendingIntent.getActivity(
-                context, 0, open.setAction(OPEN_TODAY),
+                // Without this a camera or sign-in page left open would get a second copy of the app on top.
+                context, 0, open.setAction(OPEN_TODAY).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val builder = if (Build.VERSION.SDK_INT >= 26) {
