@@ -36,6 +36,11 @@ android {
         versionName = flutter.versionName
     }
 
+    // Read in place from the app's file, which a compressed one can't be.
+    androidResources {
+        noCompress += "tflite"
+    }
+
     signingConfigs {
         if (!storeKey.isEmpty) create("release") {
             storeFile = file(storeKey.getProperty("storeFile"))
@@ -72,4 +77,6 @@ dependencies {
     implementation("com.google.mlkit:face-detection:16.1.7")
     implementation("com.google.mlkit:pose-detection:18.0.0-beta5")
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    // Runs the models in assets/garments.
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
 }
