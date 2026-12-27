@@ -177,7 +177,7 @@ class _ForecastHeader extends StatelessWidget {
                   HintPill('High ${temp(today.maxTemp)}', icon: CupertinoIcons.arrow_up),
                   HintPill('Low ${temp(today.minTemp)}', icon: CupertinoIcons.arrow_down),
                 ],
-                HintPill('Rain ${w.rainChance.round()}%', icon: CupertinoIcons.drop),
+                HintPill('${w.falling.name} ${w.falling.chance}%', icon: w.falling.name == 'Snow' ? CupertinoIcons.snow : CupertinoIcons.drop),
               ],
             ),
           ],
@@ -331,7 +331,7 @@ class _WearTips extends StatelessWidget {
         for (final (i, d) in weather.daily.indexed)
           () {
             // The rain chance covers today only.
-            final tip = wearTip(d, rainChance: i == 0 ? weather.rainChance : 0);
+            final tip = wearTip(d, rainChance: i == 0 ? weather.rainChance : 0, snowChance: i == 0 ? weather.snowChance : 0);
             return ListRow(
               leading: ExcludeSemantics(child: IconTile(tip.icon, color: tip.color)),
               title: '${d.day} · up to ${formatTemp(d.maxTemp, useCelsius: celsius)}',

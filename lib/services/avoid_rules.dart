@@ -64,7 +64,7 @@ class AvoidRules {
     final feel = 'It feels like ${formatTemp(feels, useCelsius: useCelsius)}$own';
     final sky = weather.condition.toLowerCase();
     final humidity = weather.humidity ?? 0, uv = weather.uv ?? 0, wind = weather.windKmh ?? 0;
-    final chance = weather.rainChance;
+    final (name: falls, :chance) = weather.falling;
     const feet = {'Shoes'};
     return AvoidRules([
       if (feels < (occasion == Occasion.workout ? 8 : kCold)) // people train in shorts long before others wear them
@@ -77,7 +77,7 @@ class AvoidRules {
       if (isRainy(weather.condition) || chance > kLikelyRain)
         AvoidRule._words(
             'Suede and canvas shoes',
-            chance > kLikelyRain ? 'Rain is likely, up to ${chance.round()}%.' : 'There’s rain around right now.',
+            chance > kLikelyRain ? '$falls is likely, up to $chance%.' : 'There’s rain around right now.',
             'suede|canvas|espadrille',
             types: feet),
       if (feels >= 24)

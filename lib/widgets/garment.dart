@@ -264,14 +264,33 @@ class _GarmentPainter extends CustomPainter {
     final fill = Paint()..color = color;
     final shade = Paint()..color = Color.lerp(color, dark, 0.3)!;
     final line = Paint()
-      ..color = dark
+      ..color = Color.lerp(color, dark, 0.6)!
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
+      ..strokeWidth = 1.2
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    void body(Path p) => canvas
-      ..drawPath(p, fill)
-      ..drawPath(p, line);
+    MaskFilter soft(double sigma) => MaskFilter.blur(BlurStyle.normal, sigma);
+    // Lit from the upper left like the 3D clothes: a shadow on the card, a
+    // darker lower right edge, a lighter upper left one.
+    void solid(Path p, Paint fill, {double depth = 0.5}) {
+      Paint edge(Color c) => Paint()
+        ..color = c
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 9
+        ..maskFilter = soft(4);
+      canvas
+        ..drawPath(p.shift(const Offset(3, 5)), Paint()
+          ..color = AppColors.ink.withValues(alpha: 0.16)
+          ..maskFilter = soft(4))
+        ..drawPath(p, fill)
+        ..save()
+        ..clipPath(p)
+        ..drawPath(p.shift(const Offset(-1.5, -2)), edge(dark.withValues(alpha: depth)))
+        ..drawPath(p.shift(const Offset(2.5, 3)), edge(AppColors.surface.withValues(alpha: 0.16)))
+        ..restore();
+    }
+
+    void body(Path p) => solid(p, fill);
     void stroke(Path p) => canvas.drawPath(p, line);
 
     Path sleeves({required double drop, required double hem}) => Path()
@@ -304,9 +323,7 @@ class _GarmentPainter extends CustomPainter {
           ..quadraticBezierTo(32, 5, 50, 5)
           ..quadraticBezierTo(68, 5, 67, 22)
           ..close();
-        canvas
-          ..drawPath(hood, shade)
-          ..drawPath(hood, line);
+        solid(hood, shade);
         body(sleeves(drop: 74, hem: 90));
         stroke(Path()
           ..moveTo(37, 78)
@@ -350,9 +367,7 @@ class _GarmentPainter extends CustomPainter {
           ..lineTo(58, 9)
           ..lineTo(42, 9)
           ..close();
-        canvas
-          ..drawPath(collar, shade)
-          ..drawPath(collar, line);
+        solid(collar, shade);
         stroke(Path()
           ..moveTo(50, 30)
           ..lineTo(50, 90)
@@ -389,17 +404,25 @@ class _GarmentPainter extends CustomPainter {
           ..lineTo(9, 70)
           ..close());
         final sole = RRect.fromLTRBR(6, 69, 95, 80, const Radius.circular(5));
-        canvas
-          ..drawRRect(sole, Paint()..color = AppColors.surface)
-          ..drawRRect(sole, line);
+        solid(Path()..addRRect(sole), Paint()..color = AppColors.surface, depth: 0.12);
         stroke(Path()
           ..moveTo(40, 45)
-          ..lineTo(47, 37)
+          ..lineTo(45, 41)
           ..moveTo(48, 51)
-          ..lineTo(55, 43)
+          ..lineTo(52.5, 47.5)
           ..moveTo(10, 52)
           ..quadraticBezierTo(22, 56, 24, 69));
       case GarmentShape.umbrella:
+        final pole = Path()
+          ..moveTo(50, 6)
+          ..lineTo(50, 82)
+          ..quadraticBezierTo(50, 92, 60, 92)
+          ..quadraticBezierTo(68, 92, 68, 84);
+        canvas.drawPath(pole, Paint()
+          ..color = AppColors.ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.6
+          ..strokeCap = StrokeCap.round);
         body(Path()
           ..moveTo(8, 50)
           ..quadraticBezierTo(14, 14, 50, 12)
@@ -412,25 +435,18 @@ class _GarmentPainter extends CustomPainter {
           ..moveTo(50, 12)
           ..quadraticBezierTo(38, 28, 36, 50)
           ..moveTo(50, 12)
-          ..quadraticBezierTo(62, 28, 64, 50)
-          ..moveTo(50, 6)
-          ..lineTo(50, 82)
-          ..quadraticBezierTo(50, 92, 60, 92)
-          ..quadraticBezierTo(68, 92, 68, 84));
+          ..quadraticBezierTo(62, 28, 64, 50));
       case GarmentShape.beanie:
         body(Path()
           ..moveTo(18, 64)
           ..quadraticBezierTo(18, 24, 50, 24)
           ..quadraticBezierTo(82, 24, 82, 64)
           ..close());
-        canvas
-          ..drawCircle(const Offset(50, 18), 9, shade)
-          ..drawCircle(const Offset(50, 18), 9, line);
+        solid(Path()..addOval(Rect.fromCircle(center: const Offset(50, 18), radius: 9)), shade);
         final cuff = RRect.fromLTRBR(12, 60, 88, 80, const Radius.circular(8));
-        canvas
-          ..drawRRect(cuff, shade)
-          ..drawRRect(cuff, line);
+        solid(Path()..addRRect(cuff), shade);
       case GarmentShape.hanger:
+        line.strokeWidth = 2.6;
         stroke(Path()
           ..moveTo(42, 28)
           ..quadraticBezierTo(42, 18, 50, 18)

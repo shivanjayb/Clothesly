@@ -228,7 +228,7 @@ class AIService {
 
     // ─── Explanation built from the actual picks ──────────────────────────────
     final t = formatTemp(weather.wearTemp, useCelsius: useCelsius, showUnit: true);
-    final parts = <String>['It’s ${weather.condition.toLowerCase()} and feels like $t in ${weather.cityName}.'];
+    final parts = <String>['${weather.condition}, and it feels like $t in ${weather.cityName}.'];
 
     if (shift.abs() >= 1.5) {
       final treated = formatTemp(feels, useCelsius: useCelsius, showUnit: true);
@@ -239,7 +239,7 @@ class AIService {
     } else if (top != null && feels < kCold && top.warmth > 0) {
       parts.add('That calls for something warmer: ${top.item['name']}.');
     } else if (top != null && feels >= kCold && top.warmth == 0) {
-      parts.add('That’s mild enough for something light: ${top.item['name']}.');
+      parts.add('That’s ${feels >= 24 ? 'warm' : 'mild'} enough for something light: ${top.item['name']}.');
     }
     if (warmer != null) {
       parts.add('It warms up to ${at(warmer)}${layer != null ? ', so the layer can come off' : ''}.');

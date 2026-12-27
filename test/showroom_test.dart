@@ -34,13 +34,14 @@ import 'package:shivanjay/widgets/weather_tiles.dart';
 DailyForecast _day(double hi, String condition) =>
     DailyForecast(day: 'Today', maxTemp: hi, minTemp: hi - 6, condition: condition);
 
-WeatherData _weather({double rain = 0, String condition = 'Overcast', double? wind, double? humidity, double? uv, int? aqi}) =>
+WeatherData _weather({double rain = 0, double snow = 0, String condition = 'Overcast', double? wind, double? humidity, double? uv, int? aqi}) =>
     WeatherData(
       temp: 11,
       condition: condition,
       description: '',
       cityName: 'Portland',
       rainChance: rain,
+      snowChance: snow,
       windKmh: wind,
       humidity: humidity,
       uv: uv,
@@ -232,6 +233,7 @@ void main() {
     expect(wearTip(_day(14, 'Overcast'), rainChance: 70).text, contains('Waterproof'));
     expect(todayHeadline(_weather(rain: 70)), endsWith('Up to 70% chance of rain.'));
     expect(todayHeadline(_weather(rain: 10)), isNot(contains('rain')));
+    expect(todayHeadline(_weather(rain: 10, snow: 60)), endsWith('Up to 60% chance of snow.'));
   });
 
   test('the timeline starts with the measured weather, then real forecast hours', () {

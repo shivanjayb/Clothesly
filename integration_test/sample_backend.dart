@@ -207,7 +207,7 @@ class SampleBackend extends HttpOverrides {
         reply = reply.single as Object;
       } else {
         status = HttpStatus.notAcceptable;
-        reply = {'code': 'PGRST116', 'message': 'not one row', 'details': 'The result contains ${reply.length} rows'};
+        reply = <String, Object>{'code': 'PGRST116', 'message': 'not one row', 'details': 'The result contains ${reply.length} rows'};
       }
     }
     request.response

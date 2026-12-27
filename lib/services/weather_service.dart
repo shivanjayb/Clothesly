@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show max;
 import 'package:http/http.dart' as http;
 
 import 'location_service.dart';
@@ -27,7 +28,7 @@ class WeatherData {
   final String condition;
   final String description;
   final String cityName;
-  final double rainChance;
+  final double rainChance, snowChance; // percent, the highest still to come today
   final double? windKmh; // null when the station doesn't report it, like the four below
   final double? feelsLike; // Celsius, with wind and humidity counted in
   final double? humidity; // percent
@@ -43,6 +44,7 @@ class WeatherData {
     required this.description,
     required this.cityName,
     this.rainChance = 0.0,
+    this.snowChance = 0.0,
     this.windKmh,
     this.feelsLike,
     this.humidity,
@@ -56,6 +58,11 @@ class WeatherData {
 
   /// The temperature to dress for: what it feels like, when that's known.
   double get wearTemp => feelsLike ?? temp;
+
+  /// The likelier of rain and snow: its name and its chance.
+  ({String name, int chance}) get falling => snowChance > rainChance
+      ? (name: 'Snow', chance: snowChance.round())
+      : (name: 'Rain', chance: rainChance.round());
 
   /// "Now" as measured, then the forecast hours that follow.
   late final List<HourlyForecast> timeline = [
@@ -150,7 +157,7 @@ class WeatherService {
       // Rain chance = today's remaining peak, so the evening doesn't hide a wet morning.
       final nowSlot = (DateTime.now().hour ~/ 3) * 3;
       final hourly = <HourlyForecast>[];
-      var rainChance = 0.0;
+      var rainChance = 0.0, snowChance = 0.0;
       final days = data['weather'] as List;
       for (var day = 0; day < days.length && hourly.length < 8; day++) {
         for (final h in days[day]['hourly'] as List) {
@@ -158,8 +165,8 @@ class WeatherService {
           if (day == 0 && hour24 < nowSlot) continue;
           if (hourly.length >= 8) break;
           if (day == 0) {
-            final chance = double.tryParse('${h['chanceofrain']}') ?? 0;
-            if (chance > rainChance) rainChance = chance;
+            rainChance = max(rainChance, double.tryParse('${h['chanceofrain']}') ?? 0);
+            snowChance = max(snowChance, double.tryParse('${h['chanceofsnow']}') ?? 0);
           }
           final suffix = hour24 >= 12 ? 'PM' : 'AM';
           final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
@@ -204,6 +211,7 @@ class WeatherService {
         description: 'Feels like ${current['FeelsLikeC']}°C',
         cityName: cityName,
         rainChance: rainChance,
+        snowChance: snowChance,
         windKmh: double.tryParse('${current['windspeedKmph']}'),
         feelsLike: double.tryParse('${current['FeelsLikeC']}'),
         humidity: double.tryParse('${current['humidity']}'),

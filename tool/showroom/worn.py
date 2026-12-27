@@ -587,7 +587,7 @@ def show(kinds, out, turns, only, scale):
             root.rotation_euler[2] = 2 * math.pi * i / turns
             for part, mine, other in (('cloth', dye, keep), ('hard', keep, dye)):
                 if not mine: continue
-                s.cycles.samples = 20 if part == 'cloth' or kind == 'body' else 8
+                s.cycles.samples = 12 if part == 'cloth' or kind == 'body' else 6
                 for o in mine: o.is_holdout = False
                 for o in other + behind: o.is_holdout = True
                 s.render.filepath = os.path.join(out, f'on_{kind}_{part}_{i:02d}.png'); bpy.ops.render.render(write_still=True)

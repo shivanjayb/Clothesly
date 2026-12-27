@@ -694,7 +694,7 @@ class _Conditions extends StatelessWidget {
               ? 'Forecast for ${at.time}'
               : [
                   if (today != null) 'H ${temp(today.maxTemp)}  L ${temp(today.minTemp)}',
-                  'Rain ${weather.rainChance.round()}%',
+                  '${weather.falling.name} ${weather.falling.chance}%',
                 ].join('\n'),
           style: AppText.subhead(),
         ),

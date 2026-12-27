@@ -22,7 +22,7 @@ class WhyTiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tiles = [
-      _RainTile(chance: weather.rainChance),
+      _RainTile(name: weather.falling.name, chance: weather.falling.chance.toDouble()),
       if (weather.windKmh case final wind?) _WindTile(kmh: wind, metric: celsius),
       if (weather.humidity case final humidity?) _humidity(humidity),
       if (weather.uv case final uv?) _uv(uv),
@@ -147,14 +147,15 @@ class _LoopState extends State<_Loop> with SingleTickerProviderStateMixin {
 }
 
 class _RainTile extends StatelessWidget {
+  final String name; // Rain or Snow
   final double chance;
-  const _RainTile({required this.chance});
+  const _RainTile({required this.name, required this.chance});
 
   @override
   Widget build(BuildContext context) => _Tile(
-        title: 'Rain today',
+        title: '$name today',
         value: CountTo(chance, from: 0, format: (v) => '${v.round()}%', style: AppText.figure()),
-        note: chance > 60 ? 'Expect to get wet' : (chance > 30 ? 'Might catch a shower' : 'Should stay dry'),
+        note: chance > 60 ? (name == 'Snow' ? 'Wrap up and watch your step' : 'Expect to get wet') : (chance > 30 ? 'Might catch a ${name == 'Snow' ? 'flurry' : 'shower'}' : 'Should stay dry'),
         behind: _Loop((t) => _WaterPainter(t, chance / 100)),
       );
 }

@@ -9,7 +9,10 @@ typedef WearTip = ({IconData icon, Color color, String text});
 /// Above this chance of rain, advice assumes it will rain.
 const double kLikelyRain = 40;
 
-WearTip wearTip(DailyForecast day, {double rainChance = 0}) {
+WearTip wearTip(DailyForecast day, {double rainChance = 0, double snowChance = 0}) {
+  if (snowChance > kLikelyRain && snowChance > rainChance) {
+    return (icon: CupertinoIcons.snow, color: AppColors.cold, text: 'Warm waterproof coat and shoes with grip');
+  }
   if (isRainy(day.condition) || rainChance > kLikelyRain) {
     return (icon: CupertinoIcons.umbrella_fill, color: AppColors.cold, text: 'Waterproof layer and closed shoes');
   }
@@ -29,10 +32,10 @@ WearTip wearTip(DailyForecast day, {double rainChance = 0}) {
   );
 }
 
-/// Today's advice as the headline on the window. Mentions rain when it's likely.
+/// Today's advice as the headline on the window. Mentions rain or snow when it's likely.
 String todayHeadline(WeatherData weather) {
   if (weather.daily.isEmpty) return weather.condition;
-  final tip = wearTip(weather.daily.first, rainChance: weather.rainChance).text;
-  final chance = weather.rainChance.round();
-  return chance > kLikelyRain ? '$tip. Up to $chance% chance of rain.' : '$tip.';
+  final tip = wearTip(weather.daily.first, rainChance: weather.rainChance, snowChance: weather.snowChance).text;
+  final (:name, :chance) = weather.falling;
+  return chance > kLikelyRain ? '$tip. Up to $chance% chance of ${name.toLowerCase()}.' : '$tip.';
 }
