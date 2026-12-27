@@ -39,6 +39,12 @@ void main() {
     expect(finder, findsNothing);
   }
 
+  /// Goes back a page and waits for the slide to end, or the next tap misses.
+  Future<void> back(WidgetTester tester) async {
+    await tester.tap(find.bySemanticsLabel('Back').last);
+    await tester.pump(const Duration(seconds: 2));
+  }
+
   /// Types into the only field, then puts the phone's own keyboard away.
   Future<void> type(WidgetTester tester, String text) async {
     await tester.enterText(find.byType(TextField), text);
@@ -210,23 +216,25 @@ void main() {
     await press('Save changes');
     await waitFor(tester, find.text('Changes saved'));
     await waitGone(tester, find.text('Save changes'));
-    await tester.tap(find.bySemanticsLabel('Back').last);
+    await back(tester);
     await waitFor(tester, find.widgetWithText(GarmentCard, 'Weekend jeans'));
 
     // Everything of one type on the rail, and the outfit kept earlier.
     await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 3000));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.bySemanticsLabel(RegExp('Opens the rail')).first);
+    await tester.pump(const Duration(seconds: 2));
+    final rail = find.bySemanticsLabel(RegExp('Opens the rail'));
+    await show(rail);
+    await tester.tap(rail.first);
     await waitFor(tester, find.text('See this piece'));
     await shot(tester, 'rail');
-    await tester.tap(find.bySemanticsLabel('Back').last);
+    await back(tester);
     await waitGone(tester, find.text('See this piece'));
     await show(find.text('Saved looks'));
     await tester.tap(find.text('Saved looks'));
     await waitGone(tester, find.text('Everything you own'));
     await shot(tester, 'looks');
-    await tester.tap(find.bySemanticsLabel('Back').last);
-    await waitFor(tester, find.text('Saved looks'));
+    await back(tester);
+    await waitFor(tester, find.text('Everything you own'));
 
     await open(tester, 'Profile');
     await waitFor(tester, find.text('Colors to wear'));
