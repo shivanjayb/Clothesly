@@ -40,6 +40,14 @@ void main() {
     expect(finder, findsNothing);
   }
 
+  /// Saving shows at once and reaches the account a moment later.
+  Future<void> waitUntil(WidgetTester tester, bool Function() done) async {
+    for (var i = 0; i < 240 && !done(); i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(done(), isTrue);
+  }
+
   /// Goes back a page and waits for the slide to end, or the next tap misses.
   Future<void> back(WidgetTester tester) async {
     await tester.tap(find.bySemanticsLabel('Back').last);
@@ -160,7 +168,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.bySemanticsLabel('Save this look'));
     await waitFor(tester, find.bySemanticsLabel('Remove from saved looks'));
-    expect(SampleBackend.looks, hasLength(1));
+    await waitUntil(tester, () => SampleBackend.looks.length == 1);
     await shot(tester, 'another');
 
     final wedding = find.text('Wedding');
@@ -206,6 +214,7 @@ void main() {
     await shot(tester, 'addpiece');
     await press('Add to wardrobe');
     await waitFor(tester, find.text('Added to your wardrobe'));
+    await waitUntil(tester, () => SampleBackend.photos.isNotEmpty);
     final photo = SampleBackend.photos.values.single;
     debugPrint('Photo: ${jeans.bodyBytes.length ~/ 1024} KB became ${photo.length ~/ 1024} KB');
     expect(photo.length, lessThan(300 * 1024));
