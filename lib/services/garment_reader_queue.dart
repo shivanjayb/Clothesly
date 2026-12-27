@@ -8,10 +8,11 @@ import 'color_harmony.dart' show everydayColours;
 import 'database_service.dart';
 import 'garment_kinds.dart';
 import 'garment_reader.dart';
+import 'garment_reader_find.dart' show colourName;
 import 'garment_reader_phone.dart';
 import 'local_store.dart';
 import 'own_photos.dart';
-import 'photo_analysis.dart' show PhotoProblem;
+import 'photo_analysis.dart' show PhotoProblem, rgbToLab;
 import 'style_rules.dart' show styleColors;
 
 /// One piece waiting to be added, as found or as the person changed it.
@@ -49,8 +50,9 @@ class ScanPiece {
   /// (tool/garments/SOURCES.md).
   bool get unsure => !checked && sure < 0.8;
 
-  ScanPiece copy(String id, {Uint8List? photo}) => ScanPiece(
-      id: id, photo: photo ?? this.photo, type: type, style: style, kind: kind, colour: colour, ownName: ownName, sure: sure, checked: checked);
+  /// One of the two this turned out to be, which the person should check.
+  ScanPiece half(String id, String type, String kind, (Uint8List, String?) seen) =>
+      ScanPiece(id: id, photo: seen.$1, type: type, style: style, kind: kind, colour: seen.$2, sure: 0);
 
   Map<String, Object?> toJson() => {
         'id': id, 'type': type, 'style': style, 'kind': kind, 'colour': colour, 'name': ownName, 'sure': sure, 'checked': checked, //
@@ -83,7 +85,8 @@ class ScanQueue extends ChangeNotifier {
       : reader = reader ?? PhoneGarmentReader(),
         _save = save ?? _toWardrobe;
 
-  static const _list = 'scan/list', _folder = 'scan';
+  // [_theirs] is the list of someone who is signed out, kept for their return.
+  static const _list = 'scan/list', _theirs = 'scan/theirs', _folder = 'scan';
 
   final pieces = <ScanPiece>[];
   final photos = <ScanPhoto>[];
@@ -93,6 +96,9 @@ class ScanQueue extends ChangeNotifier {
   bool _working = false, _gone = false;
   String? _trying; // the photo being read
   Future<void> _last = Future.value();
+  Future<void>? _loading;
+  final _unsaved = <String, Uint8List>{}; // pictures the phone hasn't taken yet
+  String? _owner = _who;
 
   bool get reading => _working;
   int get asked => read + photos.where((p) => p.problem == null).length;
@@ -132,15 +138,38 @@ class ScanQueue extends ChangeNotifier {
     return all == null ? 0 : (all['pieces'] as List).length + (all['photos'] as List).length;
   }
 
+  /// What this person may see, from both lists. Someone else's waits while
+  /// nobody is signed in, and goes once another person is.
   static Future<Map<String, dynamic>?> _kept() async {
-    final all = await LocalStore.read(_list);
-    if (all is! Map<String, dynamic> || all['pieces'] is! List || all['photos'] is! List) return null;
-    // Someone else's on this phone. Theirs wait while nobody is signed in, and
-    // go once another person is.
-    final whose = all['who'];
-    if (whose == null || whose == _who) return all;
-    if (_who != null) await throwAway();
-    return null;
+    final me = _who;
+    final lists = {_list: await _read(_list), _theirs: await _read(_theirs)};
+    final mine = [for (final l in lists.values) if (l != null && (l['who'] == null || l['who'] == me)) l];
+    for (final MapEntry(:key, :value) in lists.entries) {
+      if (me == null || value == null || mine.contains(value)) continue;
+      for (final row in [...value['pieces'] as List, ...value['photos'] as List]) {
+        if (row is Map) await LocalStore.deleteBytes(_file('${row['id']}'));
+      }
+      await LocalStore.delete(key);
+    }
+    return mine.isEmpty ? null : {for (final k in ['pieces', 'photos']) k: [for (final l in mine) ...l[k] as List]};
+  }
+
+  /// Before the first change here: one list for what is this person's, and
+  /// what is someone else's out of its way.
+  static Future<void> _settle(Map<String, dynamic>? kept) async {
+    final list = await _read(_list), theirs = await _read(_theirs);
+    if (_who == null && list?['who'] != null) {
+      await LocalStore.write(_theirs, list);
+      await LocalStore.delete(_list);
+    } else if (_who != null && kept != null && theirs != null) {
+      await LocalStore.write(_list, {'who': _who, ...kept});
+      await LocalStore.delete(_theirs);
+    }
+  }
+
+  static Future<Map<String, dynamic>?> _read(String name) async {
+    final all = await LocalStore.read(name);
+    return all is Map<String, dynamic> && all['pieces'] is List && all['photos'] is List ? all : null;
   }
 
   static String? get _who => DatabaseService.client.auth.currentUser?.id;
@@ -148,8 +177,15 @@ class ScanQueue extends ChangeNotifier {
   static Future<void> throwAway() => LocalStore.deleteFolder(_folder);
 
   /// Goes on where the last scan stopped.
-  Future<void> load() async {
+  Future<void> load() => _loading = _load();
+
+  Future<void> _load() async {
     final all = await _kept();
+    try {
+      await _settle(all);
+    } catch (_) {
+      full = true;
+    }
     if (all == null) return;
     for (final row in (all['pieces'] as List).whereType<Map<String, dynamic>>()) {
       final p = ScanPiece.fromJson(row, await LocalStore.readBytes(_file('${row['id']}')));
@@ -167,16 +203,21 @@ class ScanQueue extends ChangeNotifier {
 
   /// The list, after the files it names. A phone without room still scans; the
   /// screen then says these pieces aren't safe yet.
-  Future<void> _keep({Map<String, Uint8List> files = const {}}) => _last = _last.then((_) => _write(files));
+  Future<void> _keep({Map<String, Uint8List> files = const {}}) {
+    _unsaved.addAll(files);
+    return _last = _last.then((_) => _write());
+  }
 
-  Future<void> _write(Map<String, Uint8List> files) async {
+  Future<void> _write() async {
     try {
-      for (final MapEntry(:key, :value) in files.entries) {
-        await LocalStore.writeBytes(_file(key), value);
+      // One that didn't fit before has to be there before the list names it.
+      for (final id in [..._unsaved.keys]) {
+        if (pieces.any((p) => p.id == id) || photos.any((p) => p.id == id)) await LocalStore.writeBytes(_file(id), _unsaved[id]!);
+        _unsaved.remove(id);
       }
-      if (isEmpty) return await throwAway();
+      if (isEmpty) return await (await _read(_theirs) == null ? throwAway() : LocalStore.delete(_list));
       await LocalStore.write(_list, {
-        'who': _who,
+        'who': _owner = _who ?? _owner,
         'pieces': [for (final p in pieces) p.toJson()],
         'photos': [for (final p in photos) {'id': p.id, 'problem': p.problem, if (p.id == _trying) 'trying': true}],
       });
@@ -188,10 +229,12 @@ class ScanQueue extends ChangeNotifier {
   }
 
   /// Throws away everything here.
-  Future<void> clear() {
+  Future<void> clear() async {
+    final ids = [for (final p in pieces) p.id, for (final p in photos) p.id];
     pieces.clear();
     photos.clear();
-    return _keep();
+    await _keep();
+    ids.forEach(_forget);
   }
 
   void _forget(String id) => LocalStore.deleteBytes(_file(id)).ignore();
@@ -200,6 +243,7 @@ class ScanQueue extends ChangeNotifier {
 
   Future<void> add(List<Uint8List> files) async {
     if (files.isEmpty) return;
+    await _loading; // or the list on the phone would lose what is still loading
     final fresh = [for (final f in files) ScanPhoto(_newId(), f)];
     photos.addAll(fresh);
     _changed();
@@ -246,6 +290,7 @@ class ScanQueue extends ChangeNotifier {
           _forget(next.id);
         }
       } catch (e) {
+        if (_gone) return; // the page may be open again, with a list of its own
         _trying = null;
         next.problem = e is PhotoProblem ? e.message : 'This photo couldn’t be read.';
         read++;
@@ -308,35 +353,44 @@ class ScanQueue extends ChangeNotifier {
 
   /// Two pieces that were taken for one, cut apart at [at] of its height.
   Future<void> split(ScanPiece piece, double at) async {
-    final halves = await compute(_halves, (piece.photo, at));
+    final halves = await compute(_halves, (piece.photo, at, piece.colour));
     final i = pieces.indexOf(piece);
     if (halves == null || i < 0) return;
-    final top = _guess(piece.copy(_newId(), photo: halves.$1), 'Top'), bottom = _guess(piece.copy(_newId(), photo: halves.$2), 'Pants');
+    final top = piece.half(_newId(), 'Top', 'shirt', halves.$1), bottom = piece.half(_newId(), 'Pants', 'trousers', halves.$2);
     pieces.replaceRange(i, i + 1, [top, bottom]);
     await _keep(files: {top.id: top.photo, bottom.id: bottom.photo});
     _forget(piece.id);
   }
 
-  static ScanPiece _guess(ScanPiece p, String type) => p
-    ..type = type
-    ..kind = type == 'Top' ? 'shirt' : 'trousers'
-    ..ownName = null
-    ..checked = false;
-
-  static (Uint8List, Uint8List)? _halves((Uint8List, double) job) {
+  /// Both pictures, each with the name of its own color where that can be told.
+  static ((Uint8List, String?), (Uint8List, String?))? _halves((Uint8List, double, String?) job) {
     final whole = img.decodeJpg(job.$1);
     if (whole == null) return null;
     final y = (whole.height * job.$2).round().clamp(1, whole.height - 1);
-    Uint8List part(int from, int to) =>
-        img.encodeJpg(_trimmed(img.copyCrop(whole, x: 0, y: from, width: whole.width, height: to - from)), quality: 85, chroma: img.JpegChroma.yuv420);
+    // Only a cut-out says which points are cloth and which are the room.
+    final sides = [for (var y = 0; y < whole.height; y++) for (final x in [0, whole.width - 1]) whole.getPixel(x, y)];
+    final cutOut = sides.where(_empty).length > sides.length / 2;
+    (Uint8List, String?) part(int from, int to) {
+      final p = _trimmed(img.copyCrop(whole, x: 0, y: from, width: whole.width, height: to - from));
+      final every = max(1, p.width * p.height ~/ 6000);
+      final cloth = [
+        if (cutOut)
+          for (var i = 0; i < p.width * p.height; i += every)
+            if (p.getPixel(i % p.width, i ~/ p.width) case final c when !_empty(c)) rgbToLab(c.r.toInt(), c.g.toInt(), c.b.toInt()),
+      ];
+      return (img.encodeJpg(p, quality: 85, chroma: img.JpegChroma.yuv420), cutOut ? colourName(cloth) : job.$3);
+    }
+
     return (part(0, y), part(y, whole.height));
   }
+
+  static bool _empty(img.Pixel c) => c.r > 243 && c.g > 243 && c.b > 243;
 
   /// Without the empty white around it.
   static img.Image _trimmed(img.Image p) {
     var (l, t, r, b) = (p.width, p.height, -1, -1);
     for (final c in p) {
-      if (c.r > 243 && c.g > 243 && c.b > 243) continue;
+      if (_empty(c)) continue;
       (l, t, r, b) = (min(l, c.x), min(t, c.y), max(r, c.x), max(b, c.y));
     }
     if (r < 0) return p;

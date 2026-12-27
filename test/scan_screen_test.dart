@@ -220,6 +220,18 @@ void main() {
     expect(find.text('White t-shirt'), findsOneWidget);
   });
 
+  testWidgets('Undo goes away with the page, as it could bring nothing back', (tester) async {
+    ImagePickerPlatform.instance = _Camera(1);
+    await show(tester, ScanQueue(reader: _Reader([[piece('t-shirt', 'T-shirt', 'White')]])));
+    await tap(tester, find.text('Choose from your photos'));
+    await tap(tester, find.bySemanticsLabel('Remove White t-shirt'));
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await wait(tester);
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Undo'), findsNothing);
+  });
+
   testWidgets('a camera that isn’t allowed says so', (tester) async {
     ImagePickerPlatform.instance = _Camera(0)..denied = true;
     await show(tester, ScanQueue(reader: _Reader([])));

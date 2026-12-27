@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -16,7 +18,7 @@ Uint8List drawing(int r, int g, int b) {
   final p = img.Image(width: 60, height: 100);
   img.fill(p, color: img.ColorRgb8(255, 255, 255));
   img.fillRect(p, x1: 10, y1: 5, x2: 50, y2: 40, color: img.ColorRgb8(r, g, b));
-  img.fillRect(p, x1: 20, y1: 60, x2: 40, y2: 95, color: img.ColorRgb8(b, g, r));
+  img.fillRect(p, x1: 20, y1: 60, x2: 40, y2: 95, color: img.ColorRgb8(b, g + 40, r - 30));
   return img.encodeJpg(p, quality: 95);
 }
 
@@ -34,6 +36,28 @@ class FakeReader implements GarmentReader {
     if (a is List<FoundPiece>) return a;
     throw a;
   }
+}
+
+/// Answers when the test says so.
+class SlowReader implements GarmentReader {
+  Completer<List<FoundPiece>>? answer;
+  @override
+  bool get supported => true;
+  @override
+  Future<List<FoundPiece>> read(Uint8List file) => (answer = Completer()).future;
+}
+
+Future<void> signIn(String id) {
+  final expires = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+  String part(Object o) => base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
+  return Supabase.instance.client.auth.recoverSession(jsonEncode({
+    'access_token': '${part({'alg': 'HS256', 'typ': 'JWT'})}.${part({'sub': id, 'exp': expires})}.x',
+    'refresh_token': 'r', 'token_type': 'bearer', 'expires_in': 3600, 'expires_at': expires, //
+    'user': {
+      'id': id, 'aud': 'authenticated', 'email': '$id@example.com', 'created_at': '2026-01-01T00:00:00Z',
+      'app_metadata': <String, Object>{}, 'user_metadata': <String, Object>{}, //
+    },
+  }));
 }
 
 void main() {
@@ -177,10 +201,98 @@ void main() {
     await done(q);
     await q.split(q.pieces.single, 0.5);
     expect(q.pieces.map((p) => p.type), ['Top', 'Pants']);
-    expect(q.pieces.every((p) => p.unsure || p.sure >= 0.8), isTrue);
+    expect(q.pieces.map((p) => p.unsure), [true, true]); // what each half is, is only a guess
+    expect(q.pieces.map((p) => p.colour), ['Red', 'Cobalt']); // each half is read by itself
     final (top, bottom) = (img.decodeJpg(q.pieces[0].photo)!, img.decodeJpg(q.pieces[1].photo)!);
     expect(top.width, inInclusiveRange(38, 48));
     expect(bottom.width, inInclusiveRange(18, 28));
     expect(await ScanQueue.waiting(), 2);
+  });
+
+  group('nothing is lost', () {
+    test('when the phone had no room for the pictures at first', () async {
+      final q = ScanQueue(reader: reader());
+      disk.storeFolder = () async => throw const FileSystemException('No space left on device');
+      await q.add([red]);
+      await done(q);
+      expect(q.full, isTrue);
+      disk.storeFolder = () async => folder; // room again
+      await q.change(q.pieces.first);
+      expect(q.full, isFalse); // the screen now offers to keep them
+
+      final later = ScanQueue(reader: reader());
+      await later.load();
+      expect(later.pieces, hasLength(2));
+    });
+
+    test('when someone scans while the person before them is signed out', () async {
+      await LocalStore.writeBytes('scan/a.jpg', red);
+      await LocalStore.write('scan/list', {
+        'who': 'someone', 'pieces': <Object>[], 'photos': [{'id': 'a', 'problem': 'Too dark.'}], //
+      });
+      Future<void> stillTheirs() async {
+        final theirs = await LocalStore.read('scan/theirs') as Map?;
+        expect(theirs?['who'], 'someone');
+        expect(await LocalStore.readBytes('scan/a.jpg'), red);
+      }
+
+      final q = ScanQueue(reader: reader());
+      await q.load();
+      await q.add([red]);
+      await done(q);
+      expect(q.pieces, hasLength(2));
+      await stillTheirs();
+      await q.clear();
+      expect(await ScanQueue.waiting(), 0);
+      await stillTheirs();
+    });
+
+    test('when they sign in again: theirs and what was scanned meanwhile', () async {
+      addTearDown(() => Supabase.instance.client.auth.signOut(scope: SignOutScope.local).onError((_, _) {}));
+      Future<void> list(String name, String? who, String id) async {
+        await LocalStore.writeBytes('scan/$id.jpg', red);
+        await LocalStore.write('scan/$name', {
+          'who': who, 'pieces': <Object>[], 'photos': [{'id': id, 'problem': 'Too dark.'}], //
+        });
+      }
+
+      await list('theirs', 'me', 'a');
+      await list('list', null, 'b');
+      await signIn('me');
+      expect(await ScanQueue.waiting(), 2);
+      final q = ScanQueue(reader: reader());
+      await q.load();
+      expect(q.photos.map((p) => p.id), unorderedEquals(['a', 'b']));
+      expect((await LocalStore.read('scan/list') as Map)['photos'], hasLength(2));
+      expect(await LocalStore.read('scan/theirs'), isNull);
+
+      // Another person's goes, pictures too.
+      await list('theirs', 'me', 'a');
+      await LocalStore.delete('scan/list');
+      await signIn('you');
+      expect(await ScanQueue.waiting(), 0);
+      expect(await LocalStore.readBytes('scan/a.jpg'), isNull);
+      expect(await LocalStore.read('scan/theirs'), isNull);
+    });
+
+    test('when a photo fails after the page was left and opened again', () async {
+      final late = SlowReader(), q = ScanQueue(reader: late);
+      await q.add([red]);
+      while (late.answer == null) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      q.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      final again = ScanQueue(reader: reader());
+      await again.load();
+      await done(again);
+      expect(again.pieces, hasLength(2));
+      late.answer!.completeError(const PhotoProblem('Too dark.'));
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      final later = ScanQueue(reader: reader());
+      await later.load();
+      expect(later.pieces, hasLength(2));
+      expect(later.photos, isEmpty);
+    });
   });
 }

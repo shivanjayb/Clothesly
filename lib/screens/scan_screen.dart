@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -73,7 +74,7 @@ class _ScanScreenState extends State<ScanScreen> {
         final photos = await photosToScan(camera: camera);
         if (!mounted || photos.isEmpty) break;
         await _queue.add(photos);
-        if (!camera) break;
+        if (!camera || kIsWeb) break; // a browser only opens it for a tap
       }
     } on PhotoProblem catch (e) {
       _problem = e.message;
@@ -151,7 +152,8 @@ class _ScanScreenState extends State<ScanScreen> {
     final started = !_queue.isEmpty, reads = _queue.reader.supported;
     return PopScope<int>(
       canPop: _queue.isEmpty && _added == 0,
-      onPopInvokedWithResult: (popped, _) => popped ? null : _leave(),
+      // Undo can't bring anything back once this page is gone.
+      onPopInvokedWithResult: (popped, _) => popped ? ScaffoldMessenger.of(context).hideCurrentSnackBar() : _leave(),
       child: Scaffold(
         backgroundColor: AppColors.canvas,
         body: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -173,7 +175,7 @@ class _ScanScreenState extends State<ScanScreen> {
                               eyebrow: 'Your wardrobe',
                               text: pieces.isEmpty
                                   ? reads
-                                      ? 'We cut out every piece and name it. Your photos are read on this phone and never uploaded.'
+                                      ? 'We cut out every piece and name it. Photos are read on this phone, and only pieces you add are saved to your wardrobe.'
                                       : 'Take or choose photos of many pieces at once, then say what each one is.'
                                   : check == 0
                                       ? 'Tap a piece to change anything that isn’t right.'
@@ -309,11 +311,12 @@ class _Tips extends StatelessWidget {
                 title: 'One piece in each photo',
                 subtitle: 'Lay it flat or hang it up, in daylight, and fill the frame.',
               ),
-            const ListRow(
-              leading: IconTile(CupertinoIcons.camera),
-              title: 'One photo after another',
-              subtitle: 'The camera opens again each time. Go back when you’re done.',
-            ),
+            if (!kIsWeb)
+              const ListRow(
+                leading: IconTile(CupertinoIcons.camera),
+                title: 'One photo after another',
+                subtitle: 'The camera opens again each time. Go back when you’re done.',
+              ),
           ],
         ),
       );
