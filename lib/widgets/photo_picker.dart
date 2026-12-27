@@ -1,4 +1,4 @@
-import 'dart:io' show File;
+import 'dart:io' show File, Platform;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
@@ -55,7 +55,7 @@ Future<List<Uint8List>> _taken(List<XFile> files) async {
     } catch (_) {
       if (files.length == 1) rethrow;
     } finally {
-      if (!kIsWeb) File(file.path).delete().ignore();
+      if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) File(file.path).delete().ignore();
     }
   }
   return out;

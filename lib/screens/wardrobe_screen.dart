@@ -4,7 +4,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../services/database_service.dart';
-import '../services/garment_reader_queue.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/controls.dart';
@@ -54,7 +53,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   }
 
   Future<void> _countWaiting() async {
-    final n = await ScanQueue.waiting();
+    final n = await scansWaiting();
     if (mounted) setState(() => _waiting = n);
   }
 

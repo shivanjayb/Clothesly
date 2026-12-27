@@ -18,6 +18,12 @@ import 'piece_screen.dart';
 Future<int> openScan(BuildContext context, {List<Uint8List> photos = const []}) async =>
     await Navigator.of(context).push<int>(CupertinoPageRoute(builder: (_) => ScanScreen(photos: photos))) ?? 0;
 
+/// How many pieces and photos wait from an earlier scan.
+Future<int> scansWaiting() => ScanQueue.waiting();
+
+/// Forgets them, when someone signs out or deletes their account.
+void forgetScans() => ScanQueue.throwAway().ignore();
+
 /// Photographs clothes, one photo after another or many from the library, and
 /// lays out every piece found in them to check before they are added.
 class ScanScreen extends StatefulWidget {
@@ -79,12 +85,14 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 
   Future<void> _add() async {
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _problem = null);
     final done = await _queue.saveAll();
     _added += done.added;
     if (!mounted) return;
     HapticFeedback.mediumImpact();
     if (_queue.isEmpty) return Navigator.of(context).pop(_added);
+    if (done.failed == 0) toast(messenger, '${_count(done.added)} added');
     setState(() {
       _signIn = done.signIn;
       _problem = done.failed == 0
@@ -114,7 +122,7 @@ class _ScanScreenState extends State<ScanScreen> {
       ],
     );
     if (keep == null || !mounted) return;
-    if (!keep) await ScanQueue.throwAway();
+    if (!keep) await _queue.clear();
     navigator.pop(_added);
   }
 
@@ -140,7 +148,7 @@ class _ScanScreenState extends State<ScanScreen> {
   @override
   Widget build(BuildContext context) {
     final pieces = _queue.pieces, check = pieces.where((p) => p.unsure || p.name.isEmpty).length;
-    final started = !_queue.isEmpty;
+    final started = !_queue.isEmpty, reads = _queue.reader.supported;
     return PopScope<int>(
       canPop: _queue.isEmpty && _added == 0,
       onPopInvokedWithResult: (popped, _) => popped ? null : _leave(),
@@ -151,7 +159,7 @@ class _ScanScreenState extends State<ScanScreen> {
           child: Showroom(
             child: Column(
               children: [
-                ContentWidth(child: PageBar(title: 'Scan clothes', subtitle: pieces.isEmpty ? null : '${_count(pieces.length)} found')),
+                ContentWidth(child: PageBar(title: 'Scan clothes', subtitle: pieces.isEmpty ? null : _count(pieces.length))),
                 Expanded(
                   child: ContentWidth(
                     child: CustomScrollView(
@@ -161,18 +169,18 @@ class _ScanScreenState extends State<ScanScreen> {
                           padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xxl, Space.gutter, Space.xl),
                           sliver: SliverList.list(children: [
                             Heading(
-                              pieces.isEmpty ? 'Photograph your clothes' : 'Check what we found',
+                              pieces.isEmpty ? 'Photograph your clothes' : (reads ? 'Check what we found' : 'Say what each piece is'),
                               eyebrow: 'Your wardrobe',
                               text: pieces.isEmpty
-                                  ? _queue.reader.supported
+                                  ? reads
                                       ? 'We cut out every piece and name it. Your photos are read on this phone and never uploaded.'
-                                      : 'Take or choose photos, then say what each piece is. On an Android phone, the app finds the pieces for you.'
+                                      : 'Take or choose photos of many pieces at once, then say what each one is.'
                                   : check == 0
                                       ? 'Tap a piece to change anything that isn’t right.'
                                       : '${check == 1 ? 'One needs' : '$check need'} a closer look. Tap a piece to change it.',
                             ),
                             const SizedBox(height: Space.xl),
-                            if (!started) ...[const _Tips(), const SizedBox(height: Space.xl)],
+                            if (!started) ...[_Tips(reads: reads), const SizedBox(height: Space.xl)],
                             _buttons(started),
                             if (_queue.reading) ...[
                               const SizedBox(height: Space.xl),
@@ -199,7 +207,7 @@ class _ScanScreenState extends State<ScanScreen> {
                               _ProblemCard(
                                 key: ValueKey(p.id),
                                 photo: p,
-                                onAgain: _queue.reader.supported ? () => _queue.retry(p) : null,
+                                onAgain: reads ? () => _queue.retry(p) : null,
                                 onByHand: () => _byHand(p),
                                 onDrop: () => _queue.dropPhoto(p),
                               ),
@@ -267,23 +275,31 @@ class _ScanScreenState extends State<ScanScreen> {
 }
 
 class _Tips extends StatelessWidget {
-  const _Tips();
+  final bool reads;
+  const _Tips({required this.reads});
 
   @override
-  Widget build(BuildContext context) => const Panel(
+  Widget build(BuildContext context) => Panel(
         child: Column(
           children: [
-            ListRow(
-              leading: IconTile(CupertinoIcons.square_grid_2x2),
-              title: 'One piece or several',
-              subtitle: 'Lay them flat without touching, on a plain floor or bed.',
-            ),
-            ListRow(
-              leading: IconTile(CupertinoIcons.person_fill),
-              title: 'Or an outfit on you',
-              subtitle: 'Stand back so all of it is in the photo.',
-            ),
-            ListRow(
+            if (reads) ...const [
+              ListRow(
+                leading: IconTile(CupertinoIcons.square_grid_2x2),
+                title: 'One piece or several',
+                subtitle: 'Lay them flat without touching, on a plain floor or bed.',
+              ),
+              ListRow(
+                leading: IconTile(CupertinoIcons.person_fill),
+                title: 'Or an outfit on you',
+                subtitle: 'Stand back so all of it is in the photo.',
+              ),
+            ] else
+              const ListRow(
+                leading: IconTile(CupertinoIcons.square),
+                title: 'One piece in each photo',
+                subtitle: 'Lay it flat or hang it up, in daylight, and fill the frame.',
+              ),
+            const ListRow(
               leading: IconTile(CupertinoIcons.camera),
               title: 'One photo after another',
               subtitle: 'The camera opens again each time. Go back when you’re done.',
@@ -563,8 +579,10 @@ class _EditSheetState extends State<_EditSheet> {
                     hint: 'e.g. Navy tee',
                     capitalization: TextCapitalization.sentences,
                     textInputAction: TextInputAction.done,
-                    onChanged: (v) => _piece.ownName = v.trim().isEmpty ? null : v.trim(),
-                    onSubmitted: (_) => widget.queue.change(_piece),
+                    onChanged: (v) {
+                      _piece.ownName = v.trim().isEmpty ? null : v.trim();
+                      widget.queue.change(_piece);
+                    },
                   ),
                   const SizedBox(height: Space.xxl),
                   AppButton(

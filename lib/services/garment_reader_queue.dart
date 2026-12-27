@@ -91,6 +91,8 @@ class ScanQueue extends ChangeNotifier {
   bool saving = false;
   bool full = false; // the phone has no room to keep them safe
   bool _working = false, _gone = false;
+  String? _trying; // the photo being read
+  Future<void> _last = Future.value();
 
   bool get reading => _working;
   bool get isEmpty => pieces.isEmpty && photos.isEmpty;
@@ -106,6 +108,10 @@ class ScanQueue extends ChangeNotifier {
   @override
   void dispose() {
     _gone = true;
+    if (_trying != null) {
+      _trying = null; // left on purpose, so it is read next time
+      _keep().ignore();
+    }
     super.dispose();
   }
 
@@ -128,12 +134,12 @@ class ScanQueue extends ChangeNotifier {
   static Future<Map<String, dynamic>?> _kept() async {
     final all = await LocalStore.read(_list);
     if (all is! Map<String, dynamic> || all['pieces'] is! List || all['photos'] is! List) return null;
-    // Someone else signed in on this phone: these aren't theirs to see.
-    if (all['who'] != null && all['who'] != _who) {
-      await throwAway();
-      return null;
-    }
-    return all;
+    // Someone else's on this phone. Theirs wait while nobody is signed in, and
+    // go once another person is.
+    final whose = all['who'];
+    if (whose == null || whose == _who) return all;
+    if (_who != null) await throwAway();
+    return null;
   }
 
   static String? get _who => DatabaseService.client.auth.currentUser?.id;
@@ -160,7 +166,9 @@ class ScanQueue extends ChangeNotifier {
 
   /// The list, after the files it names. A phone without room still scans; the
   /// screen then says these pieces aren't safe yet.
-  Future<void> _keep({Map<String, Uint8List> files = const {}, String? trying}) async {
+  Future<void> _keep({Map<String, Uint8List> files = const {}}) => _last = _last.then((_) => _write(files));
+
+  Future<void> _write(Map<String, Uint8List> files) async {
     try {
       for (final MapEntry(:key, :value) in files.entries) {
         await LocalStore.writeBytes(_file(key), value);
@@ -169,13 +177,20 @@ class ScanQueue extends ChangeNotifier {
       await LocalStore.write(_list, {
         'who': _who,
         'pieces': [for (final p in pieces) p.toJson()],
-        'photos': [for (final p in photos) {'id': p.id, 'problem': p.problem, if (p.id == trying) 'trying': true}],
+        'photos': [for (final p in photos) {'id': p.id, 'problem': p.problem, if (p.id == _trying) 'trying': true}],
       });
       full = false;
     } catch (_) {
       full = true;
     }
     _changed();
+  }
+
+  /// Throws away everything here.
+  Future<void> clear() {
+    pieces.clear();
+    photos.clear();
+    return _keep();
   }
 
   void _forget(String id) => LocalStore.deleteBytes(_file(id)).ignore();
@@ -205,7 +220,8 @@ class ScanQueue extends ChangeNotifier {
       final next = photos.where((p) => p.problem == null).firstOrNull;
       if (next == null) break;
       asked = read + photos.where((p) => p.problem == null).length;
-      await _keep(trying: next.id);
+      _trying = next.id;
+      await _keep();
       try {
         final found = reader.supported
             ? [
@@ -216,6 +232,7 @@ class ScanQueue extends ChangeNotifier {
                   ),
               ]
             : [await _whole(next)]; // the person says what it is
+        _trying = null;
         if (_gone) return;
         if (!photos.contains(next)) {
           // Thrown away while it was being read.
@@ -229,9 +246,11 @@ class ScanQueue extends ChangeNotifier {
           _forget(next.id);
         }
       } on PhotoProblem catch (e) {
+        _trying = null;
         next.problem = e.message;
         await _keep();
       } catch (_) {
+        _trying = null;
         next.problem = 'This photo couldn’t be read.';
         await _keep();
       }
