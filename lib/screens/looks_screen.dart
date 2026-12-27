@@ -11,6 +11,7 @@ import '../widgets/garment3d.dart';
 import '../widgets/motion.dart';
 import '../widgets/showroom.dart';
 import '../widgets/ui.dart';
+import 'ideas_screen.dart' show LookPicture;
 import 'piece_screen.dart';
 
 /// Outfits someone kept, newest first.
@@ -196,7 +197,7 @@ class _LookCard extends StatelessWidget {
                     color: AppColors.surfaceMuted,
                     borderRadius: BorderRadius.circular(Radii.lg - Space.sm),
                   ),
-                  child: _LookPicture(look),
+                  child: LookPicture(items: look.pieces),
                 ),
               ),
               Padding(
@@ -214,18 +215,6 @@ class _LookCard extends StatelessWidget {
           ),
         ),
       );
-}
-
-/// The look on the model, or side by side when the model can't wear any of it.
-class _LookPicture extends StatelessWidget {
-  final SavedLook look;
-  final TurnController? turn;
-  const _LookPicture(this.look, {this.turn});
-
-  @override
-  Widget build(BuildContext context) => DressedModel.worn(look.pieces).isNotEmpty
-      ? DressedModel(items: look.pieces, turn: turn)
-      : Row(children: [for (final p in look.pieces.take(3)) Expanded(child: GarmentView(item: p))]);
 }
 
 /// One look up close. Resolves to true to delete it.
@@ -255,7 +244,7 @@ class _LookSheetState extends State<_LookSheet> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final look = widget.look;
-    final turns = DressedModel.worn(look.pieces).isNotEmpty;
+    final turns = !LookPicture.onModel(look.pieces) || DressedModel.worn(look.pieces).isNotEmpty;
     Widget inset(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: Space.xxl), child: child);
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(vertical: Space.xl),
@@ -273,7 +262,7 @@ class _LookSheetState extends State<_LookSheet> with TickerProviderStateMixin {
               child: SizedBox(
                 height: (MediaQuery.sizeOf(context).height * 0.42).clamp(220.0, 460.0),
                 width: double.infinity,
-                child: _LookPicture(look, turn: _turn),
+                child: LookPicture(items: look.pieces, turn: _turn),
               ),
             ),
           ),

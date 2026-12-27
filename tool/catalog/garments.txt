@@ -1,0 +1,416 @@
+# Every garment the suggestions can use, apart from traditional dress, which is
+# in traditions.txt. build.py puts them together. See README.md.
+#
+# One garment to a line:
+#   name | who | from..to | material | cut | formality | vibes | occasions | colors | flags
+#
+# name       as it reads after a color: "navy Oxford shirt"
+# who        M menswear, W womenswear, A either
+# from..to   air temperatures (Celsius) it is worn at with nothing over it; for
+#            outerwear, the air it is worn in
+# cut        - when it comes in every cut
+# formality  1 sport and home, 2 casual, 3 smart casual, 4 business, 5 evening
+# vibes      c classic, m minimal, s street, b soft and romantic, o outdoors,
+#            a athletic, g evening, l at home. Pieces of a look share one.
+# occasions  e everyday, o office, f business, c college, d date, p party,
+#            w wedding, v festival, g workout, t travel, h at home
+# colors     NA navy, CH charcoal, BK black, WH white, PB powder blue, CO cobalt,
+#            EM emerald, LA lavender, PL plum, RO rose, BU burgundy, TE teal,
+#            SA sage, ST stone, CR cream, CA camel, OL olive, BR chocolate,
+#            MU mustard, RU rust, CL coral. - when the name says the color.
+# flags      wet- spoilt by rain, wet+ keeps rain off, wind- catches the wind,
+#            wind+ keeps it out, adds=N degrees a layer is worth, pat patterned,
+#            big a wide shape, set=X only with the rest of its set, warm a thick
+#            knit, photo=X its name in assets/photos.json, open open shoes,
+#            stiff dress shoes
+
+[T-shirt]
+cotton T-shirt | A | 18..60 | cotton | - | 2 | cmsl | ecth | WH BK NA SA PB TE LA MU ST OL | photo=cotton t-shirt
+linen T-shirt | A | 23..60 | linen | - | 2 | mb | ectdvp | WH ST CR SA NA PB CL |
+boxy T-shirt | A | 18..32 | cotton | relaxed | 2 | s | ecp | WH BK CH ST OL RU | big
+pocket T-shirt | A | 18..60 | cotton | - | 2 | cso | ect | WH NA OL MU RU ST |
+V-neck T-shirt | A | 19..60 | cotton | - | 2 | cm | ecth | WH BK NA CH BU |
+henley T-shirt | M | 18..30 | cotton | - | 2 | co | ecth | CR NA OL CH BU |
+ringer T-shirt | A | 19..34 | cotton | regular | 2 | s | ecp | WH CR NA |
+striped T-shirt | A | 18..34 | cotton | regular | 2 | cm | ecdt | NA BK EM | pat
+graphic T-shirt | A | 18..34 | cotton | - | 2 | s | ecp | WH BK CR | pat
+vintage-wash T-shirt | A | 18..34 | cotton | relaxed | 2 | so | ecpt | CH NA RU OL PL |
+merino T-shirt | A | 14..32 | merino wool | - | 2 | mo | et | CH NA OL BU TE |
+cap-sleeve T-shirt | W | 21..60 | cotton | - | 2 | mb | ecd | WH BK CR RO SA |
+cropped T-shirt | W | 21..60 | cotton | boxy | 2 | s | ecp | WH BK LA PB CL |
+scoop-neck T-shirt | W | 20..60 | cotton | - | 2 | mb | ecth | WH BK NA RO SA ST |
+ribbed tank top | W | 24..60 | cotton | - | 2 | sm | ecp | WH BK ST BR OL |
+jersey tank top | M | 26..60 | cotton | - | 2 | s | ec | WH BK CH NA |
+sweat-wicking T-shirt | A | 14..60 | recycled polyester | regular | 1 | a | g | BK TE OL MU NA CO CH | photo=sweat-wicking t-shirt
+mesh training T-shirt | A | 19..60 | recycled polyester | relaxed | 1 | a | g | WH BK CO CL NA |
+seamless training T-shirt | W | 15..60 | nylon | regular | 1 | a | g | BK PL TE SA RO |
+running singlet | A | 22..60 | recycled polyester | regular | 1 | a | g | WH BK CO CL MU |
+training tank top | W | 20..60 | recycled polyester | relaxed | 1 | a | g | BK LA CL TE WH |
+muscle-cut training tank | M | 20..60 | recycled polyester | relaxed | 1 | a | g | BK CH NA WH |
+modal lounge T-shirt | A | 19..60 | modal | relaxed | 1 | l | h | ST CH PB SA RO |
+
+[Top]
+linen shirt | A | 23..60 | linen | - | 3 | cmb | eocdtvpw | WH PB NA EM CR CA SA CH ST LA | photo=linen shirt
+band-collar linen shirt | M | 24..60 | linen | relaxed | 3 | bm | ecdtvpwf | WH CR SA ST NA RU |
+camp-collar linen shirt | A | 25..60 | linen | relaxed | 2 | bs | ecdptv | CR SA CL TE RU MU | big
+Oxford shirt | M | 14..28 | cotton | - | 3 | cs | eocdvpt | WH PB CR | photo=oxford shirt
+oversized Oxford shirt | W | 16..30 | cotton | relaxed | 3 | cms | eoct | WH PB RO | big
+poplin shirt | A | 18..60 | cotton | - | 4 | cm | oefcdpvw | WH PB LA RO NA |
+dress shirt | M | 14..60 | cotton | - | 4 | cg | ofwpvd | WH PB CR PL | photo=dress shirt
+twill dress shirt | M | 13..34 | cotton | - | 4 | c | ofw | WH PB LA |
+striped dress shirt | M | 14..36 | cotton | - | 4 | c | of | PB NA BU | pat
+pleated-front dress shirt | M | 14..60 | cotton | tailored | 5 | g | wp | WH |
+chambray shirt | A | 16..30 | cotton | - | 2 | co | ecotd | PB NA CH |
+denim shirt | A | 13..26 | denim | - | 2 | so | ecdt | - |
+flannel shirt | A | 9..20 | brushed cotton | relaxed | 2 | os | ect | BU NA OL MU RU EM | pat
+corduroy shirt | A | 9..19 | corduroy | relaxed | 2 | osc | ecdt | CA OL RU BR NA |
+seersucker shirt | M | 25..60 | cotton | regular | 3 | c | ecot | PB WH SA | pat
+gingham shirt | A | 18..31 | cotton | regular | 2 | c | eco | PB NA RO EM | pat
+striped cotton shirt | A | 18..60 | cotton | - | 3 | cm | eocdvpt | PB NA EM BU | pat
+cotton summer shirt | M | 24..60 | cotton | regular | 2 | cs | ecotvd | WH PB NA OL ST |
+printed resort shirt | A | 25..60 | viscose | relaxed | 2 | sb | ptdv | TE CL NA EM RU | pat
+satin shirt | A | 16..60 | satin | - | 4 | g | pd | BK NA CR PL CA EM WH BU | photo=satin shirt wet-
+cotton overshirt | A | 10..19 | cotton | relaxed | 2 | osm | ecotd | OL NA CA ST CH |
+wool overshirt | M | 5..16 | wool | relaxed | 3 | om | ecodt | CH NA OL CA |
+utility work shirt | A | 13..25 | cotton | relaxed | 2 | os | ect | OL ST NA CA |
+grandad-collar shirt | M | 14..28 | cotton | regular | 2 | ob | ecdv | CR WH OL CH |
+mandarin-collar shirt | M | 17..60 | cotton | - | 3 | m | ofdvpwt | WH BK NA SA |
+double-gauze shirt | A | 22..60 | cotton | relaxed | 2 | b | ecth | CR SA RO PB CL |
+easy-iron travel shirt | A | 17..60 | cotton blend | regular | 3 | cm | tof | WH PB NA |
+quick-dry hiking shirt | A | 18..60 | nylon | relaxed | 2 | o | t | ST OL PB SA |
+silk blouse | W | 14..38 | silk | - | 4 | cmg | ofdpwv | BK WH CR NA ST RO EM | photo=silk blouse wet-
+cotton blouse | W | 20..60 | cotton | - | 3 | cb | eoctvd | WH CR BU RO PB | photo=cotton blouse
+bow-collar blouse | W | 15..30 | crepe | regular | 4 | cg | ofdvw | CR WH NA RO BU |
+wrap blouse | W | 18..60 | viscose | wrap | 3 | bm | odpvw | EM BU BK RO TE |
+ruffled blouse | W | 17..32 | cotton | - | 3 | b | edvo | WH CR RO PB LA |
+puff-sleeve blouse | W | 18..34 | cotton | - | 3 | b | ecdv | WH CR SA CL PB |
+embroidered peasant blouse | W | 20..60 | cotton | relaxed | 2 | b | ecvt | WH CR RU TE |
+eyelet blouse | W | 23..60 | cotton | - | 3 | b | ecdvtw | WH CR PB RO |
+chiffon blouse | W | 19..60 | chiffon | relaxed | 4 | bg | odpv | CR RO LA TE PL | wet-
+crepe blouse | W | 16..60 | crepe | - | 4 | cm | ofdpvw | BK NA CR BU PB |
+lace blouse | W | 17..38 | lace | - | 4 | bg | dpwv | CR BK BU RO | wet-
+peplum blouse | W | 16..32 | crepe | tailored | 4 | cg | ofdpvw | NA EM PL WH |
+sequin shirt | W | 15..34 | sequins | relaxed | 5 | g | p | BK CA EM RO | wet-
+polo shirt | M | 18..60 | cotton | - | 3 | cs | eoctdp | NA BK PB LA WH ST CR CH | photo=polo shirt
+linen polo shirt | M | 24..60 | linen | regular | 3 | cb | eotdvp | CR SA NA TE CA |
+jersey polo shirt | W | 20..34 | cotton | - | 3 | c | eot | WH NA PB RO |
+zip-neck polo shirt | M | 19..34 | cotton | - | 3 | ms | ecdp | BK OL CR BR |
+tipped polo shirt | M | 18..34 | cotton | regular | 3 | cs | ecdt | NA WH BU EM |
+performance polo shirt | A | 18..60 | recycled polyester | regular | 1 | a | g | WH NA CO SA |
+rugby shirt | A | 11..21 | cotton | relaxed | 2 | cs | ect | NA BU EM | pat
+fine-knit sweater | A | 9..18 | wool | - | 3 | cm | eocdtvpg | BR WH CR RU ST NA TE BU MU OL CH | photo=fine-knit sweater
+cashmere sweater | A | 7..17 | cashmere | regular | 3 | cm | eodtvp | CA CR NA CH RO |
+lambswool sweater | A | 5..15 | wool | regular | 3 | c | eoct | NA BU EM MU CA | warm
+cable-knit sweater | A | 2..13 | wool | relaxed | 2 | co | ectv | CR NA EM CA RU | warm
+fisherman sweater | A | 0..11 | wool | relaxed | 2 | o | ect | CR NA CH OL | warm
+Fair Isle sweater | A | 1..11 | wool | regular | 2 | cob | ecv | NA EM BU CR | warm pat
+chunky turtleneck sweater | A | -1..10 | wool | relaxed | 2 | mo | ecdt | CR CH CA RU BK | warm big
+merino turtleneck | A | 6..16 | merino wool | - | 3 | mcg | eofdpvw | BK NA CR CA CH BU |
+mohair sweater | W | 3..13 | mohair | relaxed | 3 | b | ecdp | RO LA CR PB SA | warm
+cotton-knit sweater | A | 12..21 | cotton | regular | 2 | cm | eoct | NA CR SA PB CL ST |
+linen-knit sweater | A | 16..23 | linen | relaxed | 2 | b | ectd | ST SA CR PB |
+V-neck sweater | A | 9..18 | wool | regular | 3 | c | eocv | NA CH BU CA OL |
+quarter-zip sweater | M | 8..18 | wool | regular | 3 | c | eoct | NA CH OL CA |
+shawl-collar cardigan | M | 5..15 | wool | relaxed | 3 | c | eod | CH NA CA OL | warm
+fine-knit cardigan | W | 12..21 | wool | regular | 3 | cb | eoctd | CR NA RO SA CA BK |
+chunky cardigan | W | 4..14 | wool | relaxed | 2 | bo | ecth | CR CA SA RU BU | warm big
+cropped cardigan | W | 13..21 | cotton | cropped | 2 | bs | ecd | LA CR RO PB EM |
+Breton knit top | A | 12..21 | cotton | regular | 2 | cm | ectd | NA BK | pat
+ribbed knit top | W | 13..22 | viscose | - | 3 | m | eocdp | BK CR BR OL RU ST |
+waffle-knit henley | A | 10..19 | cotton | regular | 2 | os | ecth | CR CH OL RU |
+boatneck sweater | W | 9..18 | wool | - | 3 | cm | eodo | BK CR NA BU |
+pointelle knit top | W | 15..24 | cotton | regular | 2 | b | ecd | CR RO LA PB |
+metallic knit top | W | 11..24 | viscose | regular | 4 | g | p | BK CA CR PL |
+cotton crewneck pullover | A | 11..19 | cotton | relaxed | 2 | sl | ecth | CH NA CR SA OL |
+thermal running top | A | -30..14 | recycled polyester | regular | 1 | a | g | NA BK CO TE | photo=thermal running top
+half-zip running pullover | A | 2..15 | recycled polyester | regular | 1 | a | g | BK CO TE PL CH |
+seamless knit training top | W | 5..17 | nylon | regular | 1 | a | g | BK PL SA CO |
+thermal ski top | A | -40..4 | merino wool | regular | 1 | ao | t | BK NA TE | warm
+waffle-knit lounge top | A | 12..21 | cotton | relaxed | 1 | l | h | CR ST CH SA |
+cashmere lounge sweater | W | 8..18 | cashmere | relaxed | 2 | l | h | CR ST CA |
+cotton pajama shirt | A | 16..27 | cotton | relaxed | 1 | l | h | NA PB BU SA | set=pajama
+flannel pajama shirt | A | 5..17 | brushed cotton | relaxed | 1 | l | h | BU NA EM | set=flannel-pajama pat
+linen pajama shirt | A | 24..60 | linen | relaxed | 1 | l | h | WH SA ST | set=linen-pajama
+
+[Hoodie]
+hoodie | A | 9..17 | cotton | - | 2 | s | ect | WH BK NA CA CR | photo=hoodie
+French terry hoodie | A | 13..21 | cotton | regular | 2 | sl | ecth | ST SA NA PB CH |
+oversized hoodie | A | 8..17 | cotton | relaxed | 2 | s | ecp | BK CH CR BR LA | big
+cropped hoodie | W | 11..19 | cotton | cropped | 2 | s | ec | CR LA BK SA |
+college-letter hoodie | A | 9..17 | cotton | regular | 2 | s | c | NA BU EM CH |
+waffle-knit hoodie | A | 10..18 | cotton | regular | 2 | so | ect | OL CR RU CH |
+sherpa-lined hoodie | A | 2..11 | cotton | relaxed | 2 | so | ect | CH NA OL | warm
+training hoodie | A | 3..15 | recycled polyester | regular | 1 | a | g | BK CH CO OL |
+cashmere hoodie | A | 7..16 | cashmere | relaxed | 3 | ml | eth | CA CH CR NA |
+
+[Outerwear]
+denim jacket | A | 9..18 | denim | - | 2 | sb | ectv | - | adds=8 photo=denim jacket
+oversized denim jacket | A | 9..18 | denim | relaxed | 2 | s | ecp | - | adds=8 big
+cropped denim jacket | W | 11..19 | denim | cropped | 2 | sb | ecd | - | adds=7
+sherpa-lined denim jacket | A | 1..11 | denim | relaxed | 2 | so | ect | - | adds=13
+bomber jacket | A | 9..18 | nylon | - | 2 | sm | ecptd | NA RU BK OL CA | adds=8 wind+ photo=bomber jacket
+quilted bomber jacket | A | 2..11 | nylon | regular | 2 | s | ect | BK OL NA | adds=13 wind+
+Harrington jacket | A | 10..18 | cotton | regular | 3 | c | eoct | NA ST OL BU | adds=8 wind+
+varsity jacket | A | 6..15 | wool | regular | 2 | s | ecp | NA BU EM BK | adds=10
+coach jacket | A | 11..19 | nylon | relaxed | 2 | s | ec | BK NA OL TE | adds=6 wind+ wet+
+leather biker jacket | A | 7..17 | leather | cropped | 2 | sg | edpc | BK BR | adds=9 wind+ wet-
+faux-leather jacket | A | 8..17 | faux leather | regular | 2 | sg | edpc | BK BR BU | adds=8 wind+
+suede jacket | A | 9..17 | suede | regular | 3 | cb | edvp | CA BR OL | adds=8 wet-
+field jacket | A | 7..16 | cotton | relaxed | 2 | o | ect | OL ST NA | adds=9 wind+
+waxed cotton jacket | A | 4..15 | waxed cotton | regular | 3 | oc | eoct | OL NA BR | adds=10 wind+ wet+
+fleece jacket | A | 5..15 | fleece | relaxed | 2 | o | ect | CR NA OL RU TE | adds=10
+softshell jacket | A | 4..15 | recycled polyester | regular | 2 | o | t | BK NA TE OL | adds=10 wind+
+windbreaker | A | 12..20 | nylon | relaxed | 2 | so | ect | TE NA CO MU OL | adds=6 wind+
+rain jacket | A | 8..19 | waterproof nylon | relaxed | 2 | som | ecot | NA OL MU BK TE | adds=7 wind+ wet+
+insulated rain jacket | A | -2..10 | waterproof nylon | regular | 2 | om | ecot | NA BK OL | adds=14 wind+ wet+
+track jacket | A | 12..19 | recycled polyester | regular | 1 | as | gc | NA BK EM BU | adds=6
+running jacket | A | -40..11 | recycled polyester | regular | 1 | a | g | RU BK CO TE | adds=10 wind+ photo=running jacket
+waterproof running jacket | A | 0..14 | waterproof nylon | regular | 1 | a | g | BK CO MU | adds=8 wind+ wet+
+insulated training jacket | A | -40..3 | recycled polyester | regular | 1 | a | g | BK NA TE | adds=16 wind+
+cycling jacket | A | 2..15 | recycled polyester | regular | 1 | a | g | MU BK CO | adds=8 wind+
+insulated ski jacket | A | -40..2 | waterproof nylon | relaxed | 1 | ao | t | NA CO RU EM | adds=26 wind+ wet+
+puffer jacket | A | -14..7 | down | relaxed | 2 | so | ect | BK NA OL CR RU | adds=20 wind+
+quilted jacket | A | 3..13 | recycled polyester | regular | 3 | c | eoct | NA OL ST BR | adds=11
+packable down jacket | A | 0..11 | down | regular | 2 | om | ect | NA BK TE OL | adds=13 wind+
+down parka | A | -40..2 | down | relaxed | 2 | osm | ecot | BK OL NA CH | adds=26 wind+ wet+
+wool-lined parka | A | -18..5 | cotton | relaxed | 2 | o | ect | OL NA ST | adds=21 wind+
+smart insulated parka | A | -40..3 | down | regular | 4 | cmg | ofedwpv | BK NA CH | adds=26 wind+ wet+
+wool coat | A | -10..9 | wool | - | 4 | cmbg | eocfwvdpt | CA ST CH CR NA BK | adds=17 photo=wool coat
+trench coat | A | 8..17 | cotton | regular | 4 | cm | eofdtwpv | ST CA NA OL | adds=9 wind+ wet+
+raincoat | A | 8..19 | waterproof cotton | relaxed | 3 | cm | eofcdwtpv | NA ST BK OL MU | adds=7 wind+ wet+
+cotton mac coat | A | 10..18 | cotton | regular | 4 | cm | eof | ST NA BK | adds=8 wind+ wet+
+car coat | M | 3..12 | wool | regular | 3 | cm | eofdv | CH CA NA | adds=13
+pea coat | A | -3..9 | wool | regular | 3 | c | eocdpv | NA CH BK | adds=16 wind+
+duffle coat | A | -6..8 | wool | relaxed | 2 | oc | ect | NA CA OL CH | adds=17
+overcoat | M | -10..8 | wool | regular | 4 | cg | ofwdpv | CH NA CA BK | adds=17
+double-breasted overcoat | M | -10..7 | wool | tailored | 4 | cg | ofwpvd | NA CH CA | adds=17
+herringbone overcoat | A | -8..8 | wool | regular | 4 | c | ofe | CH BR CA | adds=17 pat
+wrap coat | W | -5..9 | wool | wrap | 4 | mbg | eodpwv | CA CR CH BU BK | adds=16
+teddy coat | W | -8..7 | teddy fleece | relaxed | 2 | bs | ecdt | CR CA BR | adds=17 big
+cocoon coat | W | -5..8 | wool | relaxed | 3 | m | eodv | ST PB CA EM | adds=16 big
+shearling coat | A | -20..3 | shearling | relaxed | 3 | bo | edtv | BR CA BK | adds=23 wind+ wet-
+velvet evening coat | W | 2..13 | velvet | regular | 5 | g | pwv | BK PL EM BU | adds=12 wet-
+blazer | A | 9..26 | wool | - | 4 | cm | odpvfw | CH BK NA CA ST | adds=8 photo=blazer
+unstructured cotton blazer | A | 12..26 | cotton | relaxed | 3 | cm | eodtc | NA ST OL SA | adds=6
+linen blazer | A | 18..30 | linen | relaxed | 3 | b | odvwt | ST CR NA SA PB | adds=5
+hopsack blazer | M | 11..27 | wool | regular | 4 | c | ofdwv | NA CH OL | adds=6
+tweed blazer | A | 5..15 | tweed | regular | 3 | c | ocdev | BR OL CH CA | adds=10 pat
+corduroy blazer | A | 7..17 | corduroy | regular | 3 | cb | ocdev | BR CA OL BU | adds=9
+velvet blazer | A | 5..20 | velvet | tailored | 5 | g | pwv | BU EM BK NA PL | adds=8 wet-
+double-breasted blazer | A | 9..24 | wool | tailored | 4 | cg | ofdpwv | NA BK CA | adds=8
+oversized blazer | W | 10..24 | wool | relaxed | 3 | sm | eodpcv | BK CH CA ST | adds=7 big
+jersey blazer | A | 11..25 | jersey | relaxed | 3 | m | otfepvd | NA BK CH | adds=6
+seersucker blazer | M | 23..34 | cotton | regular | 3 | c | owv | PB ST | adds=3 pat
+suit jacket | A | 9..38 | wool | - | 5 | c | fwo | NA CH BK ST BR CR CA | adds=8 set=suit photo=suit jacket
+linen suit jacket | A | 20..60 | linen | relaxed | 4 | bcm | wvfo | ST CR SA NA PB | adds=3 set=linen-suit
+flannel suit jacket | A | -5..13 | wool flannel | regular | 5 | c | fwo | CH NA BR | adds=12 set=flannel-suit
+pinstripe suit jacket | A | 9..26 | wool | tailored | 5 | c | fo | NA CH | adds=8 set=pinstripe-suit pat
+double-breasted suit jacket | A | 7..24 | wool | tailored | 5 | cg | fw | NA CH BR | adds=8 set=db-suit
+dinner suit jacket | M | 5..38 | wool | tailored | 5 | g | wp | BK NA | adds=8 set=dinner-suit
+
+[Pants]
+chinos | A | 5..31 | cotton | - | 3 | cms | eocdtvp | ST CA NA OL BR CR MU BK | photo=chinos
+blue jeans | A | -40..27 | denim | - | 2 | csob | ectpd | - | photo=blue jeans
+jeans | A | -40..27 | denim | - | 2 | smcg | ecpdt | BK CH WH CR |
+wide-leg jeans | A | -10..27 | denim | wide-leg | 2 | s | ecpd | - | big
+bootcut jeans | W | -10..27 | denim | regular | 2 | bs | ecpd | - |
+tapered jeans | A | -40..27 | denim | regular | 2 | sm | ecpt | - |
+carpenter jeans | A | -10..26 | denim | relaxed | 2 | so | ec | - | big
+dark indigo jeans | A | -40..26 | denim | straight-leg | 3 | cm | edopv | - |
+corduroy trousers | A | -10..16 | corduroy | - | 3 | cob | ecodtv | BR CA OL BU NA |
+linen trousers | A | 23..60 | linen | - | 3 | mbc | eocdtvpw | ST BR SA MU CL WH CR NA | photo=linen trousers
+wide-leg linen trousers | W | 23..60 | linen | wide-leg | 3 | b | eodtvpw | CR ST SA RU BK | big wind-
+drawstring linen trousers | A | 25..60 | linen | relaxed | 2 | b | ectdvp | WH ST SA NA |
+tailored trousers | A | -40..34 | wool | - | 4 | cmg | ofwpv | BK ST NA CA CH CR BR | photo=tailored trousers
+summer tailored trousers | A | 24..60 | cotton blend | - | 4 | cmg | ofwpvd | NA ST CH CR BK |
+pleated trousers | A | 5..28 | wool blend | relaxed | 4 | cm | odfpvw | CH ST BR NA CR | big
+suit trousers | A | -40..38 | wool | - | 5 | c | fwo | NA CH BK ST BR CR CA | set=suit
+linen suit trousers | A | 20..60 | linen | relaxed | 4 | bcm | wvfo | ST CR SA NA PB | set=linen-suit
+flannel suit trousers | A | -40..13 | wool flannel | regular | 5 | c | fwo | CH NA BR | set=flannel-suit
+pinstripe suit trousers | A | -40..26 | wool | tailored | 5 | c | fo | NA CH | set=pinstripe-suit pat
+double-breasted suit trousers | A | -40..24 | wool | tailored | 5 | cg | fw | NA CH BR | set=db-suit
+dinner suit trousers | M | -40..38 | wool | tailored | 5 | g | wp | BK NA | set=dinner-suit
+flannel trousers | A | -20..14 | wool flannel | regular | 4 | c | ofdvwp | CH NA CA |
+moleskin trousers | M | -10..14 | cotton | regular | 3 | co | eot | OL BR NA CA |
+seersucker trousers | M | 25..60 | cotton | regular | 3 | c | eot | PB ST | pat
+cargo pants | A | -5..28 | cotton | relaxed | 2 | so | ecpt | OL BK ST BR | big
+utility pants | A | -5..28 | cotton | straight-leg | 2 | os | ect | OL NA CA CH |
+joggers | A | 0..24 | cotton | - | 2 | sl | ecth | CH BK NA ST OL |
+wide-leg sweatpants | W | 2..22 | cotton | wide-leg | 2 | sl | eth | CR ST CH LA | big
+stretch travel pants | A | 8..30 | nylon | regular | 2 | mo | te | BK NA OL CH |
+hiking pants | A | 2..28 | nylon | regular | 2 | o | t | OL ST CH NA | wind+
+insulated ski pants | A | -40..2 | waterproof nylon | relaxed | 1 | ao | t | BK NA CH | wind+ wet+
+track pants | A | 4..22 | recycled polyester | regular | 1 | as | gc | BK NA CH BU |
+running tights | A | -40..17 | nylon | regular | 1 | a | g | CH BK NA | photo=running tights
+training joggers | A | -8..18 | recycled polyester | regular | 1 | a | g | BK CH NA OL |
+yoga leggings | W | 8..28 | nylon | high-waisted | 1 | a | g | BK PL SA TE NA |
+ponte leggings | W | -5..20 | viscose | high-waisted | 2 | sbl | eth | BK NA CH |
+cropped trousers | W | 18..38 | cotton | cropped | 3 | cm | eoct | NA BK ST CR |
+palazzo pants | W | 22..60 | viscose | wide-leg | 3 | bg | dpvt | BK NA TE RU CR | big wind-
+satin trousers | W | 14..38 | satin | wide-leg | 4 | g | pdwv | BK CR EM CA PL | wet-
+leather-look trousers | W | 0..18 | faux leather | regular | 3 | sg | pd | BK BR BU |
+wide-leg crepe trousers | W | 10..38 | crepe | wide-leg | 4 | mg | ofdpwv | BK NA CR CH EM | big
+cigarette trousers | W | 5..29 | cotton blend | tailored | 4 | c | ofd | BK NA CA CH |
+paperbag trousers | W | 17..34 | cotton | high-waisted | 3 | b | eoct | ST OL CA RO |
+lounge pants | A | 12..27 | cotton | relaxed | 1 | l | h | CH ST NA SA |
+knit lounge pants | W | 4..19 | cotton | wide-leg | 1 | l | h | CR ST CA CH |
+cotton pajama trousers | A | 16..27 | cotton | relaxed | 1 | l | h | NA PB BU SA | set=pajama
+flannel pajama trousers | A | 5..17 | brushed cotton | relaxed | 1 | l | h | BU NA EM | set=flannel-pajama pat
+linen pajama trousers | A | 24..60 | linen | relaxed | 1 | l | h | WH SA ST | set=linen-pajama
+cotton shorts | A | 25..60 | cotton | - | 2 | cmsb | ect | CA WH BK RO ST PB NA OL | photo=cotton shorts wet-
+linen shorts | A | 26..60 | linen | relaxed | 2 | b | ectd | CR ST SA WH NA | wet-
+pleated chino shorts | A | 25..60 | cotton | regular | 3 | c | ectd | ST NA CA OL | wet-
+denim shorts | A | 25..60 | denim | regular | 2 | s | ect | - | wet-
+tailored shorts | W | 25..60 | crepe | high-waisted | 3 | cm | edt | BK CR ST NA | wet-
+cargo shorts | M | 25..60 | cotton | relaxed | 2 | so | ect | OL ST CA | wet-
+training shorts | A | 17..60 | recycled polyester | - | 1 | a | g | BK BU CA CH NA CO | photo=training shorts
+running shorts | A | 14..60 | recycled polyester | regular | 1 | a | g | BK NA CO CL |
+cycling shorts | A | 15..60 | nylon | regular | 1 | a | g | BK NA CH |
+hiking shorts | A | 23..60 | nylon | regular | 2 | o | t | ST OL CH | wet-
+sweat shorts | A | 24..60 | cotton | relaxed | 1 | sl | eh | CH ST NA SA | wet-
+denim skirt | W | 16..32 | denim | A-line | 2 | sb | ecdt | - |
+pleated midi skirt | W | 12..60 | polyester crepe | A-line | 3 | cb | eodv | NA EM CA BK RO BU | wind-
+satin slip skirt | W | 13..60 | satin | straight | 3 | gm | dpoevw | CA EM BK PL ST CR | wet-
+A-line wool skirt | W | -5..14 | wool | A-line | 4 | c | ofcdvew | CH CA NA BU |
+pencil skirt | W | 5..38 | wool blend | tailored | 4 | c | ofd | BK NA CH ST |
+linen wrap skirt | W | 24..60 | linen | wrap | 2 | b | etdv | CR SA RU ST | wind-
+tiered maxi skirt | W | 21..60 | cotton | A-line | 2 | b | ecvt | WH TE RU BU NA | wind- big
+corduroy skirt | W | 3..16 | corduroy | A-line | 2 | bc | ecd | BR RU OL MU |
+leather-look skirt | W | 5..20 | faux leather | A-line | 3 | sg | dp | BK BR BU |
+knit midi skirt | W | 0..15 | wool | straight | 3 | m | eod | BK CR CA CH |
+tulle skirt | W | 14..32 | tulle | A-line | 4 | bg | pwv | BK RO PB EM | wet- wind-
+poplin midi skirt | W | 19..60 | cotton | A-line | 3 | cmb | eodtvw | WH PB BK SA CL | wind-
+velvet midi skirt | W | 2..18 | velvet | A-line | 4 | g | pvwd | BU EM BK NA | wet-
+sequin skirt | W | 8..30 | sequins | straight | 5 | g | p | BK CA EM | wet-
+tartan skirt | W | 2..15 | wool | A-line | 2 | cs | ecv | BU NA EM | pat
+tennis skirt | W | 17..60 | recycled polyester | A-line | 1 | a | g | WH NA BK PB |
+
+[Dress]
+cotton dress | W | 22..60 | cotton | - | 2 | mb | ecdtvp | MU CL PB NA EM WH | photo=cotton dress
+linen dress | W | 24..60 | linen | - | 3 | b | eodtvpw | CR SA RU ST NA CL |
+shirt dress | W | 18..60 | cotton | belted | 3 | c | eoct | PB NA ST OL EM |
+wrap dress | W | 16..60 | viscose | wrap | 4 | cb | odwpv | EM BU NA RO TE |
+midi dress | W | 14..60 | viscose | - | 4 | bmg | odpwv | SA BK NA BU CL MU | photo=midi dress wind-
+knit dress | W | 4..17 | wool | - | 3 | cm | eocdvp | BK LA ST TE CR | photo=knit dress
+cable-knit sweater dress | W | -2..12 | wool | relaxed | 2 | b | ecd | CR CA CH BU | warm
+turtleneck sweater dress | W | -3..12 | wool | straight | 3 | m | eodvp | BK CA CH RU | warm
+maxi dress | W | 22..60 | viscose | - | 3 | b | edvtpw | TE RU BK CL EM | wind-
+tea dress | W | 17..60 | viscose | A-line | 3 | b | ecdvpwt | RO EM NA BU |
+sundress | W | 26..60 | cotton | A-line | 2 | b | ectdv | CL MU WH PB RO | wind-
+T-shirt dress | W | 21..60 | cotton | relaxed | 2 | s | ecth | BK ST NA OL |
+denim dress | W | 15..28 | denim | belted | 2 | s | ect | - |
+corduroy pinafore dress | W | 4..16 | corduroy | A-line | 2 | b | ec | RU BR OL BU |
+tweed dress | W | 5..16 | tweed | tailored | 4 | c | ofdv | CH NA CR BU |
+sheath dress | W | 12..60 | crepe | tailored | 4 | c | ofwpv | NA BK BU EM CH |
+shift dress | W | 16..60 | crepe | straight | 4 | mc | ofedpwv | BK CR CO TE CL |
+belted midi dress | W | 15..60 | crepe | belted | 4 | cm | ofdwpv | NA EM PL BR |
+flannel shirt dress | W | 6..17 | brushed cotton | belted | 2 | os | ec | BU NA EM | pat
+smock dress | W | 20..60 | cotton | relaxed | 2 | b | ectvd | WH SA RO TE |
+embroidered boho dress | W | 21..60 | cotton | relaxed | 2 | b | etvd | CR RU TE BK |
+tiered cotton maxi dress | W | 24..60 | cotton | relaxed | 2 | b | etv | WH NA RU SA | wind- big
+pleated midi dress | W | 14..60 | polyester crepe | A-line | 4 | bg | wdpv | EM RO NA PL TE | wind-
+satin slip dress | W | 19..60 | satin | straight | 4 | g | dpw | BK CA EM BU ST | wet-
+lace midi dress | W | 15..60 | lace | tailored | 4 | bg | wdpv | NA BU RO EM SA | wet-
+chiffon dress | W | 18..60 | chiffon | A-line | 4 | bg | wpvd | RO PB SA CL LA | wind- wet-
+cocktail dress | W | 11..60 | crepe | tailored | 5 | g | pwd | BK EM BU CO PL |
+velvet dress | W | 4..19 | velvet | tailored | 5 | g | pwv | BU EM BK NA PL | wet-
+sequin dress | W | 10..60 | sequins | straight | 5 | g | p | BK CA EM CO | wet-
+evening gown | W | 8..34 | satin | - | 5 | g | w | BU BK EM PL TE PB RO CO | photo=evening gown wet- wind-
+chiffon gown | W | 17..60 | chiffon | A-line | 5 | bg | w | RO PB SA LA TE CL | wind-
+velvet gown | W | -5..18 | velvet | tailored | 5 | g | w | BU EM NA BK |
+crepe column gown | W | 10..60 | crepe | straight | 5 | mg | wp | BK NA EM RO TE |
+tennis dress | W | 19..60 | recycled polyester | A-line | 1 | a | g | WH NA PB |
+jersey lounge dress | W | 20..60 | jersey | relaxed | 1 | l | h | CH ST NA RO |
+
+[Shoes]
+white sneakers | A | -2..60 | leather | - | 2 | csmb | ectdpo | - | photo=white sneakers
+leather sneakers | A | -2..60 | leather | - | 3 | mc | eotdpcv | BK NA BR |
+suede sneakers | A | 2..30 | suede | - | 2 | cs | ectd | NA CA SA ST OL | wet-
+canvas sneakers | A | 14..60 | canvas | - | 2 | sbc | ecptd | WH BK NA CR RU | wet-
+high-top sneakers | A | 0..28 | leather | - | 2 | s | ecp | WH BK NA |
+retro running sneakers | A | 0..34 | suede and nylon | - | 2 | so | ectp | ST NA EM CR | wet-
+chunky sneakers | A | 0..32 | leather | - | 2 | s | ecp | WH BK CR |
+slip-on canvas shoes | A | 18..60 | canvas | - | 2 | sb | ecth | NA WH BK OL | wet-
+walking shoes | A | 0..34 | leather | - | 2 | om | ecto | BK BR ST |
+waterproof walking shoes | A | -8..26 | waterproof leather | - | 2 | oms | ecot | BK BR NA | wet+
+running shoes | A | -40..60 | recycled polyester | - | 1 | a | g | - | photo=running shoes
+trail running shoes | A | -40..60 | recycled polyester | - | 1 | ao | gt | BK OL CO RU | wet+
+gym training shoes | A | -40..60 | recycled polyester | - | 1 | a | g | BK WH CH CO |
+court tennis shoes | A | 5..60 | leather | - | 1 | a | g | WH NA |
+cycling shoes | A | 0..60 | nylon | - | 1 | a | g | BK WH |
+brown leather loafers | A | 8..60 | leather | - | 3 | cb | odvepw | - | photo=leather loafers
+penny loafers | A | 8..60 | leather | - | 4 | cmg | ofdcevpw | BK BU BR |
+suede loafers | A | 12..60 | suede | - | 3 | cbm | eodvtp | CA NA BR OL | wet-
+tassel loafers | M | 10..34 | leather | - | 4 | c | ofdwv | BK BR BU |
+driving shoes | M | 18..36 | suede | - | 3 | cb | etdv | NA CA BR | wet-
+boat shoes | A | 17..60 | leather | - | 2 | c | ect | BR NA CA |
+black Oxford shoes | M | -40..60 | leather | - | 5 | cg | fwo | - | photo=black oxford shoes stiff
+brogues | A | -5..30 | leather | - | 4 | c | ofwvp | BR BU CA BK | stiff
+derby shoes | M | -40..60 | leather | - | 4 | cmg | ofwvp | BK BR | stiff
+monk-strap shoes | M | 0..34 | leather | - | 4 | cg | ofwdv | BR BK BU |
+patent dress shoes | M | 0..60 | patent leather | - | 5 | g | wp | BK |
+rubber-soled dress boots | M | -40..12 | leather | - | 4 | cmg | ofwdpve | BK BR |
+Chelsea boots | A | -8..17 | leather | - | 3 | cms | eodpcvg | BK BR |
+brown leather boots | A | -40..11 | leather | - | 3 | coms | eocdtvp | - | photo=leather boots
+lace-up boots | A | -15..14 | leather | - | 2 | so | ectp | BK BR |
+desert boots | A | 7..20 | suede | - | 2 | cso | ecdto | CA BR ST NA | wet-
+combat boots | A | -12..15 | leather | - | 2 | s | ecpd | BK BR |
+hiking boots | A | -20..24 | waterproof leather | - | 2 | o | te | BR CH OL | wet+
+snow boots | A | -40..2 | waterproof nylon | - | 2 | oms | ecotg | BK CH BR | wet+
+rain boots | A | 3..22 | rubber | - | 2 | osb | ect | NA OL BK MU | wet+
+espadrilles | A | 21..60 | canvas | - | 2 | b | etdcvp | CR NA CA CL | wet-
+leather sandals | A | 22..60 | leather | - | 2 | bm | ectdv | - | photo=leather sandals wet- open
+sport sandals | A | 21..60 | nylon | - | 2 | os | ect | BK OL NA | wet- open
+strappy flat sandals | W | 22..60 | leather | - | 3 | bmg | edvptw | BK CA BR CR | wet- open
+heeled sandals | W | 18..60 | leather | - | 4 | gb | dpwv | BK CA CR RO | wet- open stiff
+wedge sandals | W | 21..60 | cork and leather | - | 3 | b | edvw | CA CR BR | wet- open
+black heels | W | -10..60 | leather | - | 4 | gcm | fwpo | - | photo=black heels stiff
+block heels | W | 0..60 | leather | - | 4 | cbg | ofwpdv | NA CR BU BR | stiff
+kitten heels | W | 5..60 | leather | - | 4 | cg | ofdpwv | BK CR EM RO | stiff
+slingback heels | W | 10..60 | leather | - | 4 | cmg | ofdpwv | BK CR CA | stiff
+pointed flats | W | 8..60 | leather | - | 4 | cm | ofdtwvp | BK CR NA CA |
+ballet flats | W | 12..60 | leather | - | 3 | cbm | ecodtwvp | BK CR RO BU |
+Mary Jane flats | W | 8..34 | leather | - | 3 | cbs | ecodv | BK BU NA |
+ankle boots | W | -10..16 | leather | - | 3 | cmbs | eofcdtv | BK BR BU |
+heeled ankle boots | W | -8..17 | leather | - | 4 | mg | odpfwv | BK BR BU | stiff
+suede ankle boots | W | 2..17 | suede | - | 3 | bc | ecdov | CA BR BK | wet-
+flat dress boots | W | -40..10 | waterproof leather | - | 4 | cmg | fwopv | BK BR | wet+
+knee-high boots | W | -15..14 | leather | - | 3 | cbmg | edopcv | BK BR | tallboot
+leather clogs | A | 12..30 | leather | - | 2 | bo | ect | BR BK CA |
+shearling slippers | A | -20..20 | shearling | - | 1 | l | h | CA CH BR | wet- warm
+cotton house slippers | A | 15..60 | cotton | - | 1 | l | h | ST NA CH | wet-
+
+[Accessory]
+wool scarf | A | -40..11 | wool | - | 3 | cmsob | eocfdtpv | CR CA CH NA BU | photo=wool scarf
+cashmere scarf | A | -40..12 | cashmere | - | 4 | cmg | ofedpwv | CA CH CR BU NA |
+blanket scarf | W | -40..10 | wool | - | 2 | bs | ecdt | CA RU EM CH | pat
+silk scarf | W | 10..26 | silk | - | 4 | cg | odft | NA EM RU CR | pat wet-
+knit beanie | A | -40..8 | wool | - | 2 | soa | ectg | CH NA MU OL BU |
+baseball cap | A | 14..60 | cotton | - | 2 | s | ectg | NA BK ST OL |
+bucket hat | A | 20..60 | cotton | - | 2 | s | ect | BK ST SA |
+straw sun hat | A | 25..60 | straw | - | 2 | bcm | etvd | - | wind- wet-
+leather belt | A | -40..60 | leather | - | 3 | cmso | eofcdtw | BR BK CA |
+woven belt | A | 16..60 | cotton | - | 2 | bc | ectd | NA CA ST |
+silk tie | M | -40..60 | silk | - | 5 | c | fwo | NA BU EM CH TE | pat
+knit tie | M | -40..24 | silk knit | - | 4 | c | od | NA BU OL BR |
+bow tie | M | -40..60 | silk | - | 5 | g | wp | BK |
+pocket square | M | -40..60 | cotton | - | 5 | cb | wv | WH PB RO SA |
+suit waistcoat | M | -40..24 | wool | - | 5 | c | wf | NA CH BR |
+leather gloves | A | -40..6 | leather | - | 4 | cmg | ofedwpv | BK BR |
+knit gloves | A | -40..6 | wool | - | 2 | soba | ectg | CH NA CR OL |
+wool tights | W | -40..11 | wool | - | 3 | cmbs | eocfdv | BK CH NA BU |
+sheer tights | W | 0..18 | nylon | - | 4 | gcmb | ofdpwv | BK NA |
+leather tote bag | W | -40..60 | leather | - | 4 | cm | oft | BK CA BR NA |
+leather backpack | A | -40..60 | leather | - | 3 | cm | oct | BK BR |
+canvas backpack | A | -40..60 | canvas | - | 2 | soc | ct | NA OL CH |
+crossbody bag | A | -40..60 | leather | - | 3 | sbm | etcdv | BK CA BU |
+canvas tote bag | A | 5..60 | canvas | - | 2 | bs | ec | CR NA BK | wet-
+clutch bag | W | -40..60 | satin | - | 5 | gb | wp | BK CA CR EM |
+weekender bag | A | -40..60 | canvas | - | 3 | mo | t | NA OL CA |
+gym bag | A | -40..60 | nylon | - | 1 | a | g | BK NA |
+sweat headband | A | 10..60 | cotton | - | 1 | a | g | WH BK CO |
+running gloves | A | -40..6 | recycled polyester | - | 1 | a | g | BK CH |
+wristwatch | A | -40..60 | steel and leather | - | 4 | cmb | ofdwe | - |
+pearl earrings | W | -40..60 | pearl | - | 5 | cg | fwod | - |
+gold hoop earrings | W | -40..60 | gold tone | - | 3 | sbgm | edpv | - |
+pendant necklace | W | -40..60 | gold tone | - | 3 | mbcg | dopwv | - |

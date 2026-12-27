@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shivanjay/services/ai_service.dart';
 import 'package:shivanjay/services/catalog.dart';
+import 'package:shivanjay/services/outfit_catalog.dart';
 import 'package:shivanjay/services/outfit_photos.dart';
 import 'package:shivanjay/services/photo_analysis.dart';
 import 'package:shivanjay/services/sample_wardrobe.dart';
@@ -98,6 +99,11 @@ void _checkAvoid(RecommendationResult r) {
 }
 
 void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await OutfitCatalog.load();
+  });
+
   group('reading a face', () {
     test('proportions decide the shape', () {
       expect(_shape(_face()), FaceShape.oval);
@@ -246,7 +252,7 @@ void main() {
       expect(all(_weather(20, aqi: 180)), contains('n95'));
       expect(all(_weather(20, aqi: 60)), isNot(contains('n95')));
       expect(all(_weather(30, uv: 9)), contains('sunglasses'));
-      expect(all(_weather(2)), allOf(contains('coat'), contains('scarf')));
+      expect(all(_weather(2)), allOf(contains(RegExp('coat|parka|puffer')), contains('scarf')));
       expect(all(_weather(33)), isNot(contains('coat')));
     });
   });

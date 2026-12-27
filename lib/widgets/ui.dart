@@ -83,6 +83,7 @@ class Pressable extends StatefulWidget {
   final bool? selected;
   final String? longPressHint;
   final BorderRadius focusRadius;
+  final bool fades; // when it can't be tapped
 
   const Pressable({
     super.key,
@@ -95,6 +96,7 @@ class Pressable extends StatefulWidget {
     this.selected,
     this.longPressHint,
     this.focusRadius = const BorderRadius.all(Radius.circular(Radii.md)),
+    this.fades = true,
   });
 
   @override
@@ -156,7 +158,7 @@ class _PressableState extends State<Pressable> {
             duration: Motion.of(context, Motion.press),
             curve: Motion.out,
             child: AnimatedOpacity(
-              opacity: enabled ? 1 : 0.45,
+              opacity: enabled || !widget.fades ? 1 : 0.45,
               duration: Motion.of(context, Motion.quick),
               child: DecoratedBox(
                 position: DecorationPosition.foreground,
@@ -254,6 +256,7 @@ class AppButton extends StatelessWidget {
       onTap: loading ? null : onPressed,
       semanticLabel: loading ? '$label, in progress' : label,
       focusRadius: shape,
+      fades: variant != ButtonVariant.done, // "Saved" is news, to be read
       child: box,
     );
   }
@@ -639,7 +642,8 @@ class ChoiceRow extends StatelessWidget {
             for (final o in options)
               Padding(
                 padding: const EdgeInsets.only(right: Space.sm),
-                child: Builder(
+                child: _StartsInView(
+                  when: o == value,
                   builder: (pill) => ChoicePill(
                     label: o,
                     selected: o == value,
@@ -659,6 +663,33 @@ class ChoiceRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls the row it is in, and nothing else, so that it can be seen when the
+/// page opens.
+class _StartsInView extends StatefulWidget {
+  final bool when;
+  final WidgetBuilder builder;
+  const _StartsInView({required this.when, required this.builder});
+
+  @override
+  State<_StartsInView> createState() => _StartsInViewState();
+}
+
+class _StartsInViewState extends State<_StartsInView> {
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.when) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final row = Scrollable.of(context).position, pill = context.findRenderObject()!;
+      row.ensureVisible(pill, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Builder(builder: widget.builder);
 }
 
 /// Leading icon on a small tile, used in grouped rows.
