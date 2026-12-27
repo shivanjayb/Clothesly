@@ -21,6 +21,7 @@ import 'package:shivanjay/services/garment_reader.dart';
 import 'package:shivanjay/services/garment_reader_queue.dart';
 import 'package:shivanjay/services/local_store.dart';
 import 'package:shivanjay/services/own_photos.dart';
+import 'package:shivanjay/services/photo_analysis.dart';
 import 'package:shivanjay/services/style_profile.dart';
 import 'package:shivanjay/services/sync.dart';
 import 'package:shivanjay/theme/app_theme.dart';
@@ -359,6 +360,61 @@ void main() {
     await tester.tap(find.text('Open'));
     await wait(tester);
     expect(tester.widget<ChoicePill>(find.widgetWithText(ChoicePill, 'Womenswear')).selected, isTrue);
+    await end(tester);
+  });
+
+  testWidgets('a face and a body photo change the model at once, and only as words and numbers', (tester) async {
+    // A face in one skin color, and a body that is wide at the hips, as the phone's own reader reports them.
+    List<double> dots(List<(int, int)> at) => [for (final (x, y) in at) ...[x.toDouble(), y.toDouble()]];
+    final face = {
+      'count': 1,
+      'contour': dots([(20, 30), (22, 70), (35, 95), (50, 100), (65, 95), (78, 70), (80, 30), (50, 10)]),
+      'leftBrow': dots([(28, 34), (34, 32), (42, 34)]),
+      'rightBrow': dots([(58, 34), (66, 32), (72, 34)]),
+      'leftEye': dots([(30, 42), (35, 40), (40, 42)]),
+      'rightEye': dots([(60, 42), (65, 40), (70, 42)]),
+      'lips': dots([(40, 78), (50, 75), (60, 78)]),
+    };
+    final mask = Uint8List(100 * 100);
+    for (var y = 0; y < 100; y++) {
+      final half = y < 40 ? 14 : (y < 52 ? 11 : 18);
+      mask.fillRange(y * 100 + 50 - half, y * 100 + 50 + half, 255);
+    }
+    final body = {
+      'leftShoulder': [.38, .2], 'rightShoulder': [.62, .2], 'leftHip': [.42, .6], 'rightHip': [.58, .6], //
+      'arms': <double>[], 'mask': mask, 'maskWidth': 100, 'maskHeight': 100,
+    };
+    const channel = MethodChannel('clothesly/photo_analysis');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async => call.method == 'face' ? face : body);
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    final picture = img.Image(width: 100, height: 100);
+    img.fill(picture, color: img.ColorRgb8(0x80, 0x5A, 0x40));
+
+    final before = BodyModel.current.value;
+    for (final use in ['face', 'body']) {
+      final file = XFile.fromData(img.encodePng(picture), name: 'p.png');
+      phone.lost = LostDataResponse(file: file, files: [file], type: RetrieveType.image);
+      await LocalStore.write('photo_use', {'use': use, 'piece': null});
+      await show(tester, (_) => opener(bringBackPhoto));
+      await tester.tap(find.text('Open'));
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      await press(tester, find.text('Save my style'));
+      final now = BodyModel.current.value, skin = now.skin!;
+      expect(skin, isNot(before.skin), reason: use);
+      final (l, _, _) = rgbToLab((skin.r * 255).round(), (skin.g * 255).round(), (skin.b * 255).round());
+      final (l0, _, _) = rgbToLab(0x80, 0x5A, 0x40);
+      expect(l, closeTo(l0, 2), reason: use);
+      if (use == 'body') {
+        expect(now.shape, BodyShape.triangle);
+        expect(now.proportions.hips, greaterThan(now.proportions.shoulders));
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+    final row = await DatabaseService().getProfile();
+    expect((row!['model'] as Map).keys, unorderedEquals(['skin', 'shoulders', 'waist', 'hips']));
     await end(tester);
   });
 }
