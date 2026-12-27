@@ -536,7 +536,7 @@ class _EditSheetState extends State<_EditSheet> {
 
   @override
   Widget build(BuildContext context) {
-    const side = EdgeInsets.symmetric(horizontal: Space.xxl);
+    const side = EdgeInsets.symmetric(horizontal: Space.gutter); // in line with the rows of pills
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(vertical: Space.lg),
       child: Column(
@@ -578,7 +578,7 @@ class _EditSheetState extends State<_EditSheet> {
             ),
             const SizedBox(height: Space.xl),
             _row('Type', Catalog.types, _piece.type, _type),
-            _row('What it is', kindsOf(_piece.type), _piece.kind, _kind),
+            _row('What it is', [for (final k in kindsOf(_piece.type)) _capital(k)], _capital(_piece.kind), (v) => _kind(v.toLowerCase())),
             _row('Color', colourNames, _piece.colour ?? '', _colour),
             _row('Style', Catalog.styles, _piece.style, (v) => _set(() => _piece.style = v)),
             Padding(
@@ -613,6 +613,9 @@ class _EditSheetState extends State<_EditSheet> {
     );
   }
 
+  /// Kinds are kept in small letters, because they end up inside names.
+  static String _capital(String kind) => kind.isEmpty ? kind : kind[0].toUpperCase() + kind.substring(1);
+
   Widget _picture() => Center(
         child: SizedBox(
           height: 220,
@@ -636,7 +639,7 @@ class _EditSheetState extends State<_EditSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(Space.xxl, 0, Space.xxl, Space.sm),
+              padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.sm),
               child: ExcludeSemantics(child: Text(label, style: AppText.footnote(color: AppColors.ink, weight: FontWeight.w600))),
             ),
             ChoiceRow(semanticLabel: label, options: options, value: value, onChanged: onChanged),
