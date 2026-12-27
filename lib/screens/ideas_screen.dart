@@ -15,6 +15,7 @@ import '../services/traditions.dart';
 import '../services/weather_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/controls.dart';
+import '../widgets/garment.dart';
 import '../widgets/garment3d.dart';
 import '../widgets/links.dart';
 import '../widgets/motion.dart';
@@ -354,20 +355,24 @@ class LookPicture extends StatelessWidget {
     if (onModel(items)) return DressedModel(items: items, turn: turn);
     final shown = items.take(4).toList();
     return LayoutBuilder(builder: (context, box) {
-      final wide = box.maxWidth / box.maxHeight;
-      final across = shown.length < 2 || shown.length == 2 && wide < 0.7 ? 1 : wide > 1.3 ? shown.length : 2;
-      return Column(
-        children: [
-          for (var row = 0; row < shown.length; row += across)
-            Expanded(
-              child: Row(
-                children: [
-                  for (final item in shown.skip(row).take(across)) Expanded(child: GarmentView(item: item, turn: turn)),
-                ],
-              ),
-            ),
-        ],
-      );
+      // Side by side where there's room, else the main piece above the others.
+      final beside = box.maxWidth > 1.3 * box.maxHeight;
+      Widget one(Map<String, dynamic> item) {
+        final name = '${item['name']}', type = Catalog.typeOf(item);
+        // A picture on a hanger is too small to see on a little card.
+        if (box.maxWidth > 260 || GarmentModel.of(name, type) != null) return GarmentView(item: item, turn: turn);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(Radii.sm),
+          child: GarmentPicture(imageUrl: item['image_url'] as String?, name: name, type: type),
+        );
+      }
+
+      Widget row(Iterable<Map<String, dynamic>> of) => Row(children: [for (final item in of) Expanded(child: one(item))]);
+      if (beside || shown.length < 2) return row(shown);
+      return Column(children: [
+        Expanded(flex: 3, child: row(shown.take(1))),
+        Expanded(flex: 2, child: row(shown.skip(1))),
+      ]);
     });
   }
 }

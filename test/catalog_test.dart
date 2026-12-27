@@ -116,7 +116,7 @@ void main() {
     });
 
     test('a garment that names a photo is that garment', () async {
-      final photos = await PhotoLibrary.load() as PhotoLibrary;
+      final photos = await PhotoLibrary.load();
       final named = garments.where((g) => g.photo != null);
       expect(named, isNotEmpty);
       expect({for (final g in named) g.photo}.difference({for (final p in photos.photos) p.garment.toLowerCase()}), isEmpty);
