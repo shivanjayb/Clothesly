@@ -439,7 +439,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final room = media.size.height - media.padding.top - navClearance(context);
     final model = (room * 0.74).clamp(300.0, 520.0);
     // On a short screen the wall has room for the weather, and the pieces go under it.
-    final short = model < media.textScaler.scale(220) + max(3, items.length) * (media.size.width < 360 ? 60 : 44);
+    final short = model + Space.lg < media.textScaler.scale(214) + max(3, items.length) * (media.size.width < 360 ? 60 : 44);
     final conditions = weather == null ? null : _Conditions(weather: weather, hour: _hour, celsius: _celsius);
     final pieces = _WearList(items: items, loading: _loadingRecommend, onTap: _showPiece);
     Widget words({required bool above, required bool below}) => Column(

@@ -125,12 +125,12 @@ void main() {
     }
   }
 
-  Future<void> onScreen(WidgetTester tester, Size size, double text, Widget app) async {
+  Future<void> onScreen(WidgetTester tester, Size size, double text, Widget app, {FakeViewPadding edges = const FakeViewPadding(top: 24, bottom: 24)}) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1
-      ..padding = const FakeViewPadding(top: 24, bottom: 24)
-      ..viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+      ..padding = edges
+      ..viewPadding = edges;
     tester.platformDispatcher.textScaleFactorTestValue = text;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -193,6 +193,12 @@ void main() {
       }
     }, variant: reminderHere);
   }
+
+  testWidgets('an ordinary phone shows the pieces beside the model, clear of the tab bar', (tester) => http.runWithClient(() async {
+    await onScreen(tester, const Size(390, 844), 1, const ClotheslyApp(), edges: const FakeViewPadding(top: 47, bottom: 34));
+    await outfitClearOfHours(tester);
+    expect(tester.getRect(find.text('Yellow Umbrella').first).bottom, lessThan(tester.getRect(find.byType(ClotheslyBottomNav)).top));
+  }, () => MockClient(_internet)), variant: reminderHere);
 
   testWidgets('opens without internet, says so, and every tab still works', (tester) => http.runWithClient(() async {
     _online = false;
