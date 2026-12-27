@@ -393,12 +393,21 @@ void main() {
     });
   }
 
-  testWidgets('guests are asked to sign in', (tester) async {
+  testWidgets('guests keep a wardrobe on the phone, and hear how to keep it in an account', (tester) async {
     await tester.runAsync(() => Supabase.instance.client.auth.signOut(scope: SignOutScope.local));
     await tester.pumpWidget(MaterialApp(theme: AppTheme.theme, home: Scaffold(body: WardrobeScreen(onNavTap: (_) {}))));
     await wait(tester);
-    expect(find.text('Sign in to build your wardrobe'), findsOneWidget);
-    expect(find.byType(GarmentCard), findsNothing);
+    expect(find.text('Your wardrobe is empty'), findsOneWidget);
+    expect(find.text('Sign in'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Add a piece').first);
+    await wait(tester);
+    await tester.enterText(find.byType(TextField), 'Navy Tee');
+    await reveal(tester, find.text('Add to wardrobe'));
+    await tester.tap(find.text('Add to wardrobe'));
+    await wait(tester);
+    await reveal(tester, find.text('Saved on this phone. Sign in to keep it in an account too.'));
+    await reveal(tester, find.widgetWithText(GarmentCard, 'Navy Tee'));
+    expect(server.clothes.any((c) => c['name'] == 'Navy Tee'), isFalse);
   });
 
   group('what goes with a piece', () {

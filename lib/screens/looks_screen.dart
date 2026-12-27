@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../services/catalog.dart';
 import '../services/database_service.dart';
+import '../services/sync.dart';
 import '../theme/app_theme.dart';
 import '../widgets/controls.dart';
 import '../widgets/garment3d.dart';
@@ -29,11 +30,23 @@ class _LooksScreenState extends State<LooksScreen> {
   @override
   void initState() {
     super.initState();
+    Sync.changes.addListener(_follow);
     _load();
   }
 
+  @override
+  void dispose() {
+    Sync.changes.removeListener(_follow);
+    super.dispose();
+  }
+
+  Future<void> _follow() async {
+    if (_looks == null) return; // [_load] shows them
+    final looks = await _db.looksOnPhone();
+    if (mounted) setState(() => _looks = looks);
+  }
+
   Future<void> _load() async {
-    if (!DatabaseService.isSignedIn) return;
     if (_failed) setState(() => _failed = false);
     try {
       final looks = await _db.getLooks();
@@ -64,7 +77,7 @@ class _LooksScreenState extends State<LooksScreen> {
       toast(messenger, 'Deleted “${look.name}”');
     } catch (_) {
       if (mounted) setState(() => _looks = before);
-      toast(messenger, "Couldn't delete “${look.name}”. Check your connection and try again.");
+      toast(messenger, "Couldn't delete “${look.name}”. Please try again.");
     }
   }
 
@@ -87,15 +100,7 @@ class _LooksScreenState extends State<LooksScreen> {
                     child: Heading('Saved looks', eyebrow: 'Your wardrobe', text: 'Outfits you kept, ready to wear again.'),
                   ),
                 ),
-                if (!DatabaseService.isSignedIn)
-                  _note(EmptyState(
-                    icon: CupertinoIcons.person_crop_circle,
-                    title: 'Sign in to keep looks',
-                    message: 'Saved looks are kept in your account.',
-                    actionLabel: 'Sign in',
-                    onAction: () => openSignIn(Navigator.of(context)),
-                  ))
-                else if (_failed)
+                if (_failed)
                   _note(ErrorState(
                     title: 'Looks unavailable',
                     message: "Couldn't load your looks. Check your connection.",

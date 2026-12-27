@@ -9,6 +9,7 @@ import '../widgets/bottom_nav.dart';
 import '../widgets/hour_line.dart';
 import '../widgets/motion.dart';
 import '../widgets/showroom.dart';
+import '../widgets/sync_line.dart';
 import '../widgets/ui.dart';
 
 class ForecastScreen extends StatefulWidget {
@@ -73,7 +74,7 @@ class _ForecastScreenState extends State<ForecastScreen> {
         weather: w,
         loading: _loading,
         error: _error,
-        onRetry: _loadAll,
+        onRetry: () => _loadAll(refresh: true),
         location: w?.cityName ?? _profile?['location'] ?? 'Your location',
         celsius: _celsius,
       ),
@@ -154,6 +155,7 @@ class _ForecastHeader extends StatelessWidget {
                     ),
                   )
           else ...[
+            SavedForecastLine(w, onRetry: onRetry, padding: const EdgeInsets.only(top: Space.md)),
             const SizedBox(height: Space.lg),
             FittedBox(
               fit: BoxFit.scaleDown,

@@ -23,9 +23,9 @@ import '../widgets/links.dart';
 import '../widgets/motion.dart';
 import '../widgets/rail.dart';
 import '../widgets/showroom.dart';
+import '../widgets/sync_line.dart';
 import '../widgets/ui.dart';
 import '../widgets/weather_tiles.dart';
-import 'signin_screen.dart';
 import 'style_setup_screen.dart';
 import 'wardrobe_screen.dart' show showAddPieceSheet;
 
@@ -150,7 +150,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       final occasion = _TodayMemory.occasion;
       final sensitivity = (_profile?['temp_sensitivity'] as num?)?.toDouble() ?? 0.5;
       final photos = await PhotoLibrary.load();
-      final own = !_TodayMemory.picked && DatabaseService.isSignedIn;
+      final own = !_TodayMemory.picked;
       var wardrobe = const <Map<String, dynamic>>[];
       if (own || !_TodayMemory.ideas) {
         wardrobe = await _db.getClothes().onError((e, _) => own ? const [] : throw e!);
@@ -237,14 +237,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _addPiece() async {
-    if (!DatabaseService.isSignedIn) return _promptSignIn();
     final added = await showAddPieceSheet(context);
     if (added == true) _recommend();
   }
 
   /// Adds a suggested piece the person already has to their wardrobe.
   Future<void> _own(Map<String, dynamic> idea) async {
-    if (!DatabaseService.isSignedIn) return _promptSignIn();
     final id = idea['id'] as String;
     if (_owned.contains(id)) return;
     setState(() {
@@ -264,14 +262,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       if (!mounted) return;
       setState(() {
         _owned.remove(id);
-        _addError = "Couldn't add “${idea['name']}” to your wardrobe. Check your connection and try again.";
+        _addError = "Couldn't add “${idea['name']}” to your wardrobe. Please try again.";
       });
     }
   }
 
   /// Keeps this outfit in the saved looks, or lets it go again.
   Future<void> _toggleSaved() async {
-    if (!DatabaseService.isSignedIn) return _promptSignIn();
     final outfit = _recommendation;
     if (_saving || outfit == null || outfit.items.isEmpty) return;
     final before = _saved;
@@ -291,8 +288,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     } catch (_) {
       after = before;
       error = before == null
-          ? "Couldn't save this look. Check your connection and try again."
-          : "Couldn't remove this look. Check your connection and try again.";
+          ? "Couldn't save this look. Please try again."
+          : "Couldn't remove this look. Please try again.";
     }
     if (!mounted) return;
     setState(() {
@@ -313,10 +310,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Future<void> _setUpStyle() async {
     final saved = await Navigator.of(context).push<bool>(CupertinoPageRoute(builder: (_) => StyleSetupScreen(initial: _style)));
     if (saved == true) _loadAll();
-  }
-
-  void _promptSignIn() {
-    Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const SignInScreen()));
   }
 
   @override
@@ -364,6 +357,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       onRefresh: () => _loadAll(refresh: true),
       header: _stage(context),
       slivers: [
+        if (weather != null)
+          SliverToBoxAdapter(
+            child: SavedForecastLine(
+              weather,
+              onRetry: () => _loadAll(refresh: true),
+              padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+            ),
+          ),
         if (weather != null && weather.timeline.length > 1)
           inset(Padding(
             padding: const EdgeInsets.only(bottom: Space.xxl),
@@ -539,21 +540,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Widget _nothingYet() => SurfaceCard(
         child: _outfitError != null
             ? ErrorState(title: 'Outfit unavailable', message: _outfitError!, onRetry: _recommend)
-            : DatabaseService.isSignedIn
-                ? EmptyState(
-                    icon: CupertinoIcons.square_grid_2x2,
-                    title: 'Your rail is empty',
-                    message: 'Add a few pieces and Clothesly will match them to the weather.',
-                    actionLabel: 'Add a piece',
-                    onAction: _addPiece,
-                  )
-                : EmptyState(
-                    icon: CupertinoIcons.person_crop_circle,
-                    title: 'Hang up your own clothes',
-                    message: 'Your wardrobe needs an account to save. Until then, Ideas works without one.',
-                    actionLabel: 'Sign in',
-                    onAction: _promptSignIn,
-                  ),
+            : EmptyState(
+                icon: CupertinoIcons.square_grid_2x2,
+                title: 'Your rail is empty',
+                message: 'Add a few pieces and Clothesly will match them to the weather.',
+                actionLabel: 'Add a piece',
+                onAction: _addPiece,
+              ),
       );
 
   /// The outfit again, a piece at a time: what it is and why it was picked.

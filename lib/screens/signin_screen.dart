@@ -203,7 +203,6 @@ class _SignInScreenState extends State<SignInScreen> {
                         Center(
                           child: TextLink(
                             'Browse as a guest',
-                            semanticLabel: 'Browse as a guest without saving',
                             onTap: () => canGoBack ? Navigator.of(context).maybePop() : goToApp(context),
                           ),
                         ),
