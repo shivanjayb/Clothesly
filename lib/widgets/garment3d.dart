@@ -17,6 +17,7 @@ import 'garment.dart';
 final _small = RegExp(r'\b(umbrella|mask|sunglass(es)?|belt|\w*watch|\w*bag|tie(?!-dye)|jewel\w*|(ear)?ring|necklace|glove|sock|beanie|waistcoat)s?\b');
 final _cap = RegExp(r'\bcap\b(?! sleeve)');
 final _shoe = RegExp(r'sneaker|shoe|\bboots?\b|loafer|heel|sandal');
+final _skirt = RegExp(r'skirts?\b');
 final _padded = RegExp(r'puffer|quilted|parka|(?<!button[- ])\bdown\b');
 
 /// The garments there are 3D models of. Each was modelled for this app
@@ -31,7 +32,7 @@ enum GarmentModel {
     final n = name.toLowerCase();
     final all = '$n ${type.toLowerCase()}';
     bool has(String words) => words.split(' ').any(n.contains);
-    if (_small.hasMatch(n)) return null;
+    if (_small.hasMatch(n) || _skirt.hasMatch(n)) return null; // a skirt is only modelled worn
     if (has('scarf shawl stole dupatta')) return scarf;
     if (has('saree sari')) return saree;
     if (n.contains('baseball') || _cap.hasMatch(n)) return cap;
@@ -564,6 +565,7 @@ class DressedModel extends StatelessWidget {
       GarmentModel.shirt || GarmentModel.denim => 'shirt',
       GarmentModel.jacket || GarmentModel.zipup => 'jacket',
       GarmentModel.saree || GarmentModel.scarf || GarmentModel.cap => null,
+      null when _skirt.hasMatch(name.toLowerCase()) => 'skirt',
       null => type == 'Shoes' && !name.toLowerCase().contains(RegExp('heel|sandal')) ? 'sneaker' : null,
       final m => m.name,
     };

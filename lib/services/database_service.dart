@@ -72,7 +72,7 @@ class DatabaseService {
   /// as `#rrggbb`, `hair`, and `shoulders`, `waist`, `hips` from a body photo.
   /// Throws when nothing was stored.
   Future<void> saveModel(Map<String, Object?> changes) async {
-    _row ?? await getProfile();
+    await getProfile(); // another phone may have changed it
     await _saveProfile({'model': _modelWith(changes)});
   }
 
@@ -121,7 +121,7 @@ class DatabaseService {
   /// Saves the style words (never a photo); null forgets them. Throws when
   /// nothing was stored.
   Future<void> saveStyle(StyleProfile? style) async {
-    _row ?? await getProfile();
+    await getProfile(); // another phone may have changed it
     final columns = style?.toRow() ?? StyleProfile.emptyRow;
     // What a photo said goes when they say something else, or want it forgotten.
     final model = _modelWith({

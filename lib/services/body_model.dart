@@ -2,7 +2,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:flutter/foundation.dart' show ValueNotifier, immutable;
+import 'package:flutter/foundation.dart' show ValueNotifier, immutable, visibleForTesting;
 
 import 'style_profile.dart';
 
@@ -123,10 +123,10 @@ class BodyModel {
 
   /// Light to deep, and in each cool, neutral, warm.
   static const skinTones = [
-    [Color(0xFFE9C6B9), Color(0xFFE9CAB3), Color(0xFFE8CBAA)],
-    [Color(0xFFCB9D8A), Color(0xFFCCA082), Color(0xFFCAA278)],
-    [Color(0xFF976A58), Color(0xFF986D50), Color(0xFF976F48)],
-    [Color(0xFF5B3C33), Color(0xFF5D3E2F), Color(0xFF5E402A)],
+    [Color(0xFFF0C6B7), Color(0xFFEDC7B4), Color(0xFFE9C9B1)],
+    [Color(0xFFC8917E), Color(0xFFC49378), Color(0xFFBF9674)],
+    [Color(0xFF9A6553), Color(0xFF96674D), Color(0xFF916A49)],
+    [Color(0xFF5C3B30), Color(0xFF593D2D), Color(0xFF563E2A)],
   ];
 
   static const hairColors = [
@@ -288,7 +288,7 @@ class Bend {
     );
   }
 
-  static const _across = 10; // points in a row
+  static const across = 10; // points in a row
 
   /// The furthest anything can move sideways, in metres.
   double get most => [
@@ -301,9 +301,27 @@ class Bend {
   /// the model is turned by [angle]. [x0], [floor] and [scale] place the model:
   /// its middle, height 0 and pixels to the metre.
   Vertices mesh(double angle, {required double x0, required double floor, required double scale}) {
+    final (:from, :to) = points(angle, x0: x0, floor: floor, scale: scale);
+    final rows = _rows.length + 2;
+    final corners = Uint16List((rows - 1) * (across - 1) * 6);
+    var n = 0;
+    for (var row = 0; row < rows - 1; row++) {
+      for (var k = 0; k < across - 1; k++) {
+        final a = row * across + k, b = a + across;
+        for (final v in [a, a + 1, b, a + 1, b + 1, b]) {
+          corners[n++] = v;
+        }
+      }
+    }
+    return Vertices.raw(VertexMode.triangles, to, textureCoordinates: from, indices: corners);
+  }
+
+  /// The corners of those triangles, [across] in a row from the feet up.
+  @visibleForTesting
+  ({Float32List from, Float32List to}) points(double angle, {required double x0, required double floor, required double scale}) {
     final c = cos(angle), s = sin(angle), sideways = c.abs();
     final rows = _rows.length + 2;
-    final from = Float32List(rows * _across * 2), to = Float32List(rows * _across * 2);
+    final from = Float32List(rows * across * 2), to = Float32List(rows * across * 2);
     for (var row = 0; row < rows; row++) {
       final i = (row - 1).clamp(0, _rows.length - 1), r = _rows[i];
       // The first and last rows carry on to the edges of the picture.
@@ -345,23 +363,21 @@ class Bend {
       put(inR, outR);
       put(farR, outR + grown);
       put(.62, outR + grown);
-      for (var k = 0; k < _across; k++) {
-        final at = (row * _across + k) * 2;
+      // Going out from the body, things may come closer together but never cross.
+      const mid = across ~/ 2;
+      for (var k = mid + 1; k < across; k++) {
+        goes[k] = max(goes[k], goes[k - 1] + (xs[k] - xs[k - 1]) * .2);
+      }
+      for (var k = mid - 2; k >= 0; k--) {
+        goes[k] = min(goes[k], goes[k + 1] - (xs[k + 1] - xs[k]) * .2);
+      }
+      for (var k = 0; k < across; k++) {
+        final at = (row * across + k) * 2;
         from[at] = x0 + xs[k] * scale;
         to[at] = x0 + goes[k] * scale;
         from[at + 1] = to[at + 1] = y;
       }
     }
-    final corners = Uint16List((rows - 1) * (_across - 1) * 6);
-    var n = 0;
-    for (var row = 0; row < rows - 1; row++) {
-      for (var k = 0; k < _across - 1; k++) {
-        final a = row * _across + k, b = a + _across;
-        for (final v in [a, a + 1, b, a + 1, b + 1, b]) {
-          corners[n++] = v;
-        }
-      }
-    }
-    return Vertices.raw(VertexMode.triangles, to, textureCoordinates: from, indices: corners);
+    return (from: from, to: to);
   }
 }

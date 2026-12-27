@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shivanjay/screens/about_you_screen.dart';
 import 'package:shivanjay/screens/style_setup_screen.dart';
+import 'package:shivanjay/screens/your_model_screen.dart';
+import 'package:shivanjay/services/body_model.dart';
 import 'package:shivanjay/services/database_service.dart';
 import 'package:shivanjay/services/style_profile.dart';
 import 'package:shivanjay/theme/app_theme.dart';
@@ -63,12 +65,12 @@ void main() {
   testWidgets('asks one thing at a time and saves the answers', (tester) async {
     var done = false;
     await show(tester, AboutYouScreen(onDone: (_) => done = true));
-    expect(find.bySemanticsLabel('Step 1 of 7'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 1 of 8'), findsOneWidget);
 
     await tester.enterText(field('Name'), ' Sam ');
     await tester.enterText(field('Age'), '34');
     await press(tester, 'Continue');
-    expect(find.bySemanticsLabel('Step 2 of 7'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 2 of 8'), findsOneWidget);
     await press(tester, 'Woman');
     await press(tester, 'Continue');
     expect(find.textContaining('Used only to suggest traditional dress for weddings and festivals'), findsOneWidget);
@@ -92,9 +94,15 @@ void main() {
     expect((style?.body, style?.wears), (BodyShape.hourglass, Wears.womenswear));
 
     expect(find.byType(StyleSetupScreen), findsOneWidget);
-    expect(find.bySemanticsLabel('Step 7 of 7'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 7 of 8'), findsOneWidget);
     expect(done, isFalse);
     await press(tester, 'Skip');
+    // Last, the model with those answers in it.
+    expect(find.byType(YourModelScreen), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 8 of 8'), findsOneWidget);
+    expect((BodyModel.current.value.figure, BodyModel.current.value.shape), (Figure.woman, BodyShape.hourglass));
+    expect(done, isFalse);
+    await press(tester, 'Looks good');
     expect(done, isTrue);
   });
 
@@ -102,8 +110,8 @@ void main() {
     var done = false;
     await show(tester, AboutYouScreen(onDone: (_) => done = true));
     await tester.enterText(field('Age'), '900');
-    for (var i = 0; i < 7; i++) {
-      expect(find.bySemanticsLabel('Step ${i + 1} of 7'), findsOneWidget);
+    for (var i = 0; i < 8; i++) {
+      expect(find.bySemanticsLabel('Step ${i + 1} of 8'), findsOneWidget);
       await press(tester, 'Skip');
     }
     expect(done, isTrue);
@@ -169,7 +177,7 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'before $next');
       await press(tester, next);
     }
-    expect(find.bySemanticsLabel('Step 7 of 7'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 7 of 8'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -178,6 +186,6 @@ void main() {
     await show(tester, const AboutYouScreen(), size: const Size(320, 568), text: 2);
     expect(tester.takeException(), isNull);
     await press(tester, 'Continue');
-    expect(find.bySemanticsLabel('Step 2 of 7'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 2 of 8'), findsOneWidget);
   });
 }

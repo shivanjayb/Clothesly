@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph, RenderRepaintBound
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shivanjay/services/ai_service.dart';
+import 'package:shivanjay/services/body_model.dart';
 import 'package:shivanjay/services/catalog.dart';
 import 'package:shivanjay/services/sample_wardrobe.dart';
 import 'package:shivanjay/services/style_profile.dart';
@@ -653,6 +654,7 @@ void main() {
         ('Belted Coat', 'Outerwear', GarmentModel.coat), // belt
         ('Cap Sleeve T-shirt', 'T-shirt', GarmentModel.tee), // cap
         ('Grey Waistcoat', 'Top', null), // coat
+        ('Pleated Skirt', 'Pants', null), // it is only modelled worn
         ('Down Jacket', 'Outerwear', GarmentModel.jacket),
         ('Baseball Cap', 'Accessory', GarmentModel.cap),
         ('Raincoat', 'Outerwear', GarmentModel.coat),
@@ -675,10 +677,14 @@ void main() {
     test('there is a full turn of every kind the app asks for', () {
       final wanted = {
         for (final m in GarmentModel.values) m.name,
-        for (final w in [
-          'body', 'tee', 'shirt', 'sweater', 'hoodie', 'jacket', 'blazer', 'coat', 'dress', 'kurta', 'trousers', 'shorts', 'sneaker', //
-        ])
-          'on_$w',
+        for (final f in Figure.values) ...[
+          for (final h in f.hair)
+            if (h.kind != null) '${f.prefix}${h.kind}',
+          for (final w in [
+          'body', 'tee', 'shirt', 'sweater', 'hoodie', 'jacket', 'blazer', 'coat', 'dress', 'kurta', 'trousers', 'shorts', 'skirt', 'sneaker', //
+          ])
+            '${f.prefix}$w',
+        ],
       };
       expect(wanted.difference(pieces.keys.toSet()), isEmpty);
     });
@@ -732,6 +738,21 @@ void main() {
       // A denim jacket is drawn like a shirt and still goes on top.
       await tester.pumpWidget(_app(DressedModel(items: [denim, _piece('Cream Hoodie', 'Hoodie - Casual')])));
       expect(layers(tester), ['on_body', 'on_hoodie', 'on_shirt']);
+    });
+
+    testWidgets('is the person’s own model, and changes when that does', (tester) async {
+      addTearDown(() => BodyModel.current.value = const BodyModel());
+      final skirt = _piece('Pleated Skirt', 'Pants - Casual');
+      await tester.pumpWidget(_app(DressedModel(items: [skirt, tee])));
+      BodyModel.current.value = const BodyModel(figure: Figure.woman, hair: Hair.long);
+      await tester.pump();
+      expect(layers(tester), ['w_body', 'w_skirt', 'w_tee', 'w_long']);
+      BodyModel.current.value = const BodyModel(figure: Figure.man, hair: Hair.long); // there is no such hair for him
+      await tester.pump();
+      expect(layers(tester), ['m_body', 'm_skirt', 'm_tee', 'm_short']);
+      // One shown on another model stays on it.
+      await tester.pumpWidget(_app(DressedModel(items: [tee], who: const BodyModel())));
+      expect(layers(tester), ['on_body', 'on_tee']);
     });
   });
 
