@@ -42,6 +42,14 @@ def unpoked(im):
     return Image.fromarray(a)
 
 
+def met(im, body):
+    """Where a hand or arm lies over clothing both edges are soft, and the wall would shine through between
+    them. There the clothing is made whole, up to under the edge of the arm."""
+    a = np.asarray(im).copy(); c = a[..., 3].astype(int)
+    a[..., 3][(c > 12) & (c < 255) & (body > 0) & (c + body > 215)] = 255
+    return Image.fromarray(a)
+
+
 def webp(im, q):
     o = io.BytesIO(); im.save(o, 'WEBP', quality=q, method=6, alpha_quality=85); return o.getvalue()
 
@@ -73,6 +81,10 @@ def pack(clothes, model, out):
                 if not os.path.exists(f): continue
                 im = Image.open(f).convert('RGBA')
                 if part == 'hard' and not worn(kind): im = unpoked(im)
+                if part == 'cloth' and worn(kind) and not kind.endswith('_body'):
+                    skin = [os.path.join(src, f"{kind.split('_')[0]}_body_{p}_{i:02d}.png") for p in ('cloth', 'hard')]
+                    if all(map(os.path.exists, skin)):
+                        im = met(im, np.max([np.asarray(Image.open(s).convert('RGBA'))[..., 3] for s in skin], 0).astype(int))
                 full = im.size
                 a = im.getchannel('A')
                 alpha = a if alpha is None else Image.fromarray(np.maximum(np.asarray(alpha), np.asarray(a)))

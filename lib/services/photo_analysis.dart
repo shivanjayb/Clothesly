@@ -377,10 +377,10 @@ BodyWidths bodyWidths(BodyOutline o) {
 /// measured and the shape it was read as, because clothes add width of their own.
 Proportions proportionsOf(BodyWidths b) {
   final shape = Proportions.of(shapeOfWidths(b)), even = (b.shoulders + b.hips) / 2;
-  double mix(double measured, double usual) => ((measured + usual) / 2).clamp(0.85, 1.32);
+  double mix(double measured, double usual) => ((measured + usual) / 2).clamp(0.85, 1.4);
   return Proportions(
     mix(b.shoulders / even / 1.02, shape.shoulders), //
-    mix(b.waist / even / 0.80, shape.waist),
+    mix(b.waist / even / 0.70, shape.waist),
     mix(b.hips / even / 0.98, shape.hips),
   );
 }

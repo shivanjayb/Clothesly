@@ -42,11 +42,11 @@ class Proportions {
   const Proportions([this.shoulders = 1, this.waist = 1, this.hips = 1]);
 
   static Proportions of(BodyShape? shape) => switch (shape) {
-        null || BodyShape.rectangle => const Proportions(1, 1.08, 1),
-        BodyShape.triangle => const Proportions(0.95, 1.05, 1.13),
-        BodyShape.invertedTriangle => const Proportions(1.11, 1.03, 0.91),
-        BodyShape.hourglass => const Proportions(1.05, 0.93, 1.08),
-        BodyShape.oval => const Proportions(1.01, 1.27, 1.06),
+        null || BodyShape.rectangle => const Proportions(1, 1.14, 0.98),
+        BodyShape.triangle => const Proportions(0.94, 1.07, 1.16),
+        BodyShape.invertedTriangle => const Proportions(1.15, 1.07, 0.90),
+        BodyShape.hourglass => const Proportions(1.06, 0.90, 1.10),
+        BodyShape.oval => const Proportions(1.02, 1.36, 1.07),
       };
 
   @override
@@ -123,10 +123,10 @@ class BodyModel {
 
   /// Light to deep, and in each cool, neutral, warm.
   static const skinTones = [
-    [Color(0xFFEBC7B8), Color(0xFFEBCBB0), Color(0xFFEACCA4)],
-    [Color(0xFFCF9E88), Color(0xFFD0A27E), Color(0xFFCFA472)],
-    [Color(0xFF9B6A55), Color(0xFF9C6D4C), Color(0xFF9B6F42)],
-    [Color(0xFF5C3B30), Color(0xFF5E3D2B), Color(0xFF603F26)],
+    [Color(0xFFE9C6B9), Color(0xFFE9CAB3), Color(0xFFE8CBAA)],
+    [Color(0xFFCB9D8A), Color(0xFFCCA082), Color(0xFFCAA278)],
+    [Color(0xFF976A58), Color(0xFF986D50), Color(0xFF976F48)],
+    [Color(0xFF5B3C33), Color(0xFF5D3E2F), Color(0xFF5E402A)],
   ];
 
   static const hairColors = [
@@ -185,6 +185,20 @@ class Bend {
   final List<double> _half, _front, _back, _arm; // after bending; _arm: how far it moves out
   final double _thick; // the arm's own thickness
 
+  /// Where the arm is at each height. The outline's joints end at the wrist;
+  /// the hand goes on down from there, and below it there is less and less arm.
+  late final _armAt = () {
+    final low = _rows.firstWhere((r) => r.armOut > 0, orElse: () => const Outline(0, 0, 0, 0, .24, .27));
+    return [
+      for (final r in _rows)
+        (
+          from: (r.armOut > 0 ? r.armIn : low.armIn) - (r.z < .95 ? .016 : 0), // thumbs
+          to: r.armOut > 0 ? r.armOut : low.armOut,
+          there: r.armOut > 0 || r.z > low.z ? 1.0 : (1 - (low.z - .04 - r.z) / .16).clamp(0.0, 1.0),
+        ),
+    ];
+  }();
+
   Bend._(this._rows, this._half, this._front, this._back, this._arm, this._thick);
 
   /// Null when the figure is fine as it is.
@@ -211,11 +225,11 @@ class Bend {
         at(z, [(0.10, 0), (0.50, hips * .35), (0.72, hips * .8), (0.90, hips), (1.13, waist), (1.33, shoulders * .8), (1.42, shoulders), (1.50, 0)]) +
         up * at(z, const [(0.08, 0), (0.30, .07), (0.50, .07), (0.74, .14), (0.92, .15), (1.13, .27), (1.30, .13), (1.42, .07), (1.53, .16), (1.60, .05), (1.80, .02)]) -
         down * at(z, const [(0.08, 0), (0.30, .07), (0.50, .06), (0.74, .11), (0.92, .08), (1.13, .08), (1.30, .07), (1.42, .05), (1.53, .06), (1.60, .02), (1.80, 0)]);
-    final belly = max(waist - .08, 0.0);
+    final belly = max(waist - .14, 0.0);
     double front(double z) =>
         1 +
-        belly * at(z, const [(0.80, 0), (0.95, .9), (1.10, 2.0), (1.25, 1.0), (1.40, 0)]) +
-        up * at(z, const [(0.08, 0), (0.30, .07), (0.74, .12), (0.92, .28), (1.10, .55), (1.30, .16), (1.42, .05), (1.53, .10), (1.62, 0)]) -
+        belly * at(z, const [(0.80, 0), (0.95, .9), (1.10, 1.7), (1.25, .9), (1.40, 0)]) +
+        up * at(z, const [(0.08, 0), (0.30, .07), (0.74, .12), (0.92, .24), (1.10, .42), (1.30, .16), (1.42, .05), (1.53, .10), (1.62, 0)]) -
         down * at(z, const [(0.08, 0), (0.30, .06), (0.74, .10), (0.92, .10), (1.10, .10), (1.30, .08), (1.42, .03), (1.55, 0)]);
     double back(double z) =>
         1 +
@@ -224,41 +238,57 @@ class Bend {
         down * at(z, const [(0.08, 0), (0.30, .08), (0.74, .10), (0.90, .10), (1.10, .05), (1.42, .05), (1.55, 0)]);
 
     final half = [for (final r in rows) r.half * wide(r.z)];
-    // A shoulder is as wide as its arm: outside the trunk the arm hangs from
-    // the shoulder's new place in one gentle line, clear of whatever is widest.
+    // Outside the trunk the arm hangs from the shoulder's new place in one
+    // gentle line: out past whatever is widest, then straight down.
     const top = 1.42, hand = 0.72;
     double shift(int i) => half[i] - rows[i].half;
-    double near(double z) {
-      var best = 0;
-      for (var i = 1; i < rows.length; i++) {
-        if ((rows[i].z - z).abs() < (rows[best].z - z).abs()) best = i;
+    var start = 0;
+    for (final (i, r) in rows.indexed) {
+      if ((r.z - top).abs() < (rows[start].z - top).abs()) start = i;
+    }
+    final from = shift(start);
+    final line = <Offset>[Offset(0, from)]; // how far below the shoulder, how far out
+    void add(Offset p) {
+      while (line.length > 1) {
+        final a = line[line.length - 2], b = line.last;
+        if ((b.dy - a.dy) * (p.dx - a.dx) > (p.dy - a.dy) * (b.dx - a.dx)) break;
+        line.removeLast();
       }
-      return shift(best);
+      line.add(p);
     }
 
-    final from = near(top);
-    var slope = -1.0;
-    for (final (i, r) in rows.indexed) {
+    var most = from - .012;
+    for (final (i, r) in rows.indexed.toList().reversed) {
       if (r.z < hand || r.z > top - .12) continue;
-      final gap = max(r.armIn - r.half, 0.0) * .5; // some of the room there is may go
-      slope = max(slope, (shift(i) - gap - from) / (top - r.z));
+      final out = shift(i) - max(r.armIn - r.half, 0.0) * .4; // some of the room there is may go
+      most = max(most, out);
+      add(Offset(top - r.z, out));
     }
-    // Slimmer bodies don't pull the hands in further than the shoulders went.
-    slope = slope.clamp(-0.012, 0.16).toDouble();
+    add(Offset(top - hand, most));
+    final hang = [for (final o in line) (o.dx, o.dy)];
+    double straight(double down) {
+      for (var i = 1; i < hang.length; i++) {
+        final (d0, v0) = hang[i - 1];
+        final (d1, v1) = hang[i];
+        if (down <= d1) return v0 + (v1 - v0) * (down - d0) / (d1 - d0);
+      }
+      return hang.last.$2;
+    }
+
+    double arm(double z) => z > top
+        ? from * (1 - (z - top) / .12).clamp(0, 1)
+        : [for (final d in const [-.12, -.06, 0, .06, .12]) straight((top - z + d).clamp(0, top - hand))].reduce((a, b) => a + b) / 5;
     return Bend._(
       rows,
       half,
       [for (final r in rows) r.front * (r.front < 0 ? front(r.z) : 1)],
       [for (final r in rows) r.back * (r.back > 0 ? back(r.z) : 1)],
-      [
-        for (final r in rows)
-          r.z <= top ? from + slope * (top - r.z).clamp(0, top - hand) : from * (1 - (r.z - top) / .12).clamp(0, 1),
-      ],
+      [for (final r in rows) arm(r.z)],
       1 + up * .16 - down * .10,
     );
   }
 
-  static const _across = 8; // points in a row
+  static const _across = 10; // points in a row
 
   /// The furthest anything can move sideways, in metres.
   double get most => [
@@ -286,9 +316,9 @@ class Bend {
 
       final (l, right) = seen(r.half, r.front, r.back);
       final (l2, r2) = seen(_half[i], _front[i], _back[i]);
-      final hasArm = r.armOut > 0;
-      final inner = max(max(r.armIn, r.half + .004) * sideways, .02), outer = max(inner + .02, r.armOut * sideways);
-      final grown = hasArm ? (r.armOut - max(r.armIn, r.half)).clamp(0, .10) * (_thick - 1) * sideways : 0.0;
+      final arm = _armAt[i], there = arm.there * sideways; // where there is no arm, things move with the body alone
+      final inner = max(max(arm.from, r.half + .004) * sideways, .02), outer = max(inner + .02, arm.to * sideways);
+      final grown = (arm.to - max(arm.from, r.half)).clamp(0, .10) * (_thick - 1) * there;
       final xs = <double>[], goes = <double>[];
       void put(double x, double moved) {
         xs.add(x);
@@ -296,14 +326,22 @@ class Bend {
       }
 
       // The left, from the outside in; then the right the other way.
-      final outL = max(l - l2, _arm[i] * sideways), outR = max(r2 - right, _arm[i] * sideways);
+      final bodyL = l - l2, bodyR = r2 - right;
+      // An arm seen in front of the body goes with the body; one beside it has its own way to go.
+      double beside(double edge) => arm.there * ((inner - edge) / .03).clamp(0, 1);
       final inL = min(-inner, l - .006), inR = max(inner, right + .006);
+      final out = _arm[i] * sideways;
+      final outL = bodyL + max(out - bodyL, (inL - l) * .8) * beside(-l);
+      final outR = bodyR + max(out - bodyR, (right - inR) * .8) * beside(right);
       final farL = min(-outer, inL - .02), farR = max(outer, inR + .02);
       put(-.62, -outL - grown);
       put(farL, -outL - grown);
       put(inL, -outL);
-      put(l, l2 - l);
-      put(right, r2 - right);
+      // Loose clothes stay with the body for part of the way to the arm.
+      put(l + (inL - l) * .35, -bodyL);
+      put(l, -bodyL);
+      put(right, bodyR);
+      put(right + (inR - right) * .35, bodyR);
       put(inR, outR);
       put(farR, outR + grown);
       put(.62, outR + grown);

@@ -182,9 +182,9 @@ class _Models extends ChangeNotifier {
   }
 }
 
-/// One model to draw: its pictures, its colour, and whether it is under a
-/// blazer or coat.
-typedef _Part = ({String kind, Color? dye, bool under});
+/// One model to draw: its pictures, its colour, the colour of the plain top a
+/// body has on, and whether it is under a blazer or coat.
+typedef _Part = ({String kind, Color? dye, Color? base, bool under});
 
 class _ModelPainter extends CustomPainter {
   final List<_Part> parts;
@@ -288,7 +288,9 @@ class _ModelPainter extends CustomPainter {
         );
         if (layer == 'shadow') to = to.translate(frame.width * 0.045, frame.width * 0.055);
         paint
-          ..colorFilter = layer != 'cloth' || part.dye == null
+          ..colorFilter = layer == 'hard' && part.base != null
+              ? dyed(part.base!)
+              : layer != 'cloth' || part.dye == null
               ? null
               : part.kind.endsWith('_body')
                   ? dyed(part.dye!, lift: _skinLift, sheen: 0)
@@ -455,7 +457,7 @@ class GarmentView extends StatelessWidget {
         size: Size.infinite,
         painter: model.stands ? const _ShelfPainter(0.72) : null,
         foregroundPainter: _ModelPainter(
-          [(kind: model.name, dye: tint, under: false)],
+          [(kind: model.name, dye: tint, base: null, under: false)],
           turn: turn,
           angle: angle,
           ratio: MediaQuery.devicePixelRatioOf(context),
@@ -606,14 +608,21 @@ class DressedModel extends StatelessWidget {
           size: Size.infinite,
           painter: _ModelPainter(
             [
-              (kind: '${prefix}body', dye: body.skin ?? BodyModel.stone, under: false),
+              (
+                kind: '${prefix}body',
+                dye: body.skin ?? BodyModel.stone,
+                // Where a sleeve lets the plain top show, it passes for the shirt.
+                base: parts.where((p) => _place(p.kind) == 'body').firstOrNull?.dye,
+                under: false,
+              ),
               for (final (i, p) in parts.indexed)
                 (
                   kind: '$prefix${p.kind}',
                   dye: p.dye,
+                  base: null,
                   under: _place(p.kind) == 'body' && parts.skip(i + 1).any((o) => o.kind == 'blazer' || o.kind == 'coat'),
                 ),
-              if (hair != null) (kind: '$prefix$hair', dye: body.hairColor, under: false),
+              if (hair != null) (kind: '$prefix$hair', dye: body.hairColor, base: null, under: false),
             ],
             turn: turn,
             ratio: MediaQuery.devicePixelRatioOf(context),
