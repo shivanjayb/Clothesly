@@ -123,13 +123,18 @@ jobs:
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
       - name: Open the app on the simulator
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: |
           flutter build ios --simulator --debug --target=integration_test/app_test.dart
-          xcrun simctl install "$DEVICE" build/ios/iphonesimulator/Runner.app
-          xcrun simctl privacy "$DEVICE" grant location io.github.shivanjayb.clothesly
           xcrun simctl location "$DEVICE" set 47.61,-122.33
-          python3 .github/scripts/drive.py "$DEVICE" xcrun simctl io "$DEVICE" screenshot
+          # For now several times over: an error comes and goes here.
+          for round in 1 2 3 4 5; do
+            echo "Round $round"
+            xcrun simctl uninstall "$DEVICE" io.github.shivanjayb.clothesly || true
+            xcrun simctl install "$DEVICE" build/ios/iphonesimulator/Runner.app
+            xcrun simctl privacy "$DEVICE" grant location io.github.shivanjayb.clothesly
+            python3 .github/scripts/drive.py "$DEVICE" xcrun simctl io "$DEVICE" screenshot
+          done
       - if: always()
         uses: actions/upload-artifact@v7
         with:
