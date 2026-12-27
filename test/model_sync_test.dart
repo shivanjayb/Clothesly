@@ -118,6 +118,25 @@ void main() {
       expect(there(), {'figure': 'woman', 'hair': 'none', 'size': 0.5});
     });
 
+    test('closed just after a save: an older one never comes back with the next', () async {
+      elsewhere({'figure': 'man'});
+      await signedIn();
+      server.online = false;
+      final queue = <Object?>[];
+      Map<String, dynamic>? doc;
+      for (final hair in ['short', 'none']) {
+        await db.saveModel({'hair': hair});
+        doc = (await LocalStore.read('account/$ann') as Map).cast<String, dynamic>();
+        queue.add((doc['queue'] as List).last);
+      }
+      Sync.restart(); // before the first was taken off the list on the disk
+      await LocalStore.write('account/$ann', {...doc!, 'queue': queue});
+      await db.saveModel({'size': 0.5});
+      server.online = true;
+      await Sync.tryAgain();
+      expect(there(), {'figure': 'man', 'hair': 'none', 'size': 0.5});
+    });
+
     test('saved while the one before is on its way', () async {
       elsewhere({'figure': 'man'});
       await signedIn();

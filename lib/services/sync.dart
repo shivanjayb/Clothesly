@@ -251,7 +251,7 @@ class Sync {
   void _replaceOlder(Json op) {
     if (!_queue.any((c) => identical(c, op))) return; // dropped meanwhile: what is left may be newer
     final older = _queue.takeWhile((c) => !identical(c, op)).where((c) => !identical(c, _sending) && c['in'] == op['in']).toList();
-    for (final c in older) {
+    for (final c in older.reversed) {
       final same = c['id'] == op['id'];
       final pointless = switch ((op['do'], c['do'])) {
         ('edit', 'edit') when same => () {
