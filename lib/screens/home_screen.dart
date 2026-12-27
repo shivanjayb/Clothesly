@@ -488,7 +488,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     // A phone on its side is too low to put the model under the top row, so it
     // stands beside it.
     final wide = media.size.width > media.size.height && room < 420;
-    final model = wide ? max(150.0, room - Space.md) : (room * 0.74).clamp(300.0, 520.0);
+    // The tab bar is part of the padding here, so this ends just above it.
+    final low = media.size.height - media.padding.vertical - 2 * Space.md;
+    final model = wide ? max(150.0, low) : (room * 0.74).clamp(300.0, 520.0);
     // On a short screen the wall has room for the weather, and the pieces go under it.
     final short = wide || model + Space.lg < media.textScaler.scale(214) + max(3, items.length) * (media.size.width < 360 ? 60 : 44);
     final conditions = weather == null ? null : _Conditions(weather: weather, hour: _hour, celsius: _celsius, wide: wide);
@@ -706,7 +708,7 @@ String _dateLine(DateTime d) {
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
   ];
-  return '${days[d.weekday - 1]}, ${d.day} ${months[d.month - 1]}';
+  return '${days[d.weekday - 1]}, ${months[d.month - 1]} ${d.day}';
 }
 
 class _TopRow extends StatelessWidget {
