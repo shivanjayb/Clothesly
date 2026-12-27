@@ -499,7 +499,7 @@ def dressed(kind, over):
             dye.append(cord('string', [p for p in path if p], .0030, rib, closed=False))
     if g.get('pouch'):
         edge = [(-w, w, low + .075 + .165 * t) for t in np.linspace(0, 1, 20) for w in [.125 if t < .3 else .125 - .06 * ((t - .3) / .7) ** .8]]
-        p = sheet('pouch', bvh, edge, 26, .009); finish(p, fabric, .009, 1); dye.append(p)
+        p = sheet('pouch', bvh, edge, 26, .003); finish(p, fabric, .003, 1); dye.append(p)
     if g.get('lapel'):
         top_, end = 1.435, 1.135
         for sx in (-1, 1):

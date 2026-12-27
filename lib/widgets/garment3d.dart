@@ -47,8 +47,9 @@ enum GarmentModel {
     if (has('denim') && has('jacket')) return denim;
     if (_padded.hasMatch(n)) return jacket;
     if (type == 'Outerwear' || has('bomber jacket fleece windbreaker')) return zipup;
-    if (type == 'Hoodie' || has('hoodie sweatshirt')) return hoodie;
-    if (has('jumper sweater knit cardigan thermal pullover turtleneck')) return sweater;
+    final knit = has('jumper sweater knit cardigan thermal pullover turtleneck');
+    if (type == 'Hoodie' && !knit || has('hood sweatshirt')) return hoodie;
+    if (knit) return sweater;
     if (has('polo')) return polo;
     if (all.contains('t-shirt') || has('tee tank')) return tee;
     if (type == 'Top' || has('shirt blouse')) return shirt;
@@ -119,6 +120,8 @@ class _Models extends ChangeNotifier {
     return image;
   }
 
+  bool has(_Key key) => _ready.containsKey(key);
+
   void want(_Key key, {bool now = true}) {
     if (_ready.containsKey(key) || _failed.contains(key)) return;
     final at = _waiting.indexOf(key);
@@ -174,8 +177,9 @@ class _Models extends ChangeNotifier {
   }
 }
 
-/// One model to draw: its pictures and its colour.
-typedef _Part = ({String kind, Color? dye});
+/// One model to draw: its pictures, its colour, and whether it is under a
+/// blazer or coat.
+typedef _Part = ({String kind, Color? dye, bool under});
 
 class _ModelPainter extends CustomPainter {
   final List<_Part> parts;
@@ -219,22 +223,39 @@ class _ModelPainter extends CustomPainter {
           center: Offset(frame.center.dx, frame.bottom - frame.height * 0.022), width: frame.width * 0.62, height: frame.height * 0.035);
       canvas.drawOval(ground, Paint()..color = AppColors.shadowDeep..maskFilter = MaskFilter.blur(BlurStyle.normal, frame.width * 0.035));
     }
+    // Pictures of one angle belong together, or a zip leaves the gap cut for it.
+    // The nearest angle that has them all stands in until the right one does.
+    bool whollyReady(int step) => parts.every((part) =>
+        models.turn(part.kind)?.steps[step].keys.every((layer) => models.has((part.kind, step, layer, small))) ?? false);
+    final around = [for (var d = 0; d <= _steps ~/ 2; d++) ...{(near + d) % _steps, (near - d) % _steps}];
+    final together = around.where(whollyReady).firstOrNull;
+
+    // Between two pictures the outline moves on, so the turn doesn't tick.
+    // Everything moves as one.
+    Rect outline(int step) => [
+          for (final part in parts)
+            if (models.turn(part.kind)?.steps[step] case final layers?)
+              for (final MapEntry(:key, :value) in layers.entries)
+                if (key != 'shadow') value.box,
+        ].reduce((a, b) => a.expandToInclude(b));
+    final here = outline(near), next = Rect.lerp(outline(low), outline(high), t)!;
+    final wider = next.width / here.width, taller = next.height / here.height;
+    Rect moved(Rect r) => Rect.fromLTRB(
+          next.left + (r.left - here.left) * wider, next.top + (r.top - here.top) * taller, //
+          next.left + (r.right - here.left) * wider, next.top + (r.bottom - here.top) * taller,
+        );
+
     for (final part in parts) {
       final pictures = models.turn(part.kind);
       if (pictures == null) continue;
       for (final layer in const ['shadow', 'cloth', 'hard']) {
         if (!pictures.steps[near].containsKey(layer)) continue;
-        // The nearest picture that is ready stands in until the right one is.
         ui.Image? image;
         var step = near;
-        for (var d = 0; d <= _steps ~/ 2 && image == null; d++) {
-          for (final s in {(near + d) % _steps, (near - d) % _steps}) {
-            image = models.image((part.kind, s, layer, small));
-            if (image != null) {
-              step = s;
-              break;
-            }
-          }
+        for (final s in together == null ? around : [together]) {
+          if ((image = models.image((part.kind, s, layer, small))) == null) continue;
+          step = s;
+          break;
         }
         models.want((part.kind, near, layer, small));
         if (turn != null) {
@@ -244,9 +265,7 @@ class _ModelPainter extends CustomPainter {
           }
         }
         if (image == null) continue;
-        // Between two pictures the outline moves on, so the turn doesn't tick.
-        final a = pictures.steps[low][layer], b = pictures.steps[high][layer];
-        final box = step == near && a != null && b != null ? Rect.lerp(a.box, b.box, t)! : pictures.steps[step][layer]!.box;
+        final still = pictures.steps[step][layer]!.box, box = step == near ? moved(still) : still;
         var to = Rect.fromLTRB(
           frame.left + box.left * frame.width, frame.top + box.top * frame.height, //
           frame.left + box.right * frame.width, frame.top + box.bottom * frame.height,
@@ -255,10 +274,22 @@ class _ModelPainter extends CustomPainter {
         paint
           ..colorFilter = layer == 'cloth' && part.dye != null ? dyed(part.dye!) : null
           ..color = Color.fromRGBO(0, 0, 0, layer == 'shadow' ? 0.34 : 1);
+        canvas.save();
+        if (part.under) {
+          canvas.clipRect(
+            Rect.fromLTRB(0, frame.top + _closed.$1 * frame.height, size.width, frame.top + _closed.$2 * frame.height),
+            clipOp: ui.ClipOp.difference,
+          );
+        }
         canvas.drawImageRect(image, Offset.zero & Size(image.width.toDouble(), image.height.toDouble()), to, paint);
+        canvas.restore();
       }
     }
   }
+
+  /// Where a blazer and a coat are buttoned, from the lapels' end to above the
+  /// cuffs, as parts of the height. What is under them can't show there.
+  static const _closed = (0.398, 0.516);
 
   bool get _standing => parts.first.kind == 'sneaker' || parts.first.kind == 'cap';
 
@@ -369,7 +400,7 @@ class GarmentView extends StatelessWidget {
         size: Size.infinite,
         painter: model.stands ? const _ShelfPainter(0.72) : null,
         foregroundPainter: _ModelPainter(
-          [(kind: model.name, dye: tint)],
+          [(kind: model.name, dye: tint, under: false)],
           turn: turn,
           angle: angle,
           ratio: MediaQuery.devicePixelRatioOf(context),
@@ -518,7 +549,16 @@ class DressedModel extends StatelessWidget {
         return CustomPaint(
           size: Size.infinite,
           painter: _ModelPainter(
-            [(kind: 'on_body', dye: null), for (final p in parts) (kind: p.kind, dye: p.dye)],
+            [
+              (kind: 'on_body', dye: null, under: false),
+              for (final (i, p) in parts.indexed)
+                (
+                  kind: p.kind,
+                  dye: p.dye,
+                  under: _place(p.kind.substring(3)) == 'body' &&
+                      parts.skip(i + 1).any((o) => o.kind == 'on_blazer' || o.kind == 'on_coat'),
+                ),
+            ],
             turn: turn,
             ratio: MediaQuery.devicePixelRatioOf(context),
             worn: true,

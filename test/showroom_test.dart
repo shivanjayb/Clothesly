@@ -658,6 +658,8 @@ void main() {
         ('Raincoat', 'Outerwear', GarmentModel.coat),
         ('Suit Jacket', 'Outerwear', GarmentModel.blazer),
         ('Track suit jacket', 'Outerwear', GarmentModel.zipup),
+        ('Burgundy Sweater', 'Hoodie', GarmentModel.sweater), // what it is called wins
+        ('Knit Hoodie', 'Hoodie', GarmentModel.hoodie),
         for (final small in ['Pearl earrings', 'Gold ring', 'Bow tie', 'Leather belt', 'Handbag', 'Tote bags', 'Wool socks', 'N95 mask',
             'Temple jewelry', 'Wristwatch', 'Leather gloves', 'Wool beanie'])
           (small, 'Accessory', null),
