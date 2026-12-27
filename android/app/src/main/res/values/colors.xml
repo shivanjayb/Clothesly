@@ -2,4 +2,6 @@
 <resources>
     <!-- AppColors.canvas in lib/theme/app_theme.dart -->
     <color name="canvas">#F5F2ED</color>
+    <!-- AppColors.accent -->
+    <color name="accent">#B0410A</color>
 </resources>
