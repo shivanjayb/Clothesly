@@ -429,7 +429,9 @@ class GarmentFinder {
 
     final seesTop = upper.share() > 0.01 && reach(upper) > 0.5;
     var seesLegs = lower.share() > 0.012 && reach(lower) > 0.4;
-    if (!inside(pose.at[25]) && !inside(pose.at[26])) {
+    // A knee that is only guessed doesn't make legs of cloth without any change.
+    bool knee(int k) => inside(pose.at[k]) && (change >= 4 || pose.sees[k] > 0.4);
+    if (!knee(25) && !knee(26)) {
       // Cut off above the knees: the end of a long top, or a strip of trousers.
       seesLegs = seesLegs && twoColours && reach(lower) > 0.6;
       if (!twoColours) upper = all.tidy();

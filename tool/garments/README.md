@@ -6,7 +6,7 @@ are. Run `build.py` again after changing the words in
 
 To see what the app makes of a folder of photos, without a phone:
 
-    pip install ai-edge-litert numpy
+    pip install ai-edge-litert==1.4.0 numpy   # Python 3.12 or older; the app has 1.4.2
     python tool/garments/serve.py &
     PHOTOS=folder OUT=folder flutter test tool/garments/read_test.dart
 

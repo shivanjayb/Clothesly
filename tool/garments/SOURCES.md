@@ -25,7 +25,8 @@ The program that runs them is Google's LiteRT 1.4.2, Apache-2.0.
 
 ## How good it is
 
-`read_test.dart` runs the app's own Dart code with these same files. Measured on
+`read_test.dart` runs the app's own Dart code with these same files, here with
+LiteRT 1.4.0 for Python, the closest there is to the app's 1.4.2. Measured on
 2026-12-27, counting a photo as right when a piece of the right type was found.
 
 People's own photos of one piece, on a floor, a bed or a hanger: 128 photos from
@@ -40,21 +41,21 @@ these 128; other photos of the same set were used for that.
 | Long sleeves | 12 of 13 | Skirt | 12 of 12 |
 | Outerwear | 11 of 13 | T-shirt | 9 of 13 |
 | Pants | 13 of 13 | **All** | **118 of 128 (92%)** |
-| Shirt | 13 of 13 | Exactly one piece found | 120 of 128 |
+| Shirt | 13 of 13 | Exactly one piece found | 122 of 128 |
 
-Of the pieces it was at least 80% sure of, 109 of 114 were right; between 50 and
-80%, 8 of 19; under 50%, 1 of 3. So the app asks people to check under 80%.
+Of the pieces it was at least 80% sure of, 109 of 115 were right; between 50 and
+80%, 7 of 16; under 50%, 2 of 3. So the app asks people to check under 80%.
 
 The app's 250 library photos, mostly people wearing whole outfits, which the
 rules *were* adjusted on:
 
 | | Right | | Right |
 |---|---|---|---|
-| T-shirt | 9 of 12 | Outerwear | 29 of 33 |
-| Top | 52 of 63 | Shoes | 12 of 13 |
+| T-shirt | 8 of 12 | Outerwear | 29 of 33 |
+| Top | 51 of 63 | Shoes | 12 of 13 |
 | Hoodie | 5 of 7 | Accessory | 8 of 10 |
-| Pants | 33 of 45 | Traditional | 32 of 41 |
-| Dress | 20 of 26 | **All** | **200 of 250 (80%)** |
+| Pants | 33 of 45 | Traditional | 33 of 41 |
+| Dress | 21 of 26 | **All** | **200 of 250 (80%)** |
 
 The color had exactly the library's name 40% of the time, out of 32 names; the
 others are mostly neighbors, such as Cream and Stone or Navy and Black. A white
