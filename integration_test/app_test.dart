@@ -231,14 +231,14 @@ void main() {
     await waitGone(tester, find.text('See this piece'));
     await show(find.text('Saved looks'));
     await tester.tap(find.text('Saved looks'));
-    await waitGone(tester, find.text('Everything you own'));
+    final looks = find.text('Outfits you kept, ready to wear again.');
+    await waitFor(tester, looks);
     await shot(tester, 'looks');
     await back(tester);
-    await waitFor(tester, find.text('Everything you own'));
+    await waitGone(tester, looks);
 
     await open(tester, 'Profile');
-    await waitFor(tester, find.text('Colors to wear'));
-    await shot(tester, 'style');
+    await waitFor(tester, find.text('About you'));
     // Further down than the page has built yet.
     Future<void> scrollTo(Finder finder) async {
       for (var i = 0; i < 20 && finder.evaluate().isEmpty; i++) {
@@ -248,6 +248,8 @@ void main() {
       await tester.ensureVisible(finder);
     }
 
+    await scrollTo(find.text('Colors to wear'));
+    await shot(tester, 'style');
     final locate = find.text('Use my current location');
     await scrollTo(locate);
     await shot(tester, 'profile');
