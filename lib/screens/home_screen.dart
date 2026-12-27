@@ -536,15 +536,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               ],
             ),
           ],
-          if (_TodayMemory.ideas && _weather != null) ...[
-            const SizedBox(height: Space.md),
-            AppButton(
-              label: 'More looks to try',
-              icon: CupertinoIcons.square_grid_2x2,
-              variant: ButtonVariant.secondary,
-              onPressed: _openIdeas,
-            ),
-          ],
           if (_onlyOutfit) ...[
             const SizedBox(height: Space.md),
             Semantics(
@@ -560,6 +551,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           if (_saveError != null) ...[
             const SizedBox(height: Space.md),
             FormMessage(_saveError!),
+          ],
+          if (_weather != null) ...[
+            const SizedBox(height: Space.md),
+            AppButton(
+              label: 'More looks to try',
+              icon: CupertinoIcons.square_grid_2x2,
+              variant: ButtonVariant.secondary,
+              onPressed: _openIdeas,
+            ),
           ],
         ],
       );
