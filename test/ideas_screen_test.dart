@@ -119,6 +119,23 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('opens with the chosen occasion in view', (tester) async {
+    await show(tester, occasion: Occasion.travel);
+    final pill = tester.getRect(find.widgetWithText(ChoicePill, 'Travel'));
+    expect(pill.left, greaterThanOrEqualTo(0));
+    expect(pill.right, lessThanOrEqualTo(390));
+  });
+
+  testWidgets('a card names the piece its picture shows first', (tester) async {
+    await show(tester, temp: 6);
+    for (final card in cards.evaluate()) {
+      final items = (card.widget as LookPicture).items;
+      final coat = items.where((i) => Catalog.typeOf(i) == 'Outerwear').firstOrNull;
+      if (coat == null || !LookPicture.onModel(items)) continue;
+      expect(find.text('${coat['name']}'), findsWidgets);
+    }
+  });
+
   testWidgets('weddings can show the dress of one place', (tester) async {
     await show(tester);
     expect(find.text('See one place’s dress'), findsNothing);
@@ -160,6 +177,11 @@ void main() {
     await show(tester);
     await tester.tap(cards.first);
     await wait(tester);
+    // What the model can't wear, like a bag, isn't said to be on it.
+    final worn = find.byWidgetPredicate((w) => w is Semantics && (w.properties.label ?? '').startsWith('A model wearing'));
+    for (final e in worn.evaluate()) {
+      expect((e.widget as Semantics).properties.label, isNot(contains(RegExp('bag|belt|watch|earrings|backpack'))));
+    }
     refuse = true;
     await tester.tap(find.text('Save look'));
     await wait(tester);

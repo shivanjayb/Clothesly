@@ -25,6 +25,10 @@ import '../widgets/ui.dart';
 import 'piece_screen.dart' show BackOnTop, openSignIn;
 
 typedef _Pieces = List<Map<String, dynamic>>;
+
+/// "the Philippines" stands under P.
+String _listed(String place) => place.replaceFirst('the ', '');
+
 const _everywhere = ''; // what the place sheet answers for all of them
 
 /// "Looks to try": the outfit collection, a card for each look.
@@ -114,7 +118,7 @@ class _IdeasScreenState extends State<IdeasScreen> {
       for (final c in Tradition.choices(ethnicity: widget.about?.ethnicity, country: here.country, region: here.region)) c.tradition.place,
     ];
     final has = {for (final l in OutfitCatalog.current.looks) if (l.occasions.contains(_occasion)) ?l.place};
-    final places = [...first.where(has.contains), ...(has.difference(first.toSet()).toList()..sort())];
+    final places = [...first.where(has.contains), ...(has.difference(first.toSet()).toList()..sort((a, b) => _listed(a).compareTo(_listed(b))))];
     final place = await showAppSheet<String>(context, builder: (_) => _PlaceSheet(places: places, value: _place));
     if (place == null || !mounted) return;
     setState(() {
@@ -240,6 +244,7 @@ class _IdeasScreenState extends State<IdeasScreen> {
                     final look = looks[i];
                     final card = _IdeaCard(
                       key: ValueKey(look.id),
+                      look: look,
                       pieces: _dress(look),
                       note: look.place ?? _range(look),
                       onTap: () => _open(look),
@@ -280,30 +285,41 @@ class _IdeasScreenState extends State<IdeasScreen> {
       );
 }
 
-/// What was kept from this page, so a look opened again still says so.
+/// What was kept from this page, so a look opened again still says so. By name,
+/// because the same look can come with other shoes for another occasion.
 class _Kept {
-  final saved = <String>{}; // looks, by id
-  final owned = <String>{}; // pieces, by id
+  final saved = <String>{}, owned = <String>{};
+
+  static String piece(Map<String, dynamic> p) => '${Catalog.typeOf(p)} ${p['name']}';
+  static String look(CatalogLook look, _Pieces pieces) => [look.id, ...pieces.map(piece)].join(', ');
 }
 
 /// A name for a look, from its main piece: "Navy Oxford shirt with stone chinos".
-String _nameOf(_Pieces pieces) {
+String _nameOf(CatalogLook look, _Pieces pieces) {
   final body = [for (final p in pieces) if (Catalog.wornOrder(p) < 2) '${p['name']}'];
   final names = body.isEmpty ? ['${pieces.first['name']}'] : body;
   if (names.length < 2) return names.first;
-  return '${names[0]} with ${names[1][0].toLowerCase()}${names[1].substring(1)}';
+  final second = names[1], proper = look.worn.any((g) => g.name == second); // "Punjabi salwar" keeps its capital
+  return '${names[0]} with ${proper ? second : second[0].toLowerCase() + second.substring(1)}';
 }
 
 class _IdeaCard extends StatelessWidget {
+  final CatalogLook look;
   final _Pieces pieces;
   final String note;
   final VoidCallback onTap;
-  const _IdeaCard({super.key, required this.pieces, required this.note, required this.onTap});
+  const _IdeaCard({super.key, required this.look, required this.pieces, required this.note, required this.onTap});
+
+  /// The piece to see first in the picture: on the model, a coat hides the shirt.
+  String get _title {
+    final coat = LookPicture.onModel(pieces) ? pieces.where((p) => Catalog.typeOf(p) == 'Outerwear').firstOrNull : null;
+    return '${(coat ?? pieces.first)['name']}';
+  }
 
   @override
   Widget build(BuildContext context) => Pressable(
         onTap: onTap,
-        semanticLabel: '${_nameOf(pieces)}. $note',
+        semanticLabel: '${_nameOf(look, pieces)}. $note',
         focusRadius: BorderRadius.circular(Radii.lg),
         child: Panel(
           padding: const EdgeInsets.all(Space.sm),
@@ -326,7 +342,7 @@ class _IdeaCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${pieces.first['name']}',
+                    Text(_title,
                         style: AppText.callout(weight: FontWeight.w700), maxLines: 2, overflow: TextOverflow.ellipsis),
                     Text(note, style: AppText.footnote(), maxLines: 1, overflow: TextOverflow.ellipsis),
                   ],
@@ -418,13 +434,13 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
     });
     String? error;
     try {
-      final name = _nameOf(widget.pieces);
+      final name = _nameOf(widget.look, widget.pieces);
       await _db.saveLook(
         name: name.length > 80 ? '${widget.pieces.first['name']}' : name,
         occasion: widget.occasion,
         pieces: widget.pieces,
       );
-      widget.kept.saved.add(widget.look.id);
+      widget.kept.saved.add(_Kept.look(widget.look, widget.pieces));
     } on NotSignedInException {
       if (mounted) openSignIn(Navigator.of(context));
     } catch (_) {
@@ -452,7 +468,7 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
         imageSource: piece['image_source'] as String?,
         weatherTags: Catalog.weatherTagsFor(Catalog.typeOf(piece)),
       );
-      widget.kept.owned.add(piece['id'] as String);
+      widget.kept.owned.add(_Kept.piece(piece));
     } on NotSignedInException {
       if (mounted) openSignIn(Navigator.of(context));
     } catch (_) {
@@ -469,10 +485,11 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final pieces = widget.pieces;
     final item = pieces[_front];
-    final saved = widget.kept.saved.contains(widget.look.id), owned = widget.kept.owned.contains(item['id']);
+    final saved = widget.kept.saved.contains(_Kept.look(widget.look, pieces)), owned = widget.kept.owned.contains(_Kept.piece(item));
     final size = MediaQuery.sizeOf(context);
     final width = min(size.width * 0.5, 230.0);
-    final names = [for (final p in pieces) '${p['name']}'].join(', ');
+    final onModel = LookPicture.onModel(pieces);
+    final names = [for (final p in onModel ? DressedModel.worn(pieces) : pieces) '${p['name']}'].join(', ');
     Widget inset(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: Space.xxl), child: child);
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(vertical: Space.xl),
@@ -482,7 +499,7 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
         children: [
           Semantics(
             image: true,
-            label: LookPicture.onModel(pieces) ? 'A model wearing $names' : 'The pieces of this look: $names',
+            label: onModel ? 'A model wearing $names' : 'The pieces of this look: $names',
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               excludeFromSemantics: true,
@@ -502,7 +519,7 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
           const Center(child: ExcludeSemantics(child: HintPill('Drag to turn', icon: CupertinoIcons.arrow_2_circlepath))),
           const SizedBox(height: Space.xxl),
           inset(Heading(
-            _nameOf(pieces),
+            _nameOf(widget.look, pieces),
             eyebrow: widget.look.place ?? widget.occasion,
             text: '${widget.range}.${widget.look.rain == 2 ? ' Keeps the rain off.' : ''}',
           )),
@@ -585,7 +602,7 @@ class _PlaceSheet extends StatelessWidget {
               itemBuilder: (context, i) {
                 final place = i == 0 ? null : places[i - 1];
                 return ListRow(
-                  title: place ?? 'Every place',
+                  title: place == null ? 'Every place' : place[0].toUpperCase() + place.substring(1),
                   selected: place == value,
                   trailing: place == value ? const Icon(CupertinoIcons.check_mark, size: 18, color: AppColors.accent) : null,
                   onTap: () => Navigator.pop(context, place ?? _everywhere),

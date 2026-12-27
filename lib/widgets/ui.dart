@@ -642,7 +642,8 @@ class ChoiceRow extends StatelessWidget {
             for (final o in options)
               Padding(
                 padding: const EdgeInsets.only(right: Space.sm),
-                child: Builder(
+                child: _StartsInView(
+                  when: o == value,
                   builder: (pill) => ChoicePill(
                     label: o,
                     selected: o == value,
@@ -662,6 +663,33 @@ class ChoiceRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls the row it is in, and nothing else, so that it can be seen when the
+/// page opens.
+class _StartsInView extends StatefulWidget {
+  final bool when;
+  final WidgetBuilder builder;
+  const _StartsInView({required this.when, required this.builder});
+
+  @override
+  State<_StartsInView> createState() => _StartsInViewState();
+}
+
+class _StartsInViewState extends State<_StartsInView> {
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.when) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final row = Scrollable.of(context).position, pill = context.findRenderObject()!;
+      row.ensureVisible(pill, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Builder(builder: widget.builder);
 }
 
 /// Leading icon on a small tile, used in grouped rows.
