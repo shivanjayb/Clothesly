@@ -36,6 +36,9 @@ Map<String, dynamic> _answer({DateTime? from, int now = 5}) {
   };
 }
 
+/// The same as the service sends it.
+String forecastAnswer({int now = 5}) => jsonEncode(_answer(now: now));
+
 void main() {
   final asked = <String>[];
   late http.Response? Function() answer; // null: no internet
