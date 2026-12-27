@@ -185,7 +185,7 @@ void main() {
     refuse = true;
     await tester.tap(find.text('Save look'));
     await wait(tester);
-    expect(find.textContaining("Couldn't save this look"), findsOneWidget);
+    expect(find.text("Couldn't save this look. Please try again."), findsOneWidget);
     expect(find.text('Saved'), findsNothing);
     refuse = false;
     await tester.tap(find.text('Save look'));

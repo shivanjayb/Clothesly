@@ -109,13 +109,16 @@ class _YourModelScreenState extends State<YourModelScreen> with SingleTickerProv
     try {
       final db = DatabaseService(), before = StyleProfile.fromRow(_profile);
       final tone = _skin == null ? null : _wordsFor(_skin!);
-      if (_shape != null || tone != null) {
+      // Clothes that only went by the old model go by the new one.
+      final about = AboutYou.fromRow(_profile), next = AboutYou(gender: about.gender, figure: _figure ?? about.figure).wears;
+      final wears = before == null || before.wears == about.wears ? next : before.wears;
+      if (_shape != null || tone != null || before != null && wears != before.wears) {
         await db.saveStyle(StyleProfile(
           face: before?.face,
           depth: tone?.$1 ?? before?.depth,
           undertone: tone?.$2 ?? before?.undertone,
           body: _shape == null ? before?.body : _shape!.$1,
-          wears: before?.wears ?? AboutYou.fromRow(_profile).gender?.wears ?? Wears.both,
+          wears: wears,
         ));
       }
       await db.saveModel({
@@ -132,7 +135,7 @@ class _YourModelScreenState extends State<YourModelScreen> with SingleTickerProv
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = "Couldn't save your model. Check your connection and try again.";
+          _error = "Couldn't save your model. Please try again.";
         });
       }
     }

@@ -110,6 +110,24 @@ void main() {
     expect((await db.getAbout()).isEmpty, isTrue);
   });
 
+  test('the clothes suggested follow a gender given later, but not over their own choice', () async {
+    Future<Wears> after(Wears chosen, {Gender? from, required Gender to}) async {
+      server = _Server();
+      await Sync.forgetAll();
+      await signIn();
+      await db.getProfile();
+      await db.saveAbout(AboutYou(gender: from));
+      await db.saveStyle(StyleProfile(body: BodyShape.oval, wears: chosen));
+      await db.saveAbout(AboutYou(gender: to));
+      return (await db.getStyle())!.wears;
+    }
+
+    expect(await after(Wears.both, to: Gender.woman), Wears.womenswear);
+    expect(await after(Wears.womenswear, from: Gender.woman, to: Gender.man), Wears.menswear);
+    expect(await after(Wears.menswear, from: Gender.woman, to: Gender.nonbinary), Wears.menswear);
+    expect(await after(Wears.both, from: Gender.woman, to: Gender.woman), Wears.both);
+  });
+
   test('a save that stored nothing throws', () async {
     await signIn();
     server.profile = null;

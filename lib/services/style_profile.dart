@@ -4,7 +4,7 @@ library;
 
 import 'dart:ui' show Color;
 
-import 'body_model.dart' show BodyModel;
+import 'body_model.dart' show BodyModel, Figure;
 
 enum FaceShape {
   oval('Oval'),
@@ -105,7 +105,7 @@ enum Gender {
   final String label;
   const Gender(this.label);
 
-  /// What to suggest until they say what they like to wear.
+  /// The clothes to start from.
   Wears get wears => switch (this) {
         Gender.woman => Wears.womenswear,
         Gender.man => Wears.menswear,
@@ -119,7 +119,11 @@ class AboutYou {
   final int? age;
   final Gender? gender;
   final double? heightCm, weightKg;
-  const AboutYou({this.name, this.age, this.gender, this.ethnicity, this.job, this.heightCm, this.weightKg});
+  final Figure? figure; // picked for their model, and kept with it
+  const AboutYou({this.name, this.age, this.gender, this.ethnicity, this.job, this.heightCm, this.weightKg, this.figure});
+
+  /// What to suggest until they say what they like to wear.
+  Wears get wears => gender?.wears ?? figure?.wears ?? Wears.both;
 
   /// Reads a `profiles` row. The year of birth is stored, so an age stays right.
   static AboutYou fromRow(Map<String, dynamic>? row) {
@@ -132,6 +136,7 @@ class AboutYou {
       job: _said(row?['job']),
       heightCm: num.tryParse('${row?['height_cm']}')?.toDouble(),
       weightKg: num.tryParse('${row?['weight_kg']}')?.toDouble(),
+      figure: Figure.values.asNameMap()[(row?['model'] as Object?) is Map ? row!['model']['figure'] : null],
     );
   }
 

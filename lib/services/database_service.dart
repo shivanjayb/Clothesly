@@ -219,7 +219,15 @@ class DatabaseService {
 
   /// Saves what someone says about themselves; parts left out are cleared.
   /// Throws when nothing was stored.
-  Future<void> saveAbout(AboutYou about) => _saveProfile(about.toRow());
+  Future<void> saveAbout(AboutYou about) async {
+    final now = await profileOnPhone(), before = AboutYou.fromRow(now);
+    // Clothes that only went by the old gender go by the new one.
+    final follow = before.gender != about.gender && now?['wears'] == before.wears.name;
+    await _saveProfile({
+      ...about.toRow(),
+      if (follow) 'wears': AboutYou(gender: about.gender, figure: before.figure).wears.name,
+    });
+  }
 
   Future<void> _saveProfile(Map<String, dynamic> columns) async {
     final me = await Sync.current();
@@ -367,7 +375,7 @@ class DatabaseService {
   Future<int> seedWardrobe() async {
     final me = await Sync.current();
     final profile = await getProfile();
-    final wears = StyleProfile.fromRow(profile)?.wears ?? AboutYou.fromRow(profile).gender?.wears ?? Wears.both;
+    final wears = StyleProfile.fromRow(profile)?.wears ?? AboutYou.fromRow(profile).wears;
     final rows = [
       for (final (i, (:piece, :photo)) in sampleWardrobe(await PhotoLibrary.load(), wears).indexed)
         {
