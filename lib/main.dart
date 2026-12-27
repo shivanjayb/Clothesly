@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, Licens
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
+import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 import 'screens/signin_screen.dart';
 import 'screens/home_screen.dart';
@@ -18,8 +19,8 @@ Future<void> main() async {
   
   // Initialize Supabase
   await Supabase.initialize(
-    url: 'https://cmfllxmnkyepzgvzwuub.supabase.co',
-    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNtZmxseG1ua3llcHpndnp3dXViIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcxOTA0NTcsImV4cCI6MjA5Mjc2NjQ1N30.sWd8Q5m_-u4976ypHkTEILtDAS1GM61-55QG7_9qGXM',
+    url: supabaseUrl,
+    anonKey: supabaseKey,
   );
 
   SystemChrome.setSystemUIOverlayStyle(AppTheme.systemBars);

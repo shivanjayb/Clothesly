@@ -8,6 +8,7 @@ import '../services/auth_service.dart';
 import '../services/database_service.dart';
 import '../services/style_profile.dart';
 import '../theme/app_theme.dart';
+import '../widgets/google_button.dart';
 import '../widgets/links.dart';
 import '../widgets/motion.dart';
 import '../widgets/rail.dart';
@@ -136,7 +137,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 child: AuthHero(
                   eyebrow: 'Sign in',
                   headline: 'Dress for the weather you’ll actually get.',
-                  text: 'Get outfit picks for your forecast and your closet.',
+                  text: 'Outfit picks for your forecast and closet.',
                   leading: canGoBack
                       ? IconCircleButton(
                           icon: CupertinoIcons.chevron_back,
@@ -191,6 +192,8 @@ class _SignInScreenState extends State<SignInScreen> {
                         const SizedBox(height: Space.xxl),
                         AppButton(label: 'Sign in', loading: _loading, onPressed: _signIn),
                         const SizedBox(height: Space.md),
+                        GoogleButton(enabled: !_loading, onSignedIn: () => goToApp(context)),
+                        const SizedBox(height: Space.md),
                         AppButton(
                           label: 'Create an account',
                           variant: ButtonVariant.secondary,
@@ -238,10 +241,10 @@ class AuthHero extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         RoomStage(
-          height: top + 256,
+          height: top + 208,
           child: Stack(
             children: [
-              Positioned(left: 0, right: 0, top: top + 72, child: const HangingWordmark()),
+              Positioned(left: 0, right: 0, top: top + 56, child: const HangingWordmark()),
               if (leading != null) Positioned(left: Space.gutter, top: top + Space.md, child: leading!),
             ],
           ),

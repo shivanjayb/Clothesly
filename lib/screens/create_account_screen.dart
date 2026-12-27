@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/google_button.dart';
 import '../widgets/showroom.dart';
 import '../widgets/ui.dart';
 import 'signin_screen.dart' show AuthHero, LegalNote, goToApp, validateEmail;
@@ -213,6 +214,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           ],
           const SizedBox(height: Space.xxl),
           AppButton(label: 'Create account', loading: _loading, onPressed: _signUp),
+          const SizedBox(height: Space.md),
+          GoogleButton(enabled: !_loading, onSignedIn: () => goToApp(context)),
           const SizedBox(height: Space.md),
           AppButton(
             label: 'I already have an account',

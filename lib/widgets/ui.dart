@@ -185,6 +185,7 @@ class AppButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final ButtonVariant variant;
   final IconData? icon;
+  final Widget? mark; // another company's logo, in place of the icon
   final bool loading;
   final bool expand;
   final double height;
@@ -195,6 +196,7 @@ class AppButton extends StatelessWidget {
     required this.onPressed,
     this.variant = ButtonVariant.primary,
     this.icon,
+    this.mark,
     this.loading = false,
     this.expand = true,
     this.height = 52,
@@ -220,6 +222,7 @@ class AppButton extends StatelessWidget {
               key: ValueKey(label),
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (mark != null) ...[mark!, const SizedBox(width: 10)],
                 if (icon != null) ...[Icon(icon, size: 18, color: fg), const SizedBox(width: 8)],
                 Flexible(
                   child: Text(label,

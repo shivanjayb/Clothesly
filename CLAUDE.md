@@ -22,6 +22,7 @@ Only open source files the graph points you to.
 | `widgets/rail.dart` | **The signature**: `Rail` (one piece in front, swipe; a new `lineKey` rolls in new pieces), `RailRow` (scrollable rail), `HangingWordmark`, `Swing` pendulum physics |
 | `widgets/garment.dart` | `GarmentTint` (color from the name or the photo), `GarmentPicture`, `GarmentCard` (white card), drawings for pieces without a photo or model |
 | `widgets/body_figures.dart` | `BodyShapePicker`: five plain figures to choose from |
+| `widgets/google_button.dart` | `GoogleButton`: "Continue with Google", on sign in and sign up. Works once it is switched on in Supabase (`docs/release.md`); the way back into the app is `signInCallback` |
 | `widgets/motion.dart` | `Reveal` (staggered entrance), `RevealWords`, `CountTo` |
 | `widgets/weather_tiles.dart` | `WhyTiles` on Today: temperature scale, rain filling a tile, wind, humidity, UV, air quality |
 | `widgets/style_card.dart`, `photo_picker.dart`, `links.dart` | Someone's palette and fits; `pickPhoto`, the one way to ask for the camera or library; `TextLink` and `CreditLink` (photo and data credits) |
