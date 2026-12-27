@@ -12,10 +12,12 @@ import 'package:shivanjay/main.dart';
 import 'package:shivanjay/screens/create_account_screen.dart';
 import 'package:shivanjay/screens/signin_screen.dart';
 import 'package:shivanjay/services/location_service.dart';
+import 'package:shivanjay/services/outfit_photos.dart';
 import 'package:shivanjay/services/reminder.dart';
 import 'package:shivanjay/theme/app_theme.dart';
 import 'package:shivanjay/widgets/bottom_nav.dart';
 import 'package:shivanjay/widgets/broken.dart';
+import 'package:shivanjay/widgets/hour_timeline.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// The whole app on every kind of screen Google Play sends it to: nothing may
@@ -69,6 +71,8 @@ Future<http.Response> _internet(http.Request request) async {
 }
 
 const _sizes = <(String, Size, double)>[
+  ('a small phone', Size(320, 568), 1),
+  ('a short phone', Size(360, 640), 1),
   ('a small phone with the largest text', Size(320, 568), 2),
   ('a phone with the largest text', Size(360, 800), 2),
   ('a phone on its side', Size(800, 360), 1),
@@ -82,6 +86,7 @@ void main() {
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
   setUpAll(() async {
+    await PhotoLibrary.load(); // once, outside the clock of whichever test comes first
     SharedPreferences.setMockInitialValues({});
     messenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'),
         (_) async => Directory.systemTemp.createTempSync('clothesly').path);
@@ -148,6 +153,18 @@ void main() {
     await wait(tester, 4);
   }
 
+  /// Nothing complains when the list of pieces runs over what is under it.
+  Future<void> outfitClearOfHours(WidgetTester tester) async {
+    final last = find.text('Yellow Umbrella');
+    for (var i = 0; i < 40 && last.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100))); // files are read in real time
+      await wait(tester, 2);
+    }
+    await wait(tester);
+    final hours = find.byType(HourTimeline, skipOffstage: false); // not made yet when it is far below
+    if (hours.evaluate().isNotEmpty) expect(tester.getRect(last.first).bottom, lessThan(tester.getRect(hours).top));
+  }
+
   Finder tab(NavTab tab) => find.descendant(
       of: find.byType(ClotheslyBottomNav),
       matching: find.text(switch (tab) { NavTab.home => 'Today', NavTab.forecast => 'Forecast', NavTab.wardrobe => 'Wardrobe', NavTab.profile => 'Profile' }));
@@ -160,6 +177,7 @@ void main() {
       for (final t in NavTab.values) {
         if (t != NavTab.home) await tester.tap(tab(t));
         await wait(tester);
+        if (t == NavTab.home) await outfitClearOfHours(tester);
         final shows = switch (t) { NavTab.home || NavTab.forecast => '52°', NavTab.wardrobe => '6 pieces', NavTab.profile => 'Architect' };
         await look(tester, until: find.text(shows));
         expect(tester.takeException(), isNull, reason: '${t.name} on $name');
