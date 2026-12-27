@@ -6,6 +6,7 @@ import '../services/ai_service.dart';
 import '../services/catalog.dart';
 import '../services/database_service.dart';
 import '../services/location_service.dart';
+import '../services/outfit_catalog.dart';
 import '../services/outfit_photos.dart';
 import '../services/style_profile.dart';
 import '../services/style_rules.dart';
@@ -25,6 +26,7 @@ import '../widgets/rail.dart';
 import '../widgets/showroom.dart';
 import '../widgets/ui.dart';
 import '../widgets/weather_tiles.dart';
+import 'ideas_screen.dart';
 import 'signin_screen.dart';
 import 'style_setup_screen.dart';
 import 'wardrobe_screen.dart' show showAddPieceSheet;
@@ -50,7 +52,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   final _db = DatabaseService();
   final _weatherService = WeatherService();
   final _aiService = AIService();
-  final _stylist = Stylist();
+  Stylist? _stylist;
 
   Map<String, dynamic>? _profile;
   WeatherData? _weather;
@@ -150,6 +152,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       final occasion = _TodayMemory.occasion;
       final sensitivity = (_profile?['temp_sensitivity'] as num?)?.toDouble() ?? 0.5;
       final photos = await PhotoLibrary.load();
+      await OutfitCatalog.load();
+      final recent = await RecentLooks.load();
+      final stylist = _stylist ??= Stylist(recent: recent);
       final own = !_TodayMemory.picked && DatabaseService.isSignedIn;
       var wardrobe = const <Map<String, dynamic>>[];
       if (own || !_TodayMemory.ideas) {
@@ -175,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _TodayMemory.picked = true;
       }
       Future<RecommendationResult> pick(int shuffle) async => _TodayMemory.ideas
-          ? _stylist.suggest(
+          ? stylist.suggest(
               weather: weather,
               occasion: occasion,
               style: _style,
@@ -187,8 +192,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             )
           : await fromWardrobe(shuffle);
       final start = _TodayMemory.shuffle;
-      final (:result, :shuffle) = await nextOutfit(pick, start, unlike: another ? _recommendation : null);
+      final now = DateTime.now();
+      final (:result, :shuffle) = await nextOutfit(pick, start,
+          unlike: another ? _recommendation : null, seen: (r) => r.look != null && recent.today(r.look!, now));
       if (!mounted || id != _request) return;
+      if (result.look case final look?) recent.saw(look, now);
       _TodayMemory.shuffle = shuffle ?? start - 1; // the same number leaves the rail as it is
       setState(() {
         _onlyOutfit = shuffle == null;
@@ -314,6 +322,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final saved = await Navigator.of(context).push<bool>(CupertinoPageRoute(builder: (_) => StyleSetupScreen(initial: _style)));
     if (saved == true) _loadAll();
   }
+
+  void _openIdeas() => Navigator.of(context).push(CupertinoPageRoute<void>(
+        builder: (_) => IdeasScreen(
+          weather: _weather!,
+          occasion: _TodayMemory.occasion,
+          style: _style,
+          about: _about,
+          sensitivity: (_profile?['temp_sensitivity'] as num?)?.toDouble() ?? 0.5,
+          useCelsius: _celsius,
+        ),
+      ));
 
   void _promptSignIn() {
     Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const SignInScreen()));
@@ -515,6 +534,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   onPressed: _toggleSaved,
                 ),
               ],
+            ),
+          ],
+          if (_TodayMemory.ideas && _weather != null) ...[
+            const SizedBox(height: Space.md),
+            AppButton(
+              label: 'More looks to try',
+              icon: CupertinoIcons.square_grid_2x2,
+              variant: ButtonVariant.secondary,
+              onPressed: _openIdeas,
             ),
           ],
           if (_onlyOutfit) ...[
@@ -780,9 +808,13 @@ class _Model extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final worn = DressedModel.worn(items);
+    final worn = LookPicture.onModel(items) ? DressedModel.worn(items) : items;
     return Semantics(
-      label: worn.isEmpty ? 'A plain model' : 'A model wearing ${worn.map((e) => e['name']).join(', ')}',
+      label: worn.isEmpty
+          ? 'A plain model'
+          : LookPicture.onModel(items)
+              ? 'A model wearing ${worn.map((e) => e['name']).join(', ')}'
+              : 'The outfit: ${items.map((e) => e['name']).join(', ')}',
       image: true,
       increasedValue: worn.isEmpty ? null : 'Turned right',
       decreasedValue: worn.isEmpty ? null : 'Turned left',
@@ -806,7 +838,7 @@ class _Model extends StatelessWidget {
                 switchInCurve: Motion.out,
                 switchOutCurve: const Interval(0, 0.01),
                 layoutBuilder: (now, before) => Stack(fit: StackFit.expand, children: [...before, ?now]),
-                child: DressedModel(
+                child: LookPicture(
                   key: ValueKey(items.map((e) => e['id']).join()),
                   items: items,
                   turn: turn,
