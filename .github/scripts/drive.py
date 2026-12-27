@@ -18,7 +18,9 @@ def listen(server):
         caller, _ = server.accept()
         with caller:
             name = caller.makefile().readline().strip()
-            if name.isalpha():
+            if name.startswith("error "):
+                print(base64.b64decode(name[6:]).decode(), flush=True)
+            elif name.isalpha():
                 take(name)
 
 

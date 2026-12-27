@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -113,6 +114,19 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   testWidgets('every tab works on the device, and it can find your city', (tester) async {
+    // An iPhone's log only counts errors, so say each one where it is read.
+    final record = FlutterError.onError;
+    FlutterError.onError = (details) {
+      record?.call(details);
+      if (_shots.isEmpty) return;
+      final [host, port] = _shots.split(':');
+      unawaited(Socket.connect(host, int.parse(port)).then((socket) async {
+        socket.write('error ${base64Encode(utf8.encode('$details'))}\n');
+        await socket.flush();
+        socket.destroy();
+      }).catchError((_) {}));
+    };
+    addTearDown(() => FlutterError.onError = record);
     // A new emulator needs a while for its first position; phones have one ready.
     for (var i = 0; i < 6; i++) {
       try {
