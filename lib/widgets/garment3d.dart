@@ -14,9 +14,14 @@ import 'garment.dart';
 
 // Whole words, because "herringbone" has a ring in it and "baggy" a bag.
 final _small = RegExp(r'\b(umbrella|mask|sunglass(es)?|belt|\w*watch|\w*bag|tie(?!-dye)|jewel\w*|(ear)?ring|necklace|glove|sock|beanie|waistcoat)s?\b');
-final _cap = RegExp(r'\bcap\b(?! sleeve)');
+final _cap = RegExp(r'\bcap\b(?![ -]sleeve)');
 final _shoe = RegExp(r'sneaker|shoe|\bboots?\b|loafer|heel|sandal');
 final _padded = RegExp(r'puffer|quilted|parka|(?<!button[- ])\bdown\b');
+
+// Close to a model by name only: a skirt isn't trousers, nor a sharara suit a blazer.
+final _unlike = RegExp(r'skirt|kilt\b');
+final _unlikeTraditional =
+    RegExp(r'\b(suit|jacket|overcoat|blouse|dress|gown|salwar$|sharovary|salvar|salong|vyshyvanka|kosovorotka|collarless|romanian)');
 
 /// The garments there are 3D models of. Each was modelled for this app
 /// (`tool/showroom`) and photographed all the way round in grey, so it can be
@@ -30,7 +35,10 @@ enum GarmentModel {
     final n = name.toLowerCase();
     final all = '$n ${type.toLowerCase()}';
     bool has(String words) => words.split(' ').any(n.contains);
-    if (_small.hasMatch(n)) return null;
+    if (_small.hasMatch(n) || _unlike.hasMatch(n)) return null;
+    if (type == 'Accessory' && has('overcoat tights')) return null;
+    if (type == 'Traditional' && !n.contains(RegExp('salwar suit|anarkali')) && _unlikeTraditional.hasMatch(n)) return null;
+    if (n.contains('shawl-collar')) return sweater;
     if (has('scarf shawl stole dupatta')) return scarf;
     if (has('saree sari')) return saree;
     if (n.contains('baseball') || _cap.hasMatch(n)) return cap;

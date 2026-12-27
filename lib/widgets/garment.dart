@@ -230,15 +230,58 @@ class GarmentCard extends StatelessWidget {
 
 /// Drawings for pieces without a photo, on a 100 by 100 grid.
 enum GarmentShape {
-  tee, hoodie, jacket, dress, trousers, shorts, shoe, umbrella, beanie, hanger; //
+  tee, hoodie, jacket, dress, trousers, shorts, shoe, umbrella, beanie, hanger, //
+  skirt, robe, pair, vest, cape, hat, roundCap, turban, bag, belt, band, tie, gloves, jewelry, cloth; //
+
+  static final _words = {
+    for (final (shape, words) in const [
+      (umbrella, 'umbrella'),
+      (gloves, 'gloves?'),
+      (tie, 'tie'),
+      (vest, 'vest|waistcoat'),
+      (bag, r'\w*bags?|backpack|clutch|sporran'),
+      (turban, r'turban|headwrap|baung'),
+      (roundCap, 'topi|pakol|doppa|fila|kofia|chechia|songkok|kumma|blangkon|kokoshnik'),
+      (beanie, 'beanie|chullo'),
+      (hat, 'hats?|fedora|sombrero'),
+      (belt, 'belt'),
+      (band, 'girdle|obi|wonju|headband|wreath'),
+      (jewelry, r'\w*rings?|necklace|bangles?|jewelry|beads|brooch|\w*watch|norigae|lei|hair flowers'),
+      (cape, 'poncho|ruana|chamanto|cloak|toub|boubou|fugu|agbada'),
+      (cloth, r'\w*scarf|shawl|stole|dupatta|sash|gamosa|gamcha|samping|keffiyeh|veil|taovala|square'),
+    ])
+      shape: RegExp('\\b($words)\\b(?!-)'),
+  };
+
+  // Traditional dress by its outline; what isn't named here is drawn as a dress.
+  static final _skirts = RegExp(r'(?<!lehenga.*)(skirt$|kilt|sarong|longyi|mundu|veshti|tehmat|macawiis|foustanella|^tupenu|ie faitaga|sulu vakataga)');
+  static final _pairs = RegExp(r'suruwal|tunban|baju melayu|and baji|bandhgala|beskap|traje corto|chokha|jabador|karakou|breeches|suit$|kameez|poshak|^punjabi salwar suit');
+  static final _robes = RegExp(r'robe|kimono|yukata|kandura|dishdasha|galabeya|jalabiya|djellaba|gandoura|jebba|daraa|abaya|\bdeel|\bgho\b|'
+      r'pheran|kanzu|toghu|thobe|kaftan|jubba|takchita|muumuu|ao dai|kurta|haori|overcoat');
+  static final _tops = RegExp(r'shirt$|(?<!with )blouse$|barong|kediyu|isiagu|huipil|(?<!mekhela )kebaya$');
 
   static GarmentShape of(String name, String type) {
-    final n = '$type $name'.toLowerCase();
+    final n = '$type $name'.toLowerCase(), own = name.toLowerCase().trim();
     bool has(List<String> words) => words.any(n.contains);
-    if (has(['umbrella'])) return umbrella;
-    if (has(['beanie', 'hat', 'cap'])) return beanie;
-    if (has(['dhoti', 'churidar', 'salwar', 'mundu', 'veshti']) && !has(['suit', 'kameez'])) return trousers;
-    if (type == 'Dress' || (type == 'Traditional' && !has(['shirt', 'jacket']))) return dress;
+    if (type == 'Accessory' || has(['umbrella', 'beanie', 'waistcoat'])) {
+      for (final MapEntry(key: shape, value: words) in _words.entries) {
+        if (words.hasMatch(own)) return shape;
+      }
+    }
+    if (type != 'T-shirt' && RegExp(r'\b(hat|cap)\b').hasMatch(own)) return beanie;
+    if (type == 'Traditional') {
+      if (_skirts.hasMatch(own) && !own.contains(' set ')) return skirt;
+      if (own.contains('lederhosen')) return shorts;
+      if (has(['jacket', 'janker']) && !own.contains('skirt')) return jacket;
+      if (_words[cape]!.hasMatch(own)) return cape;
+      if (_pairs.hasMatch(own)) return pair;
+      if (_robes.hasMatch(own)) return robe;
+      if (_tops.hasMatch(own)) return tee;
+      return has(['dhoti', 'churidar', 'salwar', 'trousers', 'bombachas', 'pants', 'kben', 'kraben']) && !has(['suit', 'set', 'shirt']) ? trousers : dress;
+    }
+    if (_robes.hasMatch(own) && type != 'Top') return robe;
+    if (type == 'Dress') return dress;
+    if (has(['skirt'])) return skirt;
     if (has(['short']) && has(['pants', 'shorts'])) return shorts;
     if (has(['pants', 'jean', 'trouser', 'chino', 'jogger', 'tights'])) return trousers;
     if (has(['shoe', 'sneaker', 'boot', 'loafer', 'sandal', 'heel'])) return shoe;
@@ -445,6 +488,230 @@ class _GarmentPainter extends CustomPainter {
         solid(Path()..addOval(Rect.fromCircle(center: const Offset(50, 18), radius: 9)), shade);
         final cuff = RRect.fromLTRBR(12, 60, 88, 80, const Radius.circular(8));
         solid(Path()..addRRect(cuff), shade);
+      case GarmentShape.skirt:
+        body(Path()
+          ..moveTo(33, 14)
+          ..lineTo(67, 14)
+          ..quadraticBezierTo(74, 48, 84, 86)
+          ..quadraticBezierTo(50, 94, 16, 86)
+          ..quadraticBezierTo(26, 48, 33, 14)
+          ..close());
+        stroke(Path()
+          ..moveTo(32, 22)
+          ..lineTo(68, 22)
+          ..moveTo(42, 34)
+          ..lineTo(36, 82)
+          ..moveTo(58, 34)
+          ..lineTo(64, 82));
+      case GarmentShape.robe:
+        body(Path()
+          ..moveTo(38, 7)
+          ..lineTo(62, 7)
+          ..lineTo(76, 14)
+          ..lineTo(92, 50)
+          ..lineTo(79, 56)
+          ..lineTo(69, 38)
+          ..lineTo(74, 95)
+          ..lineTo(26, 95)
+          ..lineTo(31, 38)
+          ..lineTo(21, 56)
+          ..lineTo(8, 50)
+          ..lineTo(24, 14)
+          ..close());
+        stroke(Path()
+          ..moveTo(39, 8)
+          ..quadraticBezierTo(50, 22, 61, 8)
+          ..moveTo(50, 16)
+          ..lineTo(50, 48));
+      case GarmentShape.pair:
+        solid(
+          Path()
+            ..moveTo(35, 52)
+            ..lineTo(65, 52)
+            ..lineTo(68, 96)
+            ..lineTo(54, 96)
+            ..lineTo(50, 66)
+            ..lineTo(46, 96)
+            ..lineTo(32, 96)
+            ..close(),
+          shade,
+        );
+        body(Path()
+          ..moveTo(40, 6)
+          ..lineTo(60, 6)
+          ..lineTo(73, 12)
+          ..lineTo(86, 44)
+          ..lineTo(75, 49)
+          ..lineTo(67, 32)
+          ..lineTo(70, 66)
+          ..lineTo(30, 66)
+          ..lineTo(33, 32)
+          ..lineTo(25, 49)
+          ..lineTo(14, 44)
+          ..lineTo(27, 12)
+          ..close());
+        stroke(Path()
+          ..moveTo(50, 12)
+          ..lineTo(50, 64)
+          ..moveTo(41, 7)
+          ..quadraticBezierTo(50, 17, 59, 7));
+      case GarmentShape.vest:
+        body(Path()
+          ..moveTo(34, 10)
+          ..lineTo(50, 44)
+          ..lineTo(66, 10)
+          ..lineTo(74, 14)
+          ..quadraticBezierTo(68, 30, 80, 42)
+          ..lineTo(80, 82)
+          ..lineTo(60, 90)
+          ..lineTo(50, 82)
+          ..lineTo(40, 90)
+          ..lineTo(20, 82)
+          ..lineTo(20, 42)
+          ..quadraticBezierTo(32, 30, 26, 14)
+          ..close());
+        stroke(Path()
+          ..moveTo(50, 44)
+          ..lineTo(50, 82)
+          ..moveTo(27, 66)
+          ..lineTo(38, 64)
+          ..moveTo(73, 66)
+          ..lineTo(62, 64));
+      case GarmentShape.cape:
+        body(Path()
+          ..moveTo(40, 12)
+          ..quadraticBezierTo(50, 22, 60, 12)
+          ..quadraticBezierTo(84, 30, 94, 78)
+          ..quadraticBezierTo(50, 98, 6, 78)
+          ..quadraticBezierTo(16, 30, 40, 12)
+          ..close());
+        stroke(Path()
+          ..moveTo(50, 19)
+          ..lineTo(50, 40)
+          ..moveTo(9, 70)
+          ..quadraticBezierTo(50, 89, 91, 70));
+      case GarmentShape.hat:
+        body(Path()..addOval(const Rect.fromLTRB(4, 54, 96, 80)));
+        body(Path()
+          ..moveTo(27, 66)
+          ..quadraticBezierTo(29, 26, 50, 28)
+          ..quadraticBezierTo(71, 26, 73, 66)
+          ..quadraticBezierTo(50, 74, 27, 66)
+          ..close());
+        stroke(Path()
+          ..moveTo(27.5, 58)
+          ..quadraticBezierTo(50, 66, 72.5, 58));
+      case GarmentShape.roundCap:
+        body(Path()
+          ..moveTo(18, 70)
+          ..lineTo(24, 38)
+          ..quadraticBezierTo(50, 24, 76, 38)
+          ..lineTo(82, 70)
+          ..quadraticBezierTo(50, 82, 18, 70)
+          ..close());
+        stroke(Path()
+          ..moveTo(20, 60)
+          ..quadraticBezierTo(50, 72, 80, 60)
+          ..moveTo(24, 38)
+          ..quadraticBezierTo(50, 50, 76, 38));
+      case GarmentShape.turban:
+        body(Path()
+          ..moveTo(14, 66)
+          ..quadraticBezierTo(6, 24, 50, 20)
+          ..quadraticBezierTo(94, 24, 86, 66)
+          ..quadraticBezierTo(70, 82, 50, 60)
+          ..quadraticBezierTo(30, 82, 14, 66)
+          ..close());
+        stroke(Path()
+          ..moveTo(50, 60)
+          ..quadraticBezierTo(30, 56, 13, 46)
+          ..moveTo(50, 60)
+          ..quadraticBezierTo(70, 56, 87, 46)
+          ..moveTo(52, 50)
+          ..quadraticBezierTo(38, 34, 22, 32)
+          ..moveTo(48, 50)
+          ..quadraticBezierTo(62, 34, 78, 32));
+      case GarmentShape.bag:
+        line.strokeWidth = 3;
+        stroke(Path()
+          ..moveTo(32, 42)
+          ..quadraticBezierTo(32, 10, 50, 10)
+          ..quadraticBezierTo(68, 10, 68, 42));
+        line.strokeWidth = 1.2;
+        body(Path()..addRRect(RRect.fromLTRBR(14, 38, 86, 88, const Radius.circular(9))));
+        stroke(Path()
+          ..moveTo(14, 54)
+          ..quadraticBezierTo(50, 66, 86, 54));
+      case GarmentShape.belt || GarmentShape.band:
+        body(Path()
+          ..addRRect(RRect.fromLTRBR(10, 26, 90, 74, const Radius.circular(24)))
+          ..addRRect(RRect.fromLTRBR(20, 34, 80, 62, const Radius.circular(14)))
+          ..fillType = PathFillType.evenOdd);
+        if (shape == GarmentShape.belt) stroke(Path()..addRRect(RRect.fromLTRBR(42, 60, 58, 77, const Radius.circular(2.5))));
+      case GarmentShape.tie:
+        body(Path()
+          ..moveTo(46, 22)
+          ..lineTo(54, 22)
+          ..lineTo(62, 78)
+          ..lineTo(50, 94)
+          ..lineTo(38, 78)
+          ..close());
+        solid(
+          Path()
+            ..moveTo(42, 8)
+            ..lineTo(58, 8)
+            ..lineTo(55, 23)
+            ..lineTo(45, 23)
+            ..close(),
+          shade,
+        );
+      case GarmentShape.gloves:
+        for (final flip in const [false, true]) {
+          double x(double v) => flip ? 100 - v : v;
+          body(Path()
+            ..moveTo(x(16), 86)
+            ..lineTo(x(16), 34)
+            ..quadraticBezierTo(x(17), 16, x(28), 15)
+            ..quadraticBezierTo(x(38), 16, x(39), 34)
+            ..lineTo(x(39), 48)
+            ..quadraticBezierTo(x(48), 42, x(47), 52)
+            ..lineTo(x(39), 66)
+            ..lineTo(x(39), 86)
+            ..close());
+          stroke(Path()
+            ..moveTo(x(16), 76)
+            ..lineTo(x(39), 76)
+            ..moveTo(x(24), 18)
+            ..lineTo(x(24), 38)
+            ..moveTo(x(32), 18)
+            ..lineTo(x(32), 38));
+        }
+      case GarmentShape.jewelry:
+        line.strokeWidth = 3;
+        stroke(Path()
+          ..moveTo(20, 14)
+          ..quadraticBezierTo(24, 60, 50, 64)
+          ..quadraticBezierTo(76, 60, 80, 14));
+        body(Path()..addOval(Rect.fromCircle(center: const Offset(50, 74), radius: 11)));
+      case GarmentShape.cloth:
+        body(Path()
+          ..moveTo(20, 14)
+          ..lineTo(80, 14)
+          ..lineTo(80, 84)
+          ..lineTo(20, 84)
+          ..close());
+        stroke(Path()
+          ..moveTo(40, 14)
+          ..lineTo(40, 84)
+          ..moveTo(60, 14)
+          ..lineTo(60, 84)
+          ..moveTo(20, 76)
+          ..lineTo(80, 76));
+        for (var x = 24.0; x <= 76; x += 6.5) {
+          stroke(Path()
+            ..moveTo(x, 85)
+            ..lineTo(x, 92));
+        }
       case GarmentShape.hanger:
         line.strokeWidth = 2.6;
         stroke(Path()

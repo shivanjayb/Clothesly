@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shivanjay/services/ai_service.dart';
 import 'package:shivanjay/services/catalog.dart';
 import 'package:shivanjay/services/color_harmony.dart';
+import 'package:shivanjay/services/outfit_catalog.dart';
 import 'package:shivanjay/services/outfit_photos.dart';
 import 'package:shivanjay/services/sample_wardrobe.dart';
 import 'package:shivanjay/services/style_profile.dart';
@@ -39,6 +40,11 @@ String _names(RecommendationResult r) => r.items.map((i) => i['name']).join(', '
 String _all(RecommendationResult r) => '${_names(r)} ${r.reasons.join(' ')} ${r.reasoning} ${r.avoid}';
 
 void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await OutfitCatalog.load();
+  });
+
   test('details survive being saved, as a year of birth', () {
     const a = AboutYou(name: ' Sam ', age: 34, gender: Gender.nonbinary, ethnicity: 'Punjabi', job: 'Nurse', heightCm: 171.5, weightKg: 64);
     final row = a.toRow();

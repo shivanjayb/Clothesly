@@ -5,6 +5,7 @@ import 'about_rules.dart';
 import 'avoid_rules.dart';
 import 'catalog.dart';
 import 'color_harmony.dart';
+import 'outfit_catalog.dart';
 import 'style_profile.dart';
 import 'style_rules.dart';
 import 'traditions.dart';
@@ -17,30 +18,36 @@ class RecommendationResult {
   final String reasoning;
   final double? feels; // the temperature it was picked for, in Celsius
   final List<AvoidLine> avoid; // what not to wear today, never something in [items]
+  final String? look; // which look of the outfit collection this is, for an idea
 
   RecommendationResult({
-    required this.items, this.reasons = const [], required this.reasoning, this.feels, this.avoid = const [], //
+    required this.items, this.reasons = const [], required this.reasoning, this.feels, this.avoid = const [], this.look, //
   });
 }
 
-/// The first outfit from [start] on that isn't the same pieces as [unlike].
-/// `shuffle` is null when every try gave the same ones.
+/// The first outfit from [start] on that isn't the same pieces as [unlike], and
+/// if there is one, not [seen] today either. `shuffle` is null when every try
+/// gave the same ones.
 Future<({RecommendationResult result, int? shuffle})> nextOutfit(
   Future<RecommendationResult> Function(int shuffle) pick,
   int start, {
   RecommendationResult? unlike,
+  bool Function(RecommendationResult)? seen,
 }) async {
   Set<Object?> pieces(RecommendationResult r) => {for (final e in r.items) (e['name'], e['category'])};
+  bool fresh(RecommendationResult r) => !(seen?.call(r) ?? false);
   final first = await pick(start);
   if (unlike == null) return (result: first, shuffle: start);
   final old = pieces(unlike);
   bool same(RecommendationResult r) => pieces(r).length == old.length && pieces(r).containsAll(old);
-  if (!same(first)) return (result: first, shuffle: start);
-  for (var i = start + 1; i < start + 40; i++) {
-    final next = await pick(i);
-    if (!same(next)) return (result: next, shuffle: i);
+  ({RecommendationResult result, int? shuffle})? other; // seen, but not the one shown
+  for (var i = start; i < start + (seen == null ? 40 : 130); i++) {
+    final next = i == start ? first : await pick(i);
+    if (same(next)) continue;
+    if (fresh(next)) return (result: next, shuffle: i);
+    other ??= (result: next, shuffle: i);
   }
-  return (result: first, shuffle: null);
+  return other ?? (result: first, shuffle: null);
 }
 
 /// One of their own pieces, with everything the picker weighs about it.
@@ -259,7 +266,17 @@ class AIService {
               : '$rain. You don’t have an umbrella in your wardrobe yet.');
     }
     if (warmAccessory != null) parts.add('It’s cold enough for your ${warmAccessory.item['name']} too.');
-    if (selected.length < 3) parts.add('Add more $style pieces for fuller outfits.');
+    final missing = look?.traditional == true
+        ? null
+        : _missing(pieces, style, need: need, rate: (p) {
+            p.wrong = rules.firmly(p.name, p.type);
+            p.score = _score(p, style: style, feels: feels, rainy: rainy, palette: palette, guide: guide, rules: rules);
+          });
+    if (missing != null) {
+      parts.add(missing);
+    } else if (selected.length < 3) {
+      parts.add('Add more $style pieces for fuller outfits.');
+    }
 
     return RecommendationResult(
       items: selected,
@@ -268,6 +285,72 @@ class AIService {
       feels: feels,
       avoid: rules.lines(selected, palette: palette),
     );
+  }
+
+  /// Plain pieces most people could find, for a gap in the wardrobe.
+  static const _staples = {
+    'shoes': {
+      'Casual': ['White sneakers', 'Brown leather loafers', 'Brown Chelsea boots', 'Navy canvas sneakers'],
+      'Formal': ['Brown leather loafers', 'Black leather loafers', 'Black Chelsea boots'],
+      'Sporty': ['White running shoes', 'Black running shoes'],
+    },
+    'pants': {
+      'Casual': ['Blue jeans', 'Black jeans', 'Beige chinos', 'Beige linen trousers'],
+      'Formal': ['Charcoal trousers', 'Navy trousers', 'Beige chinos'],
+      'Sporty': ['Black joggers', 'Navy joggers', 'Black running shorts'],
+    },
+    'top': {
+      'Casual': ['White T-shirt', 'Light blue Oxford shirt', 'Navy wool sweater', 'Grey sweatshirt'],
+      'Formal': ['White Oxford shirt', 'Light blue Oxford shirt', 'Navy wool sweater'],
+      'Sporty': ['White training T-shirt', 'Grey sweatshirt'],
+    },
+    'warm layer': {
+      'Casual': ['Blue denim jacket', 'Navy wool coat', 'Beige trench coat', 'Black puffer jacket'],
+      'Formal': ['Navy blazer', 'Charcoal wool coat', 'Beige trench coat'],
+      'Sporty': ['Black windbreaker', 'Black puffer jacket'],
+    },
+  };
+
+  /// When one kind of piece is all that's missing for today, the plain one that
+  /// would complete the most outfits, counted with what they own.
+  static String? _missing(List<_Piece> pieces, String style, {required int need, required void Function(_Piece) rate}) {
+    final right = [for (final p in pieces) if (!p.wrong && !_farFrom(style, p)) p];
+    final tops = right.where(_isTop).toList(), bottoms = right.where(_isBottom).toList();
+    final shoes = right.where((p) => p.type == 'Shoes').toList();
+    final dresses = right.where((p) => p.type == 'Dress').toList();
+    final bodies = [
+      for (final t in tops) for (final b in bottoms) [t, b],
+      for (final d in dresses) [d],
+    ];
+    final cold = need > 0 && !right.any((p) => p.type == 'Outerwear') && !tops.any((p) => p.warmth >= need);
+    final gaps = [
+      if (bodies.isEmpty && tops.isEmpty) 'top',
+      if (bodies.isEmpty && bottoms.isEmpty) 'pants',
+      if (shoes.isEmpty) 'shoes',
+      if (cold) 'warm layer',
+    ];
+    if (gaps.length != 1) return null; // no single piece would do it
+    final gap = gaps.single;
+    final rest = switch (gap) {
+      'top' => [for (final b in bottoms) for (final s in shoes) [b, s]],
+      'pants' => [for (final t in tops) for (final s in shoes) [t, s]],
+      _ => bodies,
+    };
+
+    (String, int, double)? best;
+    for (final name in _staples[gap]![style] ?? _staples[gap]!['Casual']!) {
+      final type = switch (gap) { 'top' => 'Top', 'pants' => 'Pants', 'shoes' => 'Shoes', _ => 'Outerwear' };
+      final p = _Piece({'name': name, 'category': '$type - $style'});
+      rate(p);
+      if (p.wrong || gap == 'top' && (p.warmth - need).abs() > 1 || gap == 'warm layer' && p.warmth < min(need, 2)) continue;
+      final outfits = rest.where((worn) {
+        final foot = gap == 'shoes' ? p : worn.where((e) => e.type == 'Shoes').firstOrNull;
+        return Harmony.of([for (final e in [...worn, p]) if (e != foot) e.color], shoes: foot?.color).score >= 0.7;
+      }).length;
+      if (best == null || outfits > best.$2 || outfits == best.$2 && p.score > best.$3) best = (name, outfits, p.score);
+    }
+    if (best == null || best.$2 < 2) return null;
+    return 'You have no $gap for this yet. ${best.$1} would complete ${best.$2} outfits with your own clothes.';
   }
 
   static String _topWhy(_Piece p, _Piece? layer, int need, String f, {required bool ownsWarm}) {
@@ -341,7 +424,7 @@ class AIService {
 
   static bool _belongsTo(Tradition t, String name) {
     final words = name.split(RegExp('[^a-z]+')).toSet();
-    return [...t.men, ...t.women]
+    return OutfitCatalog.current.wornIn(t.place)
         .where((p) => p.type == 'Traditional')
         .any((p) => words.contains(p.name.toLowerCase().split(' ').last) || name.contains(p.name.toLowerCase()));
   }
