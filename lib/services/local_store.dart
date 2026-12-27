@@ -1,0 +1,23 @@
+import 'dart:convert';
+
+import 'local_store_web.dart' if (dart.library.io) 'local_store_io.dart' as disk;
+
+/// Small documents kept on this phone, so the app also works offline. Each is
+/// one JSON value under a name such as `clothes/<user id>`.
+///
+/// Reading never throws: a missing or damaged document is null. Writing throws
+/// when the phone couldn't store it, so nobody is told it was saved.
+class LocalStore {
+  static Future<Object?> read(String name) async {
+    try {
+      final text = await disk.readText(name);
+      return text == null ? null : jsonDecode(text);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> write(String name, Object? value) => disk.writeText(name, jsonEncode(value));
+
+  static Future<void> delete(String name) => disk.deleteText(name);
+}
