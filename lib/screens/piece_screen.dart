@@ -749,12 +749,14 @@ class SideSwitch extends StatelessWidget {
 // ─── Add and edit sheet ───────────────────────────────────────────────────────
 
 /// Adds a piece, or changes [item]. Resolves to true when it was saved.
-Future<bool?> showPieceSheet(BuildContext context, {Map<String, dynamic>? item}) =>
-    showAppSheet<bool>(context, builder: (_) => _PieceSheet(item: item));
+/// [photo] is a new picture taken before Android closed the app.
+Future<bool?> showPieceSheet(BuildContext context, {Map<String, dynamic>? item, Uint8List? photo}) =>
+    showAppSheet<bool>(context, builder: (_) => _PieceSheet(item: item, photo: photo));
 
 class _PieceSheet extends StatefulWidget {
   final Map<String, dynamic>? item;
-  const _PieceSheet({this.item});
+  final Uint8List? photo;
+  const _PieceSheet({this.item, this.photo});
   @override
   State<_PieceSheet> createState() => _PieceSheetState();
 }
@@ -781,6 +783,7 @@ class _PieceSheetState extends State<_PieceSheet> {
     PhotoLibrary.load().then((l) {
       if (mounted) setState(() => _library = l);
     }).ignore();
+    if (widget.photo case final photo?) _use(() async => photo);
   }
 
   @override
@@ -792,8 +795,17 @@ class _PieceSheetState extends State<_PieceSheet> {
   Future<void> _pick() async {
     if (_picking || _saving) return;
     FocusScope.of(context).unfocus();
+    await _use(() => pickPhoto(
+          context,
+          message: 'Lay the piece flat or hang it up, in daylight, and fill the frame.',
+          use: PhotoUse.piece,
+          piece: _item?['id'] as String?,
+        ));
+  }
+
+  Future<void> _use(Future<Uint8List?> Function() photo) async {
     try {
-      final file = await pickPhoto(context, message: 'Lay the piece flat or hang it up, in daylight, and fill the frame.');
+      final file = await photo();
       if (file == null || !mounted) return;
       setState(() {
         _picking = true;

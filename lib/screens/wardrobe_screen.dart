@@ -4,8 +4,10 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../services/database_service.dart';
+import '../services/garment_reader_queue.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
+import '../widgets/controls.dart';
 import '../widgets/garment.dart';
 import '../widgets/garment3d.dart';
 import '../widgets/motion.dart';
@@ -13,8 +15,10 @@ import '../widgets/rail.dart';
 import '../widgets/showroom.dart';
 import '../widgets/ui.dart';
 import 'looks_screen.dart';
+import 'lost_photo.dart' show addedMessage;
 import 'piece_screen.dart';
 import 'rail_screen.dart';
+import 'scan_screen.dart';
 
 /// Opens the "Add a piece" sheet. Resolves to true when a piece was saved.
 Future<bool?> showAddPieceSheet(BuildContext context) => showPieceSheet(context);
@@ -35,6 +39,7 @@ class WardrobeScreen extends StatefulWidget {
 class _WardrobeScreenState extends State<WardrobeScreen> {
   final _closet = Closet();
   bool _seeding = false;
+  int _waiting = 0; // found in photos, not added yet
   String? _actionError;
   static String _filter = _all; // both survive tab switches
   static String _wall = '';
@@ -45,6 +50,12 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     _closet
       ..addListener(_follow)
       ..load();
+    _countWaiting();
+  }
+
+  Future<void> _countWaiting() async {
+    final n = await ScanQueue.waiting();
+    if (mounted) setState(() => _waiting = n);
   }
 
   @override
@@ -87,6 +98,26 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   }
 
   Future<void> _add() async {
+    final scan = await showAppAlert<bool>(
+      context,
+      title: 'Add clothes',
+      message: 'Photograph many at once, or enter one piece yourself.',
+      actions: const [AlertAction('Scan with photos', true), AlertAction('Add one by hand', false)],
+    );
+    if (scan == null || !mounted) return;
+    return scan ? _scan() : _addOne();
+  }
+
+  Future<void> _scan() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final added = await openScan(context);
+    await _countWaiting();
+    if (added == 0) return;
+    await _closet.load();
+    toast(messenger, addedMessage(added));
+  }
+
+  Future<void> _addOne() async {
     final messenger = ScaffoldMessenger.of(context);
     if (await showAddPieceSheet(context) != true) return;
     await _closet.load();
@@ -167,9 +198,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
           _note(EmptyState(
             icon: CupertinoIcons.square_grid_2x2,
             title: 'Your wardrobe is empty',
-            message: 'Add the pieces you own so outfit picks come from your closet.',
-            actionLabel: 'Add a piece',
-            onAction: _add,
+            message: 'Photograph the clothes you own, and outfit picks come from your closet.',
+            actionLabel: _waiting > 0 ? 'Finish your scan' : 'Scan your clothes',
+            onAction: _scan,
             secondaryLabel: _seeding ? 'Adding samples…' : 'Load a sample wardrobe',
             onSecondary: _seeding ? null : _seed,
           ))
@@ -201,6 +232,18 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             children: [
               Heading(title, eyebrow: 'Your wardrobe', text: text),
               const SizedBox(height: Space.xl),
+              if (_waiting > 0) ...[
+                Panel(
+                  child: ListRow(
+                    leading: const IconTile(CupertinoIcons.camera),
+                    title: 'Finish your scan',
+                    subtitle: '$_waiting still to check and add',
+                    trailing: const Icon(CupertinoIcons.chevron_right, size: 16, color: AppColors.inkTertiary),
+                    onTap: _scan,
+                  ),
+                ),
+                const SizedBox(height: Space.md),
+              ],
               Panel(
                 child: ListRow(
                   leading: const IconTile(CupertinoIcons.bookmark),

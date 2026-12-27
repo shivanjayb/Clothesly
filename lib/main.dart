@@ -9,6 +9,7 @@ import 'screens/home_screen.dart';
 import 'screens/forecast_screen.dart';
 import 'screens/wardrobe_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/lost_photo.dart';
 import 'widgets/bottom_nav.dart';
 import 'widgets/showroom.dart';
 
@@ -27,6 +28,7 @@ Future<void> main() async {
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['Hanken Grotesk'], await rootBundle.loadString('assets/fonts/OFL.txt'));
+    yield LicenseEntryWithLineBreaks(['Clothes models'], await rootBundle.loadString('assets/licences/garments.txt'));
   });
   // Flutter web keeps its accessibility tree off unless asked; screen readers need it.
   if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
@@ -59,6 +61,12 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   NavTab _activeTab = NavTab.home;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? bringBackPhoto(context) : null);
+  }
 
   void _onNavTap(NavTab tab) {
     setState(() => _activeTab = tab);
