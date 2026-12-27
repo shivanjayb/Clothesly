@@ -268,10 +268,20 @@ class _ScanScreenState extends State<ScanScreen> {
       variant: ButtonVariant.secondary,
       onPressed: _picking || _queue.saving ? null : () => _take(camera: false),
     );
-    return started && MediaQuery.textScalerOf(context).scale(10) <= 13
-        ? Row(children: [Expanded(child: camera), const SizedBox(width: Space.md), Expanded(child: library)])
-        : Column(children: [camera, const SizedBox(height: Space.md), library]);
+    return _Two(camera, library, beside: started);
   }
+}
+
+/// Two buttons beside each other, or below when their words need the width.
+class _Two extends StatelessWidget {
+  final Widget a, b;
+  final bool beside;
+  const _Two(this.a, this.b, {this.beside = true});
+
+  @override
+  Widget build(BuildContext context) => beside && MediaQuery.textScalerOf(context).scale(10) <= 13
+      ? Row(children: [Expanded(child: a), const SizedBox(width: Space.md), Expanded(child: b)])
+      : Column(children: [a, const SizedBox(height: Space.md), b]);
 }
 
 class _Tips extends StatelessWidget {
@@ -388,30 +398,28 @@ class _ProblemCard extends StatelessWidget {
   const _ProblemCard({super.key, required this.photo, required this.onAgain, required this.onByHand, required this.onDrop});
 
   @override
-  Widget build(BuildContext context) => SurfaceCard(
-        child: Column(
-          children: [
-            Row(
-              children: [
-                _Thumb(photo.file),
-                const SizedBox(width: Space.lg),
-                Expanded(child: Semantics(liveRegion: true, child: Text(photo.problem!, style: AppText.callout()))),
-                IconCircleButton(icon: CupertinoIcons.xmark, semanticLabel: 'Remove this photo', onPressed: onDrop),
-              ],
-            ),
-            const SizedBox(height: Space.md),
-            Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              children: [
-                AppButton(label: 'Add it by hand', variant: ButtonVariant.tinted, expand: false, height: 44, onPressed: onByHand),
-                if (onAgain != null)
-                  AppButton(label: 'Read again', variant: ButtonVariant.tinted, expand: false, height: 44, onPressed: onAgain),
-              ],
-            ),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) {
+    final byHand = AppButton(label: 'Add it by hand', variant: ButtonVariant.tinted, height: 44, onPressed: onByHand);
+    return SurfaceCard(
+      child: Column(
+        children: [
+          Row(
+            children: [
+              _Thumb(photo.file),
+              const SizedBox(width: Space.lg),
+              Expanded(child: Semantics(liveRegion: true, child: Text(photo.problem!, style: AppText.callout()))),
+              IconCircleButton(icon: CupertinoIcons.xmark, semanticLabel: 'Remove this photo', onPressed: onDrop),
+            ],
+          ),
+          const SizedBox(height: Space.md),
+          if (onAgain == null)
+            byHand
+          else
+            _Two(byHand, AppButton(label: 'Read again', variant: ButtonVariant.tinted, height: 44, onPressed: onAgain)),
+        ],
+      ),
+    );
+  }
 }
 
 /// One found piece: its picture, what we think it is, and a way to change that.
@@ -554,12 +562,12 @@ class _EditSheetState extends State<_EditSheet> {
               ),
             )
           else ...[
-            Center(
+            Padding(
+              padding: side,
               child: AppButton(
                 label: 'These are two pieces',
                 icon: CupertinoIcons.scissors,
                 variant: ButtonVariant.tinted,
-                expand: false,
                 height: 44,
                 onPressed: () => setState(() => _cut = 0.5),
               ),
