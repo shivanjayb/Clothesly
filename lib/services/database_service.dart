@@ -63,25 +63,39 @@ class DatabaseService {
 
   Future<StyleProfile?> getStyle() async => StyleProfile.fromRow(await getProfile());
 
-  /// Moves a style made as a guest to the account just signed in to, unless the
-  /// account has its own. True when the account ends up with one.
+  Future<AboutYou> getAbout() async => AboutYou.fromRow(await getProfile());
+
+  /// Moves the style and details given as a guest to the account just signed in
+  /// to, without replacing anything the account has. True when the account ends
+  /// up with a style.
   Future<bool> bringGuestStyle() async {
-    if (await getStyle() != null) return true;
-    final mine = StyleProfile.fromRow(_guest);
-    if (mine == null) return false;
-    await saveStyle(mine);
-    _guest.clear();
-    return true;
+    final account = await getProfile();
+    final style = StyleProfile.fromRow(_guest);
+    final hasStyle = StyleProfile.fromRow(account) != null;
+    final bring = {
+      if (!hasStyle) ...?style?.toRow(),
+      for (final MapEntry(:key, :value) in AboutYou.fromRow(_guest).toRow().entries)
+        if (value != null && '${account?[key] ?? ''}'.trim().isEmpty) key: value,
+    };
+    if (bring.isNotEmpty) await _saveProfile(bring);
+    _guest.clear(); // so it can't follow the next person who signs in here
+    return hasStyle || style != null;
   }
 
   /// Saves the style words (never a photo); null forgets them. Throws when
   /// nothing was stored.
-  Future<void> saveStyle(StyleProfile? style) async {
+  Future<void> saveStyle(StyleProfile? style) => _saveProfile(style?.toRow() ?? StyleProfile.emptyRow);
+
+  /// Saves what someone says about themselves; parts left out are cleared.
+  /// Throws when nothing was stored.
+  Future<void> saveAbout(AboutYou about) => _saveProfile(about.toRow());
+
+  Future<void> _saveProfile(Map<String, dynamic> columns) async {
     final user = client.auth.currentUser;
-    if (user == null) return _guest.addAll(style?.toRow() ?? StyleProfile.emptyRow);
+    if (user == null) return _guest.addAll(columns);
     final saved = await client
         .from('profiles')
-        .update({...(style?.toRow() ?? StyleProfile.emptyRow), 'updated_at': DateTime.now().toIso8601String()})
+        .update({...columns, 'updated_at': DateTime.now().toIso8601String()})
         .eq('id', user.id)
         .select('id');
     if (saved.isEmpty) throw StateError('no profile row');
@@ -100,7 +114,14 @@ class DatabaseService {
         .eq('user_id', user.id)
         .order('created_at', ascending: false);
     
-    return List<Map<String, dynamic>>.from(response);
+    return [for (final row in response) {...row, 'favorite': row['favorite'] == true}];
+  }
+
+  /// Throws when nothing was stored.
+  Future<void> setFavorite(String id, bool favorite) async {
+    if (client.auth.currentUser == null) throw const NotSignedInException();
+    final saved = await client.from('clothes').update({'favorite': favorite}).eq('id', id).select('id');
+    if (saved.isEmpty) throw StateError('no such piece');
   }
 
   /// Add a new clothing item. [photo] is the person's own, from `OwnPhotos.shrink`.
@@ -112,6 +133,7 @@ class DatabaseService {
     String? imageCredit,
     String? imageSource,
     List<String> weatherTags = const [],
+    bool favorite = false,
   }) async {
     final user = client.auth.currentUser;
     if (user == null) throw const NotSignedInException();
@@ -127,6 +149,7 @@ class DatabaseService {
         'image_credit': ?imageCredit,
         'image_source': ?imageSource,
         'weather_tags': weatherTags,
+        if (favorite) 'favorite': true,
       }),
     );
   }
@@ -190,7 +213,8 @@ class DatabaseService {
   Future<int> seedWardrobe() async {
     final user = client.auth.currentUser;
     if (user == null) throw const NotSignedInException();
-    final wears = (await getStyle())?.wears ?? Wears.both;
+    final profile = await getProfile();
+    final wears = StyleProfile.fromRow(profile)?.wears ?? AboutYou.fromRow(profile).gender?.wears ?? Wears.both;
     final rows = [
       for (final (:piece, :photo) in sampleWardrobe(await PhotoLibrary.load(), wears))
         {
@@ -206,4 +230,64 @@ class DatabaseService {
     await client.from('clothes').insert(rows);
     return rows.length;
   }
+
+  // ─── Saved Looks ───────────────────────────────────────────────────────────
+
+  /// Looks someone kept, newest first.
+  Future<List<SavedLook>> getLooks() async {
+    final user = client.auth.currentUser;
+    if (user == null) return [];
+    final rows = await client.from('saved_looks').select().eq('user_id', user.id).order('created_at', ascending: false);
+    return rows.map(SavedLook.fromRow).toList();
+  }
+
+  Future<SavedLook> saveLook({
+    required String name,
+    String? occasion,
+    required List<Map<String, dynamic>> pieces,
+  }) async {
+    final user = client.auth.currentUser;
+    if (user == null) throw const NotSignedInException();
+    final row = await client
+        .from('saved_looks')
+        .insert({
+          'user_id': user.id,
+          'name': name.trim(),
+          'occasion': occasion,
+          'pieces': pieces.map(SavedLook.copyOf).toList(),
+        })
+        .select()
+        .single();
+    return SavedLook.fromRow(row);
+  }
+
+  /// Throws when there was nothing to delete.
+  Future<void> deleteLook(String id) async {
+    if (client.auth.currentUser == null) throw const NotSignedInException();
+    final gone = await client.from('saved_looks').delete().eq('id', id).select('id');
+    if (gone.isEmpty) throw StateError('no such look');
+  }
+}
+
+/// An outfit someone kept. It holds a copy of each piece, so it stays whole
+/// when a piece leaves the wardrobe; only the person's own photo of that piece
+/// goes, because deleting a piece deletes its photo.
+class SavedLook {
+  final String id, name;
+  final String? occasion;
+  final List<Map<String, dynamic>> pieces;
+  final DateTime createdAt;
+  const SavedLook({required this.id, required this.name, this.occasion, required this.pieces, required this.createdAt});
+
+  factory SavedLook.fromRow(Map<String, dynamic> row) => SavedLook(
+        id: row['id'] as String,
+        name: row['name'] as String,
+        occasion: row['occasion'] as String?,
+        pieces: [for (final p in row['pieces'] as List) Map<String, dynamic>.from(p as Map)],
+        createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
+      );
+
+  static Map<String, dynamic> copyOf(Map<String, dynamic> piece) => {
+        for (final key in const ['id', 'name', 'category', 'image_url', 'image_credit', 'image_source']) key: piece[key],
+      };
 }

@@ -1,20 +1,23 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
+import 'garment3d.dart' show GarmentView;
 
-/// The app's signature: clothes pegged to a line in front of the window.
+/// The app's signature: a rail of clothes you walk along.
 ///
-/// Everything on a line is a small pendulum ([Swing]). It leans back when the
-/// line moves, settles when it stops, and stirs with the forecast's wind.
+/// Pieces hang sideways, as they do on a real rail, and the one in front turns
+/// to face you. Each is a small pendulum ([Swing]): it leans back when the rail
+/// moves, settles when it stops, and stirs with the forecast's wind.
 
 // ─── Physics ──────────────────────────────────────────────────────────────────
 
-/// Angles for things hanging from one line. Sleeps when nothing moves.
+/// Angles for things hanging from one rail. Sleeps when nothing moves.
 class Swing extends ChangeNotifier {
   static const _pull = 62.0, _drag = 3.4; // about one swing a second, dying out over three
   static const _maxLean = 0.34;
@@ -51,7 +54,7 @@ class Swing extends ChangeNotifier {
     }
   }
 
-  /// The line moved this far, in logical pixels.
+  /// The rail moved this far, in logical pixels.
   void moved(double dx) {
     _travelled += dx;
     _wake();
@@ -98,146 +101,100 @@ class Swing extends ChangeNotifier {
 /// Space either side of the centred content column, [width] wide.
 double _bleedOf(BuildContext context, double width) => max(0, (MediaQuery.sizeOf(context).width - width) / 2);
 
-/// Height of a slack line at [x] across [width]. The line runs on past both
-/// ends by [bleed], to the edges of a wide window.
-double ropeY(double x, double width, double sag, [double bleed = 0]) {
-  final t = ((x + bleed) / (width + 2 * bleed) - 0.5) * 2;
-  return sag * (1 - t * t);
-}
-
-class RopePainter extends CustomPainter {
-  final double top;
-  final double sag;
+/// The rail: a dark steel tube on the wall, running on to both screen edges.
+class RailPainter extends CustomPainter {
+  final double y; // its middle
   final double bleed;
-  const RopePainter({required this.top, required this.sag, this.bleed = 0});
+  final double thickness;
+  const RailPainter({required this.y, this.bleed = 0, this.thickness = 8});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final from = -bleed - 4, to = size.width + bleed + 4;
-    final end = ropeY(from, size.width, sag, bleed);
-    Path line(double lift) => Path()
-      ..moveTo(from, top + end + lift)
-      ..quadraticBezierTo(size.width / 2, top + sag * 2 - end + lift, to, top + end + lift);
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawPath(
-      line(5),
-      stroke
-        ..strokeWidth = 4
-        ..color = AppColors.shadow
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
-    );
-    canvas.drawPath(
-      line(0),
-      stroke
-        ..strokeWidth = 3.2
-        ..color = AppColors.rope
-        ..maskFilter = null,
-    );
-    // Twist of the cord.
-    final twist = Paint()
-      ..color = AppColors.ropeShade
-      ..strokeWidth = 1.1;
-    for (var x = from + 6; x < to; x += 6) {
-      final y = top + ropeY(x, size.width, sag, bleed);
-      canvas.drawLine(Offset(x - 1.4, y + 1.5), Offset(x + 1.4, y - 1.5), twist);
-    }
+    final tube = Rect.fromLTRB(-bleed - 4, y - thickness / 2, size.width + bleed + 4, y + thickness / 2);
+    canvas
+      ..drawRect(
+          tube.translate(0, 13),
+          Paint()
+            ..color = AppColors.shadowDeep
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6))
+      ..drawRect(tube, Paint()..color = AppColors.rail)
+      ..drawRect(Rect.fromLTWH(tube.left, tube.top + thickness * 0.18, tube.width, thickness * 0.2), Paint()..color = AppColors.railLight)
+      ..drawRect(Rect.fromLTWH(tube.left, tube.bottom - thickness * 0.24, tube.width, thickness * 0.24), Paint()..color = AppColors.railShade);
   }
 
   @override
-  bool shouldRepaint(RopePainter old) => old.top != top || old.sag != sag || old.bleed != bleed;
+  bool shouldRepaint(RailPainter old) => old.y != y || old.bleed != bleed || old.thickness != thickness;
 }
 
-/// A wooden clothes peg. Its spring, [pivot] below the top, sits on the line.
-class Peg extends StatelessWidget {
-  static const size = Size(15, 40);
-  static const pivot = 15.0;
-  const Peg({super.key});
+// ─── One piece in front ───────────────────────────────────────────────────────
 
-  @override
-  Widget build(BuildContext context) =>
-      const CustomPaint(size: size, painter: _PegPainter());
-}
-
-class _PegPainter extends CustomPainter {
-  const _PegPainter();
-  @override
-  void paint(Canvas canvas, Size size) => paintPeg(canvas, Offset(size.width / 2, Peg.pivot), 1);
-  @override
-  bool shouldRepaint(_PegPainter old) => false;
-}
-
-void paintPeg(Canvas canvas, Offset spring, double scale) {
-  final body = RRect.fromRectAndRadius(
-    Rect.fromLTWH(spring.dx - 6 * scale, spring.dy - Peg.pivot * scale, 12 * scale, Peg.size.height * scale),
-    Radius.circular(3 * scale),
-  );
-  canvas
-    ..drawRRect(
-        body.shift(Offset(1.5 * scale, 2 * scale)),
-        Paint()
-          ..color = AppColors.shadow
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2 * scale))
-    ..drawRRect(body, Paint()..color = AppColors.peg)
-    ..drawLine(Offset(spring.dx, body.top + 2 * scale), Offset(spring.dx, body.bottom - 2 * scale),
-        Paint()
-          ..color = AppColors.pegShade
-          ..strokeWidth = 1.6 * scale)
-    ..drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromCenter(center: spring, width: 15 * scale, height: 4.5 * scale), Radius.circular(2 * scale)),
-        Paint()..color = AppColors.inkTertiary);
-}
-
-// ─── The outfit line ──────────────────────────────────────────────────────────
-
-/// Cards pegged to a line, one in front at a time. Swipe to slide them along;
-/// when [lineKey] changes the old ones are pulled off and the new ones hung.
-class Clothesline extends StatefulWidget {
+/// Pieces on a rail, one in front at a time. Swipe to walk along; when [lineKey]
+/// changes the old ones are wheeled off and the new ones roll in.
+class Rail extends StatefulWidget {
   final Object lineKey;
   final int count;
   final double height;
-  final double cardWidth;
+  final double pieceWidth;
   final double wind;
 
-  /// [focused] is the card in front; the others call [bringForward] on tap.
-  final Widget Function(BuildContext context, int index, bool focused, VoidCallback bringForward) builder;
+  /// [turn] is how far the piece faces away from you (see `GarmentView`).
+  /// [focused] is the one in front; the others call [bringForward] on tap.
+  final Widget Function(BuildContext context, int index, ValueListenable<double> turn, bool focused, VoidCallback bringForward)
+      builder;
   final ValueChanged<int>? onFocus;
 
-  const Clothesline({
+  const Rail({
     super.key,
     required this.lineKey,
     required this.count,
     required this.height,
-    required this.cardWidth,
+    required this.pieceWidth,
     this.wind = 0,
     required this.builder,
     this.onFocus,
+    this.show,
   });
 
-  static const double sag = 22;
+  /// How far a piece beside the front one is turned.
+  static const double aside = 1.13;
 
-  /// Part of [height] taken by the line and peg above a card.
-  static const double overhead = sag + 8 + 24;
+  /// Change it to walk to that piece.
+  final int? show;
 
   @override
-  State<Clothesline> createState() => _ClotheslineState();
+  State<Rail> createState() => _RailState();
 }
 
-class _ClotheslineState extends State<Clothesline> with TickerProviderStateMixin {
+class _RailState extends State<Rail> with TickerProviderStateMixin {
   late final Swing _swing = Swing(this)..ensure(widget.count);
   late final _position = AnimationController.unbounded(vsync: this)..addListener(_onPosition);
   // 1: off to the right, 0: hung, -1: pulled off to the left.
   late final _slide = AnimationController.unbounded(vsync: this, value: 1)..addListener(_onSlide);
 
-  late Clothesline _shown = widget; // keeps the old outfit up while it leaves
-  int _focus = 0;
+  late Rail _shown = widget; // keeps the old outfit up while it leaves
+  final _turns = <ValueNotifier<double>>[];
+  int _focus = 0, _from = 0; // _from: the one in front when the finger went down
   double _lastPosition = 0, _lastSlide = 1, _width = 390, _bleed = 0;
   bool _entered = false, _leaving = false;
 
-  double get _spacing => widget.cardWidth * 0.98;
+  double get _spacing => widget.pieceWidth * 0.62;
   bool get _still => MediaQuery.maybeDisableAnimationsOf(context) == true;
+
+  ValueNotifier<double> _turnOf(int i) {
+    while (_turns.length <= i) {
+      _turns.add(ValueNotifier(_facing(_turns.length)));
+    }
+    return _turns[i];
+  }
+
+  /// The front one looks at you, the rest towards the front one.
+  double _facing(int i) => -(i - _position.value).clamp(-1.0, 1.0) * Rail.aside;
+
+  void _face() {
+    for (var i = 0; i < _turns.length; i++) {
+      _turns[i].value = _facing(i);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -252,11 +209,12 @@ class _ClotheslineState extends State<Clothesline> with TickerProviderStateMixin
   }
 
   @override
-  void didUpdateWidget(Clothesline old) {
+  void didUpdateWidget(Rail old) {
     super.didUpdateWidget(old);
     _swing.wind = widget.wind;
     if (widget.lineKey == _shown.lineKey) {
       _shown = widget;
+      if (widget.show case final i? when i != old.show && i != _focus) _goTo(i);
     } else if (!_leaving) {
       _swap();
     }
@@ -286,6 +244,7 @@ class _ClotheslineState extends State<Clothesline> with TickerProviderStateMixin
       _swing.ensure(widget.count);
       _setFocus(0);
       _position.value = _lastPosition = 0;
+      _face();
       _slide.value = _lastSlide = 1;
     });
     _hang();
@@ -294,6 +253,7 @@ class _ClotheslineState extends State<Clothesline> with TickerProviderStateMixin
   void _onPosition() {
     _swing.moved((_lastPosition - _position.value) * _spacing);
     _lastPosition = _position.value;
+    _face();
     final nearest = _position.value.round().clamp(0, max(0, _shown.count - 1)).toInt();
     if (nearest != _focus) {
       HapticFeedback.selectionClick();
@@ -321,6 +281,11 @@ class _ClotheslineState extends State<Clothesline> with TickerProviderStateMixin
     }
   }
 
+  void _grab() {
+    _position.stop();
+    _from = _focus;
+  }
+
   void _drag(DragUpdateDetails d) {
     final p = _position.value;
     final past = p < 0 || p > _shown.count - 1;
@@ -330,7 +295,8 @@ class _ClotheslineState extends State<Clothesline> with TickerProviderStateMixin
   void _release(DragEndDetails d) {
     final speed = -(d.primaryVelocity ?? 0) / _spacing;
     final next = (_position.value + speed * 0.18).round();
-    _goTo(next.clamp(_focus - 1, _focus + 1).toInt(), speed);
+    final reach = _focus == _from ? 1 : 0; // a flick moves on one piece, however short the way there
+    _goTo(next.clamp(min(_from, _focus - reach), max(_from, _focus + reach)).toInt(), speed);
   }
 
   @override
@@ -338,6 +304,9 @@ class _ClotheslineState extends State<Clothesline> with TickerProviderStateMixin
     _position.dispose();
     _slide.dispose();
     _swing.dispose();
+    for (final t in _turns) {
+      t.dispose();
+    }
     super.dispose();
   }
 
@@ -352,29 +321,22 @@ class _ClotheslineState extends State<Clothesline> with TickerProviderStateMixin
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
-          onHorizontalDragStart: shown.count > 1 ? (_) => _position.stop() : null,
+          onHorizontalDragStart: shown.count > 1 ? (_) => _grab() : null,
           onHorizontalDragUpdate: shown.count > 1 ? _drag : null,
           onHorizontalDragEnd: shown.count > 1 ? _release : null,
           child: Stack(
             fit: StackFit.expand,
             clipBehavior: Clip.none,
             children: [
-              CustomPaint(painter: RopePainter(top: 8, sag: Clothesline.sag, bleed: _bleed)),
+              CustomPaint(painter: RailPainter(y: GarmentView.hook, bleed: _bleed)),
               Flow(
                 clipBehavior: Clip.none,
-                delegate: _LineDelegate(this, shown.count, widget.cardWidth),
+                delegate: _RailDelegate(this, shown.count, widget.pieceWidth),
                 children: [
                   for (var i = 0; i < shown.count; i++)
-                    Stack(
+                    KeyedSubtree(
                       key: ValueKey((shown.lineKey, i)),
-                      alignment: Alignment.topCenter,
-                      children: [
-                        Positioned.fill(
-                          top: 24,
-                          child: shown.builder(context, i, i == _focus, () => _goTo(i)),
-                        ),
-                        const IgnorePointer(child: Peg()),
-                      ],
+                      child: shown.builder(context, i, _turnOf(i), i == _focus, () => _goTo(i)),
                     ),
                 ],
               ),
@@ -386,68 +348,67 @@ class _ClotheslineState extends State<Clothesline> with TickerProviderStateMixin
   }
 }
 
-class _LineDelegate extends FlowDelegate {
-  final _ClotheslineState line;
+class _RailDelegate extends FlowDelegate {
+  final _RailState rail;
   final int count;
-  final double cardWidth;
-  _LineDelegate(this.line, this.count, this.cardWidth)
-      : super(repaint: Listenable.merge([line._position, line._slide, line._swing]));
+  final double width;
+  _RailDelegate(this.rail, this.count, this.width)
+      : super(repaint: Listenable.merge([rail._position, rail._slide, rail._swing]));
 
   @override
-  BoxConstraints getConstraintsForChild(int i, BoxConstraints box) =>
-      BoxConstraints.tightFor(width: cardWidth, height: box.maxHeight - Clothesline.sag - 8 + Peg.pivot);
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints box) => BoxConstraints.tightFor(width: width, height: box.maxHeight);
 
   @override
   void paintChildren(FlowPaintingContext context) {
-    final width = context.size.width, bleed = line._bleed;
-    final order = [for (var i = 0; i < count; i++) i]
-      ..sort((a, b) => (b - line._position.value).abs().compareTo((a - line._position.value).abs()));
+    final page = context.size.width, bleed = rail._bleed, at = rail._position.value;
+    final order = [for (var i = 0; i < count; i++) i]..sort((a, b) => (b - at).abs().compareTo((a - at).abs()));
     for (final i in order) {
-      final rel = i - line._position.value;
-      final side = rel.clamp(-1.0, 1.0);
-      final slide = line._slide.value;
-      final x = width / 2 + rel * cardWidth * 0.98 + slide * (width + 2 * bleed) * (1 + 0.22 * i);
-      if (x < -bleed - cardWidth || x > width + bleed + cardWidth) continue;
-      final scale = 1 - 0.13 * side.abs();
+      final rel = i - at, away = rel.abs(), near = min(away, 1.0);
+      // Seen from the side a piece is thin, so they close up away from the front.
+      final x = page / 2 +
+          rel.sign * width * (0.62 * near + 0.30 * max(0, away - 1)) +
+          rail._slide.value * (page + 2 * bleed) * (1 + 0.16 * i);
+      if (x < -bleed - width || x > page + bleed + width) continue;
+      final scale = 1 - 0.10 * near;
       context.paintChild(
         i,
-        opacity: 1 - 0.18 * side.abs(),
         transform: Matrix4.identity()
-          ..setEntry(3, 2, 0.0011)
-          ..translateByDouble(x, 8 + ropeY(x.clamp(-bleed, width + bleed), width, Clothesline.sag, bleed), 0, 1)
-          ..rotateZ(line._swing.angle(i) + side * 0.045)
-          ..rotateY(-side * 0.32)
+          ..translateByDouble(x, GarmentView.hook, 0, 1)
+          ..rotateZ(rail._swing.angle(i) * 0.55)
           ..scaleByDouble(scale, scale, 1, 1)
-          ..translateByDouble(-cardWidth / 2, -Peg.pivot, 0, 1),
+          ..translateByDouble(-width / 2, -GarmentView.hook, 0, 1),
       );
     }
   }
 
   @override
-  bool shouldRelayout(_LineDelegate old) => old.cardWidth != cardWidth;
+  bool shouldRelayout(_RailDelegate old) => old.width != width;
 
   @override
-  bool shouldRepaint(_LineDelegate old) => true; // focus or outfit changed
+  bool shouldRepaint(_RailDelegate old) => true; // focus or outfit changed
 }
 
-// ─── A shelf of small pieces on their own line ────────────────────────────────
+// ─── Many pieces side by side ─────────────────────────────────────────────────
 
-/// A long line you can scroll along, for browsing many pieces.
-class HangingRow extends StatefulWidget {
+/// A long rail you can scroll along. Pieces hang a little sideways and twist as
+/// the rail moves.
+class RailRow extends StatefulWidget {
   final int count;
-  final Size card;
-  final Widget Function(BuildContext, int) builder;
-  const HangingRow({super.key, required this.count, required this.card, required this.builder});
+  final Size piece;
+  final Widget Function(BuildContext context, int index, ValueListenable<double> turn) builder;
+  const RailRow({super.key, required this.count, required this.piece, required this.builder});
 
-  static const double sag = 12;
-  static double heightFor(Size card) => card.height + sag + 24 + 8 + Space.lg;
+  /// How far pieces are turned when nothing moves.
+  static const double rest = -0.62;
+  static double heightFor(Size piece) => piece.height + Space.lg;
 
   @override
-  State<HangingRow> createState() => _HangingRowState();
+  State<RailRow> createState() => _RailRowState();
 }
 
-class _HangingRowState extends State<HangingRow> with SingleTickerProviderStateMixin {
+class _RailRowState extends State<RailRow> with SingleTickerProviderStateMixin {
   late final _swing = Swing(this)..ensure(widget.count);
+  final _turns = <ValueNotifier<double>>[];
   final _scroll = ScrollController();
   double _last = 0;
 
@@ -458,6 +419,20 @@ class _HangingRowState extends State<HangingRow> with SingleTickerProviderStateM
       _swing.moved(_last - _scroll.offset);
       _last = _scroll.offset;
     });
+    _swing.addListener(_twist);
+  }
+
+  ValueNotifier<double> _turnOf(int i) {
+    while (_turns.length <= i) {
+      _turns.add(ValueNotifier(RailRow.rest));
+    }
+    return _turns[i];
+  }
+
+  void _twist() {
+    for (var i = 0; i < _turns.length; i++) {
+      _turns[i].value = RailRow.rest + _swing.angle(i) * 2.2;
+    }
   }
 
   @override
@@ -470,7 +445,7 @@ class _HangingRowState extends State<HangingRow> with SingleTickerProviderStateM
   }
 
   @override
-  void didUpdateWidget(HangingRow old) {
+  void didUpdateWidget(RailRow old) {
     super.didUpdateWidget(old);
     _swing.ensure(widget.count);
   }
@@ -479,59 +454,42 @@ class _HangingRowState extends State<HangingRow> with SingleTickerProviderStateM
   void dispose() {
     _scroll.dispose();
     _swing.dispose();
+    for (final t in _turns) {
+      t.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final extent = widget.card.width + Space.md;
     return SizedBox(
-      height: HangingRow.heightFor(widget.card),
+      height: RailRow.heightFor(widget.piece),
       child: LayoutBuilder(builder: (context, box) {
-        final width = box.maxWidth, bleed = _bleedOf(context, width);
+        final bleed = _bleedOf(context, box.maxWidth);
         return Stack(
           fit: StackFit.expand,
           clipBehavior: Clip.none,
           children: [
-            CustomPaint(painter: RopePainter(top: 18, sag: HangingRow.sag, bleed: bleed)),
+            CustomPaint(painter: RailPainter(y: GarmentView.hook, bleed: bleed)),
             ListView.builder(
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-              itemExtent: extent,
+              itemExtent: widget.piece.width,
               itemCount: widget.count,
-              itemBuilder: (context, i) => AnimatedBuilder(
-                animation: Listenable.merge([_scroll, _swing]),
-                builder: (_, child) {
-                  final offset = _scroll.hasClients ? _scroll.offset : 0.0;
-                  final x = Space.gutter + i * extent + widget.card.width / 2 - offset;
-                  return Transform.translate(
-                    offset: Offset(0, 18 - Peg.pivot + ropeY(x.clamp(-bleed, width + bleed), width, HangingRow.sag, bleed)),
-                    child: Transform.rotate(
-                      angle: _swing.angle(i),
-                      alignment: Alignment.topLeft,
-                      origin: Offset(widget.card.width / 2, Peg.pivot),
-                      child: child,
-                    ),
-                  );
-                },
-                child: RepaintBoundary(
-                  child: Align(
+              itemBuilder: (context, i) => Align(
+                alignment: Alignment.topCenter,
+                child: AnimatedBuilder(
+                  animation: _swing,
+                  builder: (_, child) => Transform.rotate(
+                    angle: _swing.angle(i) * 0.45,
                     alignment: Alignment.topLeft,
-                    child: SizedBox(
-                      width: widget.card.width,
-                      height: widget.card.height + 24,
-                      child: Stack(
-                        alignment: Alignment.topCenter,
-                        children: [
-                          Positioned.fill(top: 24, child: widget.builder(context, i)),
-                          const IgnorePointer(child: Peg()),
-                        ],
-                      ),
-                    ),
+                    origin: Offset(widget.piece.width / 2, GarmentView.hook),
+                    child: child,
                   ),
+                  child: SizedBox.fromSize(size: widget.piece, child: widget.builder(context, i, _turnOf(i))),
                 ),
               ),
             ),
@@ -544,18 +502,19 @@ class _HangingRowState extends State<HangingRow> with SingleTickerProviderStateM
 
 // ─── Wordmark ─────────────────────────────────────────────────────────────────
 
-/// "clothesly" pegged to a line, a letter at a time. Brush it to set it swinging.
+/// CLOTHESLY hanging from the rail, a letter at a time. Brush it to set it
+/// swinging.
 class HangingWordmark extends StatefulWidget {
   const HangingWordmark({super.key});
 
-  static const double height = 124;
+  static const double height = 104;
 
   @override
   State<HangingWordmark> createState() => _HangingWordmarkState();
 }
 
 class _HangingWordmarkState extends State<HangingWordmark> with SingleTickerProviderStateMixin {
-  static const _word = 'clothesly';
+  static const _word = 'CLOTHESLY';
   late final _swing = Swing(this)..ensure(_word.length);
   bool _hung = false;
 
@@ -607,16 +566,19 @@ class _WordmarkPainter extends CustomPainter {
   final double bleed;
   _WordmarkPainter(this.word, this.swing, this.bleed) : super(repaint: swing);
 
-  static const double _top = 12, _sag = 18, _gap = 5;
+  static const double _top = 12, _drop = 26, _gap = 15;
   static List<TextPainter>? _letters;
 
   @override
   void paint(Canvas canvas, Size size) {
     final letters = _letters ??= [
       for (final l in word.characters)
-        TextPainter(text: TextSpan(text: l, style: AppText.wordmark()), textDirection: TextDirection.ltr)..layout(),
+        TextPainter(text: TextSpan(text: l, style: AppText.wordmark(size: 30).copyWith(letterSpacing: 0)), textDirection: TextDirection.ltr)..layout(),
     ];
-    RopePainter(top: _top, sag: _sag, bleed: bleed).paint(canvas, size);
+    RailPainter(y: _top, bleed: bleed).paint(canvas, size);
+    final wire = Paint()
+      ..color = AppColors.railLight
+      ..strokeWidth = 1.4;
     final total = letters.fold(0.0, (w, l) => w + l.width + _gap) - _gap;
     final scale = min(1.0, (size.width - 2 * Space.xxl) / total);
     var x = (size.width - total * scale) / 2;
@@ -624,11 +586,13 @@ class _WordmarkPainter extends CustomPainter {
       final cx = x + l.width * scale / 2;
       canvas
         ..save()
-        ..translate(cx, _top + ropeY(cx, size.width, _sag, bleed))
+        ..translate(cx, _top)
         ..rotate(swing.angle(i))
-        ..scale(scale);
-      l.paint(canvas, Offset(-l.width / 2, 2));
-      paintPeg(canvas, Offset.zero, 0.62);
+        ..scale(scale)
+        ..drawLine(const Offset(0, -2), const Offset(0, _drop + 7), wire)
+        ..drawCircle(Offset.zero, 5.5, wire..style = PaintingStyle.stroke);
+      wire.style = PaintingStyle.fill;
+      l.paint(canvas, Offset(-l.width / 2, _drop));
       canvas.restore();
       x += (l.width + _gap) * scale;
     }

@@ -8,17 +8,17 @@ import 'package:cached_network_image_platform_interface/cached_network_image_pla
 import 'package:flutter/material.dart';
 
 import '../services/catalog.dart';
+import '../services/color_harmony.dart';
 import '../services/own_photos.dart';
-import '../services/style_rules.dart';
 import '../theme/app_theme.dart';
+import 'garment3d.dart';
 
-/// Colour of a piece, read from its name ("Navy tee") until its photo loads.
+/// The colour a piece's name gives it ("Navy tee"), or null.
+Color? _colorInName(String name) => swatchIn(name)?.color;
+
+/// Colour of a piece from its name, or a likely one for its type.
 Color garmentColor(String name, String type) {
-  if (styleColorIn(name) case final c?) return c.color;
-  final words = name.toLowerCase();
-  for (final MapEntry(:key, :value) in _named.entries) {
-    if (words.contains(key)) return value;
-  }
+  if (_colorInName(name) case final c?) return c;
   return switch (type) {
     'Hoodie' => const Color(0xFF6E8FB8),
     'Outerwear' => const Color(0xFFB98A4E),
@@ -29,24 +29,8 @@ Color garmentColor(String name, String type) {
   };
 }
 
-const _named = {
-  'black': Color(0xFF2B2D38), 'white': Color(0xFFF1F0EC), 'grey': Color(0xFF8C929C), 'gray': Color(0xFF8C929C),
-  'navy': Color(0xFF2C3E6B), 'denim': Color(0xFF4A6694), 'indigo': Color(0xFF3F4F86), 'blue': Color(0xFF4774B8),
-  'green': Color(0xFF4E8A5C), 'olive': Color(0xFF7A7D45), 'khaki': Color(0xFFB59E70), 'beige': Color(0xFFCDB892),
-  'cream': Color(0xFFEBDFC6), 'tan': Color(0xFFBF9566), 'brown': Color(0xFF7C543A), 'leather': Color(0xFF6B4632),
-  'red': Color(0xFFBF4540), 'burgundy': Color(0xFF7A2E3C), 'pink': Color(0xFFD98AA0), 'orange': Color(0xFFD9813F),
-  'yellow': Color(0xFFDDB341), 'purple': Color(0xFF7E5FA8), //
-};
-
-/// The light card colour that goes with a piece. Always pale enough for
-/// [AppColors.onLabel] text, whatever the piece looks like.
-Color cardTint(Color c) {
-  final h = HSLColor.fromColor(c);
-  if (h.saturation < 0.12) return h.lightness > 0.6 ? AppColors.tintCool : AppColors.tintWarm;
-  return HSLColor.fromAHSL(1, h.hue, (h.saturation * 0.9).clamp(0.26, 0.62), 0.83).toColor();
-}
-
-/// Builds with the piece's card colour, moving to the photo's own once known.
+/// Builds with the piece's own colour: the one in its name, or else the photo's
+/// once that is known.
 class GarmentTint extends StatefulWidget {
   final String name;
   final String type;
@@ -59,7 +43,7 @@ class GarmentTint extends StatefulWidget {
 
   /// The colour as known right now, without waiting for the photo.
   static Color of(String name, String type, String? imageUrl) =>
-      cardTint(_GarmentTintState._photos[imageUrl] ?? garmentColor(name, type));
+      _colorInName(name) ?? _GarmentTintState._photos[imageUrl] ?? garmentColor(name, type);
 
   @override
   State<GarmentTint> createState() => _GarmentTintState();
@@ -131,7 +115,7 @@ class _GarmentTintState extends State<GarmentTint> {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<Color?>(
-        tween: ColorTween(end: cardTint(_photo ?? garmentColor(widget.name, widget.type))),
+        tween: ColorTween(end: _colorInName(widget.name) ?? _photo ?? garmentColor(widget.name, widget.type)),
         duration: Motion.of(context, Motion.slow),
         builder: (context, tint, _) => widget.builder(context, tint!),
       );
@@ -141,22 +125,24 @@ class _GarmentTintState extends State<GarmentTint> {
 ImageRenderMethodForWeb _webRender(Object? files) =>
     files == null ? ImageRenderMethodForWeb.HtmlImage : ImageRenderMethodForWeb.HttpGet;
 
-/// The piece's photo, or a drawing of its kind when there is none.
+/// The piece's photo. Without one, its 3D model, or a drawing when there is no
+/// model of its kind or [flat] asks for one.
 class GarmentPicture extends StatelessWidget {
   final String? imageUrl;
   final Uint8List? photo; // just taken, not saved yet
   final String name;
   final String type;
-  const GarmentPicture({super.key, required this.imageUrl, this.photo, required this.name, required this.type});
+  final bool flat;
+  const GarmentPicture(
+      {super.key, required this.imageUrl, this.photo, required this.name, required this.type, this.flat = false});
 
   @override
   Widget build(BuildContext context) {
     final drawing = Padding(
       padding: const EdgeInsets.all(Space.md),
-      child: CustomPaint(
-        size: Size.infinite,
-        painter: _GarmentPainter(GarmentShape.of(name, type), garmentColor(name, type)),
-      ),
+      child: flat || GarmentModel.of(name, type) == null
+          ? CustomPaint(size: Size.infinite, painter: _GarmentPainter(GarmentShape.of(name, type), garmentColor(name, type)))
+          : GarmentView(item: {'name': name, 'category': type}, angle: -0.35),
     );
     if (photo case final bytes?) {
       return Image.memory(bytes, fit: BoxFit.cover, width: double.infinity, height: double.infinity, gaplessPlayback: true);
@@ -178,7 +164,7 @@ class GarmentPicture extends StatelessWidget {
   }
 }
 
-/// A piece on a card in its own colour: picture, name, and what it is.
+/// A piece on a white card: picture, name, and what it is.
 class GarmentCard extends StatelessWidget {
   final Map<String, dynamic> item;
   final Widget? badge; // sits at the end of the caption
@@ -190,108 +176,56 @@ class GarmentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = (item['name'] ?? '').toString();
     final type = Catalog.typeOf(item);
-    final url = item['image_url'] as String?;
-    final pad = compact ? Space.xs + Space.xxs : Space.sm;
-    final radius = compact ? Radii.lg : Radii.xl - Space.xs;
-    return GarmentTint(
-      name: name,
-      type: type,
-      imageUrl: url,
-      builder: (context, tint) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: tint,
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: const [BoxShadow(color: AppColors.shadow, blurRadius: 22, offset: Offset(0, 12))],
-        ),
-        child: Padding(
-          padding: EdgeInsets.all(pad),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(radius - pad),
-                  child: ColoredBox(
-                    color: Color.lerp(tint, Colors.white, 0.4)!,
-                    child: GarmentPicture(imageUrl: url, photo: photo, name: name, type: type),
+    const pad = Space.sm;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(Radii.lg),
+        boxShadow: Shadows.card,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(pad),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(Radii.lg - pad),
+                child: ColoredBox(
+                  color: AppColors.surfaceMuted,
+                  child: SizedBox.expand(
+                    child: GarmentPicture(imageUrl: item['image_url'] as String?, photo: photo, name: name, type: type),
                   ),
                 ),
               ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(Space.xs, Space.sm, 0, compact ? Space.xxs : Space.xs),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(name,
-                              style: compact
-                                  ? AppText.footnote(color: AppColors.onLabel, weight: FontWeight.w600)
-                                  : AppText.callout(color: AppColors.onLabel, weight: FontWeight.w600),
-                              maxLines: compact ? 1 : 3,
-                              overflow: TextOverflow.ellipsis),
-                          if (!compact)
-                            Text(type,
-                                style: AppText.footnote(color: AppColors.onLabelSecondary),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis),
-                        ],
-                      ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.xs, Space.sm, Space.xxs, Space.xs),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name,
+                            style: compact
+                                ? AppText.footnote(color: AppColors.ink, weight: FontWeight.w600)
+                                : AppText.callout(weight: FontWeight.w700),
+                            maxLines: compact ? 1 : 2,
+                            overflow: TextOverflow.ellipsis),
+                        if (!compact) Text(type, style: AppText.footnote(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ],
                     ),
-                    ?badge,
-                  ],
-                ),
+                  ),
+                  ?badge,
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
-}
-
-/// A sewn-in care label: cream cloth with a line of stitching.
-class CareLabel extends StatelessWidget {
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  const CareLabel({super.key, required this.child, this.padding = const EdgeInsets.all(Space.xl)});
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.label,
-          borderRadius: BorderRadius.circular(Radii.xl - Space.xs),
-          boxShadow: const [BoxShadow(color: AppColors.shadow, blurRadius: 22, offset: Offset(0, 12))],
-        ),
-        child: CustomPaint(
-          painter: const _StitchPainter(),
-          child: Padding(padding: padding, child: child),
-        ),
-      );
-}
-
-class _StitchPainter extends CustomPainter {
-  const _StitchPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius((Offset.zero & size).deflate(8), const Radius.circular(Radii.xl - Space.md)));
-    final thread = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round
-      ..color = AppColors.onLabel.withValues(alpha: 0.28);
-    for (final metric in path.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += 9) {
-        canvas.drawPath(metric.extractPath(d, d + 5), thread);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_StitchPainter old) => false;
 }
 
 /// Drawings for pieces without a photo, on a 100 by 100 grid.
@@ -456,7 +390,7 @@ class _GarmentPainter extends CustomPainter {
           ..close());
         final sole = RRect.fromLTRBR(6, 69, 95, 80, const Radius.circular(5));
         canvas
-          ..drawRRect(sole, Paint()..color = AppColors.label)
+          ..drawRRect(sole, Paint()..color = AppColors.surface)
           ..drawRRect(sole, line);
         stroke(Path()
           ..moveTo(40, 45)

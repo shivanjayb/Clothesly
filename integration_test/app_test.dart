@@ -11,7 +11,6 @@ import 'package:shivanjay/main.dart' as app;
 import 'package:shivanjay/services/location_service.dart';
 import 'package:shivanjay/services/photo_analysis.dart';
 import 'package:shivanjay/widgets/bottom_nav.dart';
-import 'package:shivanjay/widgets/clothesline.dart';
 import 'package:shivanjay/widgets/garment.dart';
 import 'package:shivanjay/widgets/ui.dart';
 
@@ -124,10 +123,24 @@ void main() {
 
     // The phone's own position wins over the saved city, Portland.
     await waitFor(tester, find.textContaining('Seattle'));
-    await waitFor(tester, find.text('Another outfit'));
+    await waitFor(tester, find.bySemanticsLabel(RegExp('^A model wearing')));
     await shot(tester, 'today');
 
+    // The bar floats over the end of the page, so bring things well above it.
+    Future<void> show(Finder finder) async {
+      await waitFor(tester, finder);
+      await Scrollable.ensureVisible(tester.element(finder.first), alignment: 0.4);
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    await tester.drag(find.bySemanticsLabel(RegExp('^A model wearing')), const Offset(150, 0));
+    await shot(tester, 'turned');
+    await show(find.text('Another outfit'));
     await tester.tap(find.text('Another outfit'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.bySemanticsLabel('Save this look'));
+    await waitFor(tester, find.bySemanticsLabel('Remove from saved looks'));
+    expect(SampleBackend.looks, hasLength(1));
     await shot(tester, 'another');
 
     final wedding = find.text('Wedding');
@@ -139,15 +152,15 @@ void main() {
     await waitFor(tester, find.textContaining('Seattle'));
     await shot(tester, 'forecast');
 
-    // Slide the lens there instead of tapping, and look at it on the way.
+    // Slide the pill there instead of tapping, and look at it on the way.
     Offset tab(String label) =>
         tester.getCenter(find.descendant(of: find.byType(ClotheslyBottomNav), matching: find.text(label)));
     final finger = await tester.startGesture(tab('Forecast'));
     await finger.moveTo(Offset.lerp(tab('Forecast'), tab('Wardrobe'), 0.3)!);
     await finger.moveTo(Offset.lerp(tab('Forecast'), tab('Wardrobe'), 0.6)!);
-    await shot(tester, 'lens');
+    await shot(tester, 'pill');
     await finger.up();
-    await waitFor(tester, find.byType(HangingRow));
+    await waitFor(tester, find.text('Everything you own'));
     await shot(tester, 'wardrobe');
 
     // A photo of your own: shrunk on the phone, uploaded, and shown again.
@@ -177,9 +190,9 @@ void main() {
     debugPrint('Photo: ${jeans.bodyBytes.length ~/ 1024} KB became ${photo.length ~/ 1024} KB');
     expect(photo.length, lessThan(300 * 1024));
 
-    // The closing sheet still shows the same card, and the line of pants is
-    // further down than the page has built, so filter to it.
+    // The closing sheet still shows the same card.
     await waitGone(tester, find.text('Add to wardrobe'));
+    await show(find.byType(ChoiceRow));
     final pants = find.widgetWithText(ChoicePill, 'Pants');
     await tester.drag(find.byType(ChoiceRow), const Offset(-250, 0));
     await tester.pump(const Duration(milliseconds: 600));
@@ -187,6 +200,7 @@ void main() {
     final piece = find.widgetWithText(GarmentCard, 'My blue jeans');
     await waitFor(tester, piece);
     await tester.pump(const Duration(seconds: 1)); // the cards arrive and settle
+    await show(piece);
     await tester.tap(piece);
     await waitFor(tester, find.text('Edit'));
     await shot(tester, 'piece');
@@ -196,7 +210,23 @@ void main() {
     await press('Save changes');
     await waitFor(tester, find.text('Changes saved'));
     await waitGone(tester, find.text('Save changes'));
+    await tester.tap(find.bySemanticsLabel('Back').last);
     await waitFor(tester, find.widgetWithText(GarmentCard, 'Weekend jeans'));
+
+    // Everything of one type on the rail, and the outfit kept earlier.
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 3000));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.bySemanticsLabel(RegExp('Opens the rail')).first);
+    await waitFor(tester, find.text('See this piece'));
+    await shot(tester, 'rail');
+    await tester.tap(find.bySemanticsLabel('Back').last);
+    await waitGone(tester, find.text('See this piece'));
+    await show(find.text('Saved looks'));
+    await tester.tap(find.text('Saved looks'));
+    await waitGone(tester, find.text('Everything you own'));
+    await shot(tester, 'looks');
+    await tester.tap(find.bySemanticsLabel('Back').last);
+    await waitFor(tester, find.text('Saved looks'));
 
     await open(tester, 'Profile');
     await waitFor(tester, find.text('Colors to wear'));

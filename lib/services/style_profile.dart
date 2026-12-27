@@ -1,5 +1,5 @@
-/// What Clothesly knows about someone's looks. Only these words are ever
-/// stored; the photos they were read from are not.
+/// What Clothesly knows about someone: the looks read from their photos (only
+/// these words are ever stored, never the photos) and what they say themselves.
 library;
 
 enum FaceShape {
@@ -89,4 +89,61 @@ class StyleProfile {
   static const emptyRow = <String, dynamic>{
     'face_shape': null, 'skin_depth': null, 'undertone': null, 'body_shape': null, 'wears': null, //
   };
+}
+
+enum Gender {
+  woman('Woman'),
+  man('Man'),
+  nonbinary('Nonbinary');
+
+  final String label;
+  const Gender(this.label);
+
+  /// What to suggest until they say what they like to wear.
+  Wears get wears => switch (this) {
+        Gender.woman => Wears.womenswear,
+        Gender.man => Wears.menswear,
+        Gender.nonbinary => Wears.both,
+      };
+}
+
+/// What someone chose to say about themselves. Every part is optional.
+class AboutYou {
+  final String? name, ethnicity, job;
+  final int? age;
+  final Gender? gender;
+  final double? heightCm, weightKg;
+  const AboutYou({this.name, this.age, this.gender, this.ethnicity, this.job, this.heightCm, this.weightKg});
+
+  /// Reads a `profiles` row. The year of birth is stored, so an age stays right.
+  static AboutYou fromRow(Map<String, dynamic>? row) {
+    final born = num.tryParse('${row?['birth_year']}');
+    return AboutYou(
+      name: _said(row?['full_name']),
+      age: born == null ? null : DateTime.now().year - born.toInt(),
+      gender: Gender.values.asNameMap()[row?['gender']],
+      ethnicity: _said(row?['ethnicity']),
+      job: _said(row?['job']),
+      heightCm: num.tryParse('${row?['height_cm']}')?.toDouble(),
+      weightKg: num.tryParse('${row?['weight_kg']}')?.toDouble(),
+    );
+  }
+
+  /// Every column, null for what wasn't said, so saving can also clear.
+  Map<String, dynamic> toRow() => {
+        'full_name': _said(name),
+        'birth_year': age == null ? null : DateTime.now().year - age!,
+        'gender': gender?.name,
+        'ethnicity': _said(ethnicity),
+        'job': _said(job),
+        'height_cm': heightCm,
+        'weight_kg': weightKg,
+      };
+
+  bool get isEmpty => toRow().values.every((v) => v == null);
+
+  static String? _said(Object? words) {
+    final s = '${words ?? ''}'.trim();
+    return s.isEmpty ? null : s;
+  }
 }

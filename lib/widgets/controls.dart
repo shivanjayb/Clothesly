@@ -1,96 +1,78 @@
-import 'dart:math';
-import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
-import 'liquid_glass.dart';
 import 'ui.dart';
-
-/// Glass that lifts off the control under a finger: clear, magnifying what it
-/// slides over. [lift] runs from 0 (not there) to 1.
-class _Lens extends StatelessWidget {
-  final double lift;
-  const _Lens(this.lift);
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
-        final radius = box.biggest.shortestSide / 2;
-        return LiquidGlass(
-          radius: radius,
-          bevel: radius * 0.6,
-          bend: 13 * lift,
-          zoom: 1 + 0.08 * lift,
-          split: 0.08,
-          child: SizedBox.expand(
-            child: CustomPaint(
-              painter: GlassRim(BorderRadius.circular(radius), strength: lift.clamp(0, 1)),
-            ),
-          ),
-        );
-      });
-}
 
 // ─── Tabs ─────────────────────────────────────────────────────────────────────
 
-/// A row of equal choices with a lens on the chosen one. Tap a choice, or put a
-/// finger down and slide the lens across; it settles on the nearest.
+/// A row of equal choices with a pill on the chosen one. Tap a choice, or put a
+/// finger down and slide the pill across; it settles on the nearest.
 ///
-/// The leading edge of the lens runs ahead, so it stretches with speed and
+/// The leading edge of the pill runs ahead, so it stretches with speed and
 /// draws back together on arrival. Used by the tab bar and [AppSegmented].
-class GlassSelector extends StatefulWidget {
+class PillSelector extends StatefulWidget {
   final List<String> labels;
   final int index;
   final ValueChanged<int> onChanged;
 
-  /// Draws one choice. `active` follows the lens while it is being dragged.
+  /// Draws one choice. `active` follows the pill while it is being dragged.
   final Widget Function(BuildContext context, int i, bool active) builder;
 
-  /// Between the lens at rest and the edge of the control.
+  final Color pill;
+
+  /// Between the pill and the edge of the control.
   final double inset;
 
   /// Draws the control's own surface around the row.
   final Widget Function(Widget row) surface;
 
-  const GlassSelector({
+  const PillSelector({
     super.key,
     required this.labels,
     required this.index,
     required this.onChanged,
     required this.builder,
     required this.surface,
+    this.pill = AppColors.ink,
     this.inset = 4,
   });
 
   @override
-  State<GlassSelector> createState() => _GlassSelectorState();
+  State<PillSelector> createState() => _PillSelectorState();
 }
 
-class _GlassSelectorState extends State<GlassSelector> with TickerProviderStateMixin {
+class _PillSelectorState extends State<PillSelector> with TickerProviderStateMixin {
   static const _lead = SpringDescription(mass: 1, stiffness: 420, damping: 34);
   static const _trail = SpringDescription(mass: 1, stiffness: 190, damping: 24);
 
-  late final _left = AnimationController.unbounded(vsync: this, value: widget.index.toDouble());
-  late final _right = AnimationController.unbounded(vsync: this, value: widget.index + 1.0);
-  late final _held = AnimationController.unbounded(vsync: this);
-  late double _from = widget.index.toDouble();
-  late double _to = _from;
-  int? _under; // the choice below the lens while it is dragged
+  late final AnimationController _left, _right, _held;
+  late double _to;
+  int? _under; // the choice below the pill while it is dragged
 
   int get _last => widget.labels.length - 1;
   bool get _still => MediaQuery.maybeDisableAnimationsOf(context) == true;
 
   @override
-  void didUpdateWidget(GlassSelector old) {
+  void initState() {
+    super.initState();
+    // Here and not where they are declared: read late, they would start from the next choice.
+    _to = widget.index.toDouble();
+    _left = AnimationController.unbounded(vsync: this, value: _to);
+    _right = AnimationController.unbounded(vsync: this, value: _to + 1);
+    _held = AnimationController.unbounded(vsync: this);
+  }
+
+  @override
+  void didUpdateWidget(PillSelector old) {
     super.didUpdateWidget(old);
     if (_under == null && _to != widget.index) _run(widget.index.toDouble());
   }
 
   void _run(double to) {
     final forward = to > (_left.value + _right.value - 1) / 2;
-    _from = _to;
     _to = to;
     if (_still) {
       _left.value = to;
@@ -134,13 +116,6 @@ class _GlassSelectorState extends State<GlassSelector> with TickerProviderStateM
     widget.onChanged(i);
   }
 
-  /// The lens also lifts to travel after a tap, and lands as it arrives.
-  double get _lift {
-    final at = (_left.value + _right.value - 1) / 2;
-    final travel = 2.5 * min((at - _from).abs(), (at - _to).abs());
-    return max(_held.value, travel).clamp(0.0, 1.0);
-  }
-
   @override
   void dispose() {
     _left.dispose();
@@ -151,8 +126,8 @@ class _GlassSelectorState extends State<GlassSelector> with TickerProviderStateM
 
   Rect _rect(Size size) {
     final slot = (size.width - 2 * widget.inset) / widget.labels.length;
-    final squeeze = (_right.value - _left.value - 1).clamp(0.0, 2.0) * 5; // stretched glass gets thinner
-    final grow = _lift * (widget.inset + 3);
+    final squeeze = (_right.value - _left.value - 1).clamp(0.0, 2.0) * 5; // stretched, it gets thinner
+    final grow = _held.value * 2; // swells a little under the finger
     return Rect.fromLTRB(
       (widget.inset + _left.value * slot).clamp(0, size.width) - grow,
       widget.inset + squeeze - grow,
@@ -172,12 +147,9 @@ class _GlassSelectorState extends State<GlassSelector> with TickerProviderStateM
         onHorizontalDragUpdate: (d) => _drag(d.localPosition.dx - widget.inset, box.maxWidth - 2 * widget.inset),
         onHorizontalDragEnd: (_) => _drop(),
         onHorizontalDragCancel: () => _drop(commit: false),
-        child: Stack(
-          clipBehavior: Clip.none, // a lifted lens is bigger than the control
-          children: [
-            widget.surface(
+        child: widget.surface(
               CustomPaint(
-                painter: _RestPainter(this, motion),
+                painter: _PillPainter(this, motion),
                 child: Padding(
                   padding: EdgeInsets.all(widget.inset),
                   child: Row(
@@ -199,51 +171,23 @@ class _GlassSelectorState extends State<GlassSelector> with TickerProviderStateM
                 ),
               ),
             ),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: AnimatedBuilder(
-                  animation: motion,
-                  builder: (_, _) => _lift < 0.02
-                      ? const SizedBox.shrink()
-                      : CustomSingleChildLayout(delegate: _LensPlace(_rect), child: _Lens(_lift)),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
 }
 
-class _LensPlace extends SingleChildLayoutDelegate {
-  final Rect Function(Size) rect;
-  const _LensPlace(this.rect);
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints.tight(rect(constraints.biggest).size);
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) => rect(size).topLeft;
-
-  @override
-  bool shouldRelayout(_LensPlace old) => true;
-}
-
-/// The lens lying flat on the control: a frosted pill that thins out as it lifts.
-class _RestPainter extends CustomPainter {
-  final _GlassSelectorState state;
-  _RestPainter(this.state, Listenable motion) : super(repaint: motion);
+class _PillPainter extends CustomPainter {
+  final _PillSelectorState state;
+  _PillPainter(this.state, Listenable motion) : super(repaint: motion);
 
   @override
   void paint(Canvas canvas, Size size) => canvas.drawRRect(
         RRect.fromRectAndRadius(state._rect(size), const Radius.circular(Radii.pill)),
-        Paint()..color = AppColors.surfaceMuted.withValues(alpha: AppColors.surfaceMuted.a * (1 - 0.6 * state._lift)),
+        Paint()..color = state.widget.pill,
       );
 
   @override
-  bool shouldRepaint(_RestPainter old) => false;
+  bool shouldRepaint(_PillPainter old) => old.state.widget.pill != state.widget.pill;
 }
 
 /// Sliding segmented control with the app's type.
@@ -256,12 +200,12 @@ class AppSegmented<T extends Object> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final keys = segments.keys.toList();
-    return GlassSelector(
+    return PillSelector(
       labels: segments.values.toList(),
       index: keys.indexOf(value),
       onChanged: (i) => onChanged(keys[i]),
       surface: (row) => DecoratedBox(
-        decoration: BoxDecoration(color: AppColors.surfaceDeep, borderRadius: BorderRadius.circular(Radii.pill)),
+        decoration: BoxDecoration(color: AppColors.surfaceMuted, borderRadius: BorderRadius.circular(Radii.pill)),
         child: row,
       ),
       builder: (_, i, active) => ConstrainedBox(
@@ -273,7 +217,7 @@ class AppSegmented<T extends Object> extends StatelessWidget {
             child: Text(
               segments[keys[i]]!,
               textAlign: TextAlign.center,
-              style: AppText.subhead(color: AppColors.ink, weight: active ? FontWeight.w600 : FontWeight.w500),
+              style: AppText.subhead(color: active ? AppColors.onInk : AppColors.ink, weight: FontWeight.w600),
             ),
           ),
         ),
@@ -284,7 +228,7 @@ class AppSegmented<T extends Object> extends StatelessWidget {
 
 // ─── Slider ───────────────────────────────────────────────────────────────────
 
-/// A thin track with a white thumb that lifts into a lens while it is moved.
+/// A thin track with a black thumb that swells while it is moved.
 /// Runs from 0 to 1.
 class AppSlider extends StatefulWidget {
   final double value;
@@ -304,7 +248,7 @@ class AppSlider extends StatefulWidget {
 }
 
 class _AppSliderState extends State<AppSlider> with SingleTickerProviderStateMixin {
-  static const _thumb = Size(38, 24), _lifted = Size(56, 36);
+  static const _thumb = Size(38, 24), _lifted = Size(46, 30);
   late final _held = AnimationController.unbounded(vsync: this);
   double? _dragged; // where the finger has it, before it is kept inside the track
   double _start = 0;
@@ -363,7 +307,6 @@ class _AppSliderState extends State<AppSlider> with SingleTickerProviderStateMix
             child: AnimatedBuilder(
               animation: _held,
               builder: (_, _) {
-                final lift = _held.value.clamp(0.0, 1.0);
                 final size = Size.lerp(_thumb, _lifted, _held.value)!;
                 final x = _thumb.width / 2 + widget.value * run;
                 return Stack(
@@ -375,17 +318,12 @@ class _AppSliderState extends State<AppSlider> with SingleTickerProviderStateMix
                       top: 22 - size.height / 2,
                       width: size.width,
                       height: size.height,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (lift > 0.02) _Lens(lift),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: AppColors.ink.withValues(alpha: lerpDouble(1, 0.08, lift)),
-                              borderRadius: BorderRadius.circular(Radii.pill),
-                            ),
-                          ),
-                        ],
+                      child: const DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.ink,
+                          borderRadius: BorderRadius.all(Radius.circular(Radii.pill)),
+                          boxShadow: Shadows.card,
+                        ),
                       ),
                     ),
                   ],
@@ -411,7 +349,7 @@ class _TrackPainter extends CustomPainter {
           Paint()..color = color,
         );
     bar(size.width, AppColors.surfaceMuted);
-    bar(x, AppColors.accent);
+    bar(x, AppColors.glow);
   }
 
   @override
@@ -420,20 +358,20 @@ class _TrackPainter extends CustomPainter {
 
 // ─── Alerts ───────────────────────────────────────────────────────────────────
 
-class GlassAction<T> {
+class AlertAction<T> {
   final String label;
   final T value;
   final bool destructive;
-  const GlassAction(this.label, this.value, {this.destructive = false});
+  const AlertAction(this.label, this.value, {this.destructive = false});
 }
 
-/// A short question on a pane of glass. Resolves to the chosen action's value,
+/// A short question on a white card. Resolves to the chosen action's value,
 /// or null for Cancel, which is always there, and for a tap outside.
 Future<T?> showAppAlert<T>(
   BuildContext context, {
   String? title,
   required String message,
-  required List<GlassAction<T>> actions,
+  required List<AlertAction<T>> actions,
 }) =>
     showGeneralDialog<T>(
       context: context,
@@ -452,31 +390,27 @@ class _Alert<T> extends StatelessWidget {
   final double t;
   final String? title;
   final String message;
-  final List<GlassAction<T>> actions;
+  final List<AlertAction<T>> actions;
   const _Alert({required this.t, required this.title, required this.message, required this.actions});
 
   @override
   Widget build(BuildContext context) {
-    const radius = BorderRadius.all(Radius.circular(Radii.xl));
-    final solid = MediaQuery.highContrastOf(context);
     final buttons = [
       for (final a in actions)
         AppButton(
           label: a.label,
           height: 48,
-          variant: a.destructive ? ButtonVariant.destructive : ButtonVariant.secondary,
+          variant: a.destructive ? ButtonVariant.destructive : ButtonVariant.primary,
           onPressed: () => Navigator.pop(context, a.value),
         ),
       AppButton(
         label: 'Cancel',
         height: 48,
-        variant: ButtonVariant.secondary,
+        variant: ButtonVariant.tinted,
         onPressed: () => Navigator.pop(context),
       ),
     ];
-    final content = Opacity(
-      opacity: t,
-      child: SingleChildScrollView(
+    final content = SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(Space.lg, Space.xxl, Space.lg, Space.lg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -493,7 +427,6 @@ class _Alert<T> extends StatelessWidget {
             ],
           ],
         ),
-      ),
     );
     return SafeArea(
       child: Center(
@@ -506,20 +439,12 @@ class _Alert<T> extends StatelessWidget {
               namesRoute: true,
               label: title ?? message,
               explicitChildNodes: true,
-              // The glass itself thickens instead of fading: under an Opacity it couldn't see the screen.
-              child: LiquidGlass(
-                radius: Radii.xl,
-                blur: solid ? 0 : 20 * t,
-                bend: 18 * t,
-                bevel: 18,
-                readable: true,
-                fallback: ColoredBox(color: AppColors.surfaceDense.withValues(alpha: AppColors.surfaceDense.a * t)),
-                child: CustomPaint(
-                  foregroundPainter: GlassRim(radius, strength: t),
-                  child: ColoredBox(
-                    color: solid ? AppColors.solid : AppColors.surfaceDeep.withValues(alpha: AppColors.surfaceDeep.a * t),
-                    child: Material(type: MaterialType.transparency, child: content),
-                  ),
+              child: Opacity(
+                opacity: t,
+                child: Panel(
+                  floating: true,
+                  borderRadius: BorderRadius.circular(Radii.xl),
+                  child: Material(type: MaterialType.transparency, child: content),
                 ),
               ),
             ),

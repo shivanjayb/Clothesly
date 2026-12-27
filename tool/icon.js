@@ -1,20 +1,36 @@
-// Draws the app icon and writes every size Android, iOS and the web need.
+// Draws the app icon and writes every size Android, iOS, the web and the public site need.
 // Run from the project folder with Playwright installed: node tool/icon.js
 const { chromium } = require('playwright');
 const fs = require('fs');
 
+// AppColors.canvas, rail and glow in lib/theme/app_theme.dart.
 const back = `<defs>
-  <linearGradient id="n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#33456f"/><stop offset="1" stop-color="#141a2c"/></linearGradient>
-  <radialGradient id="g" cx=".8" cy=".86" r=".5"><stop offset="0" stop-color="#ffc772" stop-opacity=".55"/><stop offset="1" stop-color="#ffc772" stop-opacity="0"/></radialGradient>
-</defs><rect x="-512" y="-512" width="2048" height="2048" fill="#141a2c"/><rect width="1024" height="1024" fill="url(#n)"/><rect width="1024" height="1024" fill="url(#g)"/>`;
-// Wide enough to leave the frame on both sides, whatever shape the launcher cuts.
-const front = `<path d="M-400 90Q512 480 1424 90" fill="none" stroke="#9c8c6c" stroke-width="30"/>
-<path d="M-400 84Q512 474 1424 84" fill="none" stroke="#e9dfc9" stroke-width="20"/>
-<g transform="rotate(-5 512 280)">
-  <path d="M400 330 270 392 176 560l118 70 42-60v282q0 26 26 26h300q26 0 26-26V570l42 60 118-70-94-168-130-62q-112 92-224 0Z" fill="#f4eee2" stroke="#26222b" stroke-width="24" stroke-linejoin="round"/>
-  <path d="M400 330q112 150 224 0" fill="none" stroke="#26222b" stroke-width="24" stroke-linecap="round"/>
-  <rect x="474" y="206" width="76" height="216" rx="20" fill="#e0b77e" stroke="#26222b" stroke-width="18"/>
-  <path d="M512 226v176" stroke="#a87b45" stroke-width="10"/><rect x="462" y="286" width="100" height="24" rx="12" fill="#dfe4ee" stroke="#26222b" stroke-width="12"/>
+  <radialGradient id="sun" cx=".22" cy=".12" r="1.05"><stop offset="0" stop-color="#fffdf8"/><stop offset=".55" stop-color="#f5f2ed"/><stop offset="1" stop-color="#e4dbce"/></radialGradient>
+</defs><rect x="-512" y="-512" width="2048" height="2048" fill="#f5f2ed"/><rect x="-256" y="-256" width="1536" height="1536" fill="url(#sun)"/>`;
+const shirt = `M376 322C344 340 304 352 274 372C222 408 170 492 134 576Q128 592 143 600L254 652Q269 658 277 644L304 596C310 700 306 814 297 908Q296 928 316 931Q512 950 708 931Q728 928 727 908C718 814 714 700 720 596L747 644Q755 658 770 652L881 600Q896 592 890 576C854 492 802 408 750 372C720 352 680 340 648 322Q512 500 376 322Z`;
+// The rail is wide enough to leave the frame on both sides, whatever shape the launcher cuts.
+const front = `<defs>
+  <linearGradient id="cloth" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a3d"/><stop offset=".5" stop-color="#f26b1d"/><stop offset="1" stop-color="#cf4e0b"/></linearGradient>
+  <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0ad72"/><stop offset="1" stop-color="#a9713a"/></linearGradient>
+  <linearGradient id="rail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26221e"/><stop offset=".28" stop-color="#6e655c"/><stop offset=".5" stop-color="#26221e"/><stop offset="1" stop-color="#0f0d0b"/></linearGradient>
+  <filter id="far" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="26"/></filter>
+  <filter id="fold" x="-60%" y="-30%" width="220%" height="160%"><feGaussianBlur stdDeviation="15"/></filter>
+  <clipPath id="shirt"><path d="${shirt}"/></clipPath>
+</defs>
+<g filter="url(#far)" fill="#3a2c22" opacity=".34"><path d="${shirt}" transform="translate(44 48)"/><rect x="-600" y="190" width="2224" height="44"/></g>
+<path d="M376 322Q512 266 648 322Q512 500 376 322Z" fill="#8f3406"/>
+<rect x="-600" y="104" width="2224" height="64" fill="url(#rail)"/>
+<path d="M512 292V238C512 210 574 202 574 138A62 62 0 0 0 450 138" fill="none" stroke="#a39b90" stroke-width="24" stroke-linecap="round"/>
+<path d="M320 388Q392 340 474 290Q512 268 550 290Q632 340 704 388L684 432Q602 384 544 360Q512 348 480 360Q422 384 340 432Z" fill="url(#wood)"/>
+<path d="${shirt}" fill="url(#cloth)"/>
+<g clip-path="url(#shirt)">
+  <g filter="url(#fold)" fill="none" stroke-linecap="round">
+    <path d="M300 610Q340 540 366 430M724 610Q684 540 658 430" stroke="#a83c04" stroke-width="26" opacity=".6"/>
+    <path d="M430 950Q446 820 408 700M650 950Q618 840 640 730" stroke="#a83c04" stroke-width="26" opacity=".42"/>
+    <path d="M356 930Q366 800 350 680M560 950Q530 850 548 730M236 440Q200 500 178 580" stroke="#ffb07a" stroke-width="24" opacity=".42"/>
+  </g>
+  <path d="M376 322Q512 500 648 322" fill="none" stroke="#b9440a" stroke-width="62"/><path d="M376 322Q512 500 648 322" fill="none" stroke="#e55f14" stroke-width="50"/>
+  <path d="M280 894Q512 918 744 894M150 566L290 632M874 566L734 632" fill="none" stroke="#b9440a" stroke-width="7" opacity=".7"/>
 </g>`;
 const svg = (inner, box = '0 0 1024 1024') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">${inner}</svg>`;
 const full = svg(back + front);
@@ -42,6 +58,7 @@ const round = svg(`<clipPath id="c"><rect x="40" y="40" width="944" height="944"
     await draw(full, Math.round(parseFloat(size) * parseInt(scale)), `${ios}/${filename}`);
   }
   await draw(round, 32, 'web/favicon.png', true);
+  await draw(round, 192, 'docs/icon.png', true);
   for (const s of [192, 512]) {
     await draw(round, s, `web/icons/Icon-${s}.png`, true);
     await draw(svg(back + `<g transform="translate(102 102) scale(.8)">${front}</g>`), s, `web/icons/Icon-maskable-${s}.png`);

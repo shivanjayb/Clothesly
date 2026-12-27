@@ -42,7 +42,54 @@ class Tradition {
     }
     return null;
   }
+
+  /// The tradition someone's own words for their background name, or null when
+  /// they name none ("South Asian" could be many). [country] settles names that
+  /// two places share, like Bengali.
+  static Tradition? named(String? ethnicity, {String? country}) {
+    final said = (ethnicity ?? '').toLowerCase();
+    if (said.trim().isEmpty || RegExp(r'(native american|american indian|west indian)').hasMatch(said)) return null;
+    final right = [
+      for (final t in _all)
+        if (RegExp('\\b(${_peoples[t.place]})\\b').hasMatch(said)) t,
+    ];
+    final here = (country ?? '').toLowerCase().trim();
+    // A state says more than its country, and the place someone is in decides
+    // between two that fit equally.
+    int rank(Tradition t) => (t.country == here ? 2 : 0) + (t.regions.isNotEmpty ? 1 : 0);
+    return right.isEmpty ? null : right.reduce((a, b) => rank(b) > rank(a) ? b : a);
+  }
+
+  /// What to offer at a wedding or festival, best first: the tradition someone
+  /// names as their own, then the local one.
+  static List<({Tradition tradition, bool theirs})> choices({String? ethnicity, String? country, String? region}) {
+    final local = near(country: country, region: region);
+    final own = named(ethnicity, country: country);
+    // At home, the region is a closer match than the whole country.
+    if (own == null || own.regions.isEmpty && own.country == local?.country) {
+      return [if (local != null) (tradition: local, theirs: false)];
+    }
+    return [(tradition: own, theirs: true), if (local != null && local != own) (tradition: local, theirs: false)];
+  }
 }
+
+/// What the people of a place call themselves, and the place itself.
+const _peoples = {
+  'Kerala': 'kerala|malayali|malayalee|keralite', 'Tamil Nadu': 'tamil nadu|tamil|tamilian',
+  'Maharashtra': 'maharashtra|maharashtrian|marathi', 'Gujarat': 'gujarat|gujarati',
+  'Rajasthan': 'rajasthan|rajasthani|marwari', 'Punjab': 'punjab|punjabi|haryanvi',
+  'West Bengal': 'west bengal|bengal|bengali', 'Assam': 'assam|assamese', 'Uttar Pradesh': 'uttar pradesh|awadhi',
+  'Kashmir': 'kashmir|kashmiri|ladakhi', 'Telangana and Andhra Pradesh': 'telangana|andhra|telugu',
+  'Karnataka': 'karnataka|kannada|kannadiga', 'India': 'india|indian',
+  'Pakistan': 'pakistan|pakistani|punjabi|sindhi|pashtun', 'Bangladesh': 'bangladesh|bangladeshi|bengali',
+  'Nepal': 'nepal|nepali|nepalese', 'Sri Lanka': 'sri lanka|sri lankan|sinhalese|sinhala',
+  'Japan': 'japan|japanese', 'Korea': 'korea|korean', 'Vietnam': 'vietnam|vietnamese', 'Thailand': 'thailand|thai',
+  'Indonesia': 'indonesia|indonesian|javanese|balinese', 'Malaysia': 'malaysia|malaysian|malay',
+  'the Philippines': 'philippines|filipino|filipina|pinoy', 'the UAE': 'uae|emirati|united arab emirates',
+  'Saudi Arabia': 'saudi|saudi arabia', 'Morocco': 'morocco|moroccan', 'Nigeria': 'nigeria|nigerian|yoruba',
+  'Ghana': 'ghana|ghanaian|ashanti|akan', 'Ethiopia': 'ethiopia|ethiopian|habesha|amhara',
+  'Mexico': 'mexico|mexican', 'Scotland': 'scotland|scottish', 'Bavaria': 'bavaria|bavarian', //
+};
 
 TraditionalPiece _p(String name, {bool colour = false}) => (type: 'Traditional', name: name, colour: colour);
 TraditionalPiece _shoes(String name) => (type: 'Shoes', name: name, colour: false);
@@ -51,19 +98,19 @@ TraditionalPiece _extra(String name) => (type: 'Accessory', name: name, colour: 
 final _all = <Tradition>[
   // India, by state
   Tradition('Kerala', 'india', ['kerala'], [_p('Kasavu mundu'), _p('Cream cotton shirt'), _shoes('Leather sandals')],
-      [_p('Kasavu saree'), _extra('Temple jewellery'), _shoes('Gold sandals')]),
+      [_p('Kasavu saree'), _extra('Temple jewelry'), _shoes('Gold sandals')]),
   Tradition('Tamil Nadu', 'india', ['tamil nadu', 'puducherry'],
       [_p('White silk veshti'), _p('Silk shirt', colour: true), _shoes('Leather sandals')],
-      [_p('Kanjivaram silk saree', colour: true), _extra('Temple jewellery'), _shoes('Gold sandals')]),
+      [_p('Kanjivaram silk saree', colour: true), _extra('Temple jewelry'), _shoes('Gold sandals')]),
   Tradition('Maharashtra', 'india', ['maharashtra'],
       [_p('Silk kurta', colour: true), _p('Dhoti'), _shoes('Kolhapuri chappals')],
       [_p('Paithani silk saree', colour: true), _extra('Nath nose ring'), _shoes('Kolhapuri chappals')]),
   Tradition('Gujarat', 'india', ['gujarat'],
       [_p('Embroidered kediyu'), _p('Churidar'), _shoes('Mojari shoes')],
-      [_p('Chaniya choli', colour: true), _extra('Oxidised silver jewellery'), _shoes('Mojari shoes')]),
+      [_p('Chaniya choli', colour: true), _extra('Oxidised silver jewelry'), _shoes('Mojari shoes')]),
   Tradition('Rajasthan', 'india', ['rajasthan'],
       [_p('Jodhpuri bandhgala', colour: true), _p('Churidar'), _shoes('Mojari shoes')],
-      [_p('Bandhani saree', colour: true), _extra('Kundan jewellery'), _shoes('Mojari shoes')]),
+      [_p('Bandhani saree', colour: true), _extra('Kundan jewelry'), _shoes('Mojari shoes')]),
   Tradition('Punjab', 'india', ['punjab', 'chandigarh', 'haryana'],
       [_p('Kurta', colour: true), _p('Punjabi salwar'), _shoes('Punjabi jutti')],
       [_p('Patiala salwar suit', colour: true), _extra('Phulkari dupatta'), _shoes('Punjabi jutti')]),
@@ -72,22 +119,22 @@ final _all = <Tradition>[
       [_p('Baluchari silk saree', colour: true), _extra('Gold bangles'), _shoes('Gold sandals')]),
   Tradition('Assam', 'india', ['assam'],
       [_p('Muga silk kurta'), _p('Dhoti'), _extra('Gamosa')],
-      [_p('Mekhela chador'), _extra('Assamese gold jewellery'), _shoes('Gold sandals')]),
+      [_p('Mekhela chador'), _extra('Assamese gold jewelry'), _shoes('Gold sandals')]),
   Tradition('Uttar Pradesh', 'india', ['uttar pradesh'],
       [_p('Chikankari kurta', colour: true), _p('Churidar'), _shoes('Mojari shoes')],
-      [_p('Banarasi silk saree', colour: true), _extra('Kundan jewellery'), _shoes('Gold sandals')]),
+      [_p('Banarasi silk saree', colour: true), _extra('Kundan jewelry'), _shoes('Gold sandals')]),
   Tradition('Kashmir', 'india', ['kashmir', 'ladakh'],
       [_p('Wool pheran', colour: true), _p('Salwar'), _shoes('Leather boots')],
       [_p('Embroidered pheran', colour: true), _extra('Pashmina shawl'), _shoes('Leather boots')]),
   Tradition('Telangana and Andhra Pradesh', 'india', ['telangana', 'andhra'],
       [_p('Silk kurta', colour: true), _p('Pancha dhoti'), _shoes('Leather sandals')],
-      [_p('Pochampally ikat saree', colour: true), _extra('Temple jewellery'), _shoes('Gold sandals')]),
+      [_p('Pochampally ikat saree', colour: true), _extra('Temple jewelry'), _shoes('Gold sandals')]),
   Tradition('Karnataka', 'india', ['karnataka'],
       [_p('Silk shirt', colour: true), _p('Panche dhoti'), _shoes('Leather sandals')],
-      [_p('Mysore silk saree', colour: true), _extra('Temple jewellery'), _shoes('Gold sandals')]),
+      [_p('Mysore silk saree', colour: true), _extra('Temple jewelry'), _shoes('Gold sandals')]),
   Tradition('India', 'india', const [],
       [_p('Embroidered kurta', colour: true), _p('Churidar'), _extra('Nehru jacket'), _shoes('Mojari shoes')],
-      [_p('Lehenga choli', colour: true), _extra('Kundan jewellery'), _shoes('Embroidered juttis')]),
+      [_p('Lehenga choli', colour: true), _extra('Kundan jewelry'), _shoes('Embroidered juttis')]),
 
   // Elsewhere
   Tradition('Pakistan', 'pakistan', const [],
@@ -101,7 +148,7 @@ final _all = <Tradition>[
       [_p('Gunyu cholo'), _extra('Pashmina shawl'), _shoes('Embroidered juttis')]),
   Tradition('Sri Lanka', 'sri lanka', const [],
       [_p('Sarong'), _p('Cotton shirt', colour: true), _shoes('Leather sandals')],
-      [_p('Kandyan saree', colour: true), _extra('Gold jewellery'), _shoes('Gold sandals')]),
+      [_p('Kandyan saree', colour: true), _extra('Gold jewelry'), _shoes('Gold sandals')]),
   Tradition('Japan', 'japan', const [],
       [_p('Kimono with hakama'), _extra('Haori jacket'), _shoes('Zori sandals')],
       [_p('Kimono', colour: true), _extra('Obi sash'), _shoes('Zori sandals')]),

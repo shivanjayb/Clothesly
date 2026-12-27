@@ -11,10 +11,11 @@ import '../services/style_profile.dart';
 import '../services/weather_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
-import '../widgets/glass_controls.dart';
-import '../widgets/ui.dart';
+import '../widgets/controls.dart';
 import '../widgets/links.dart';
 import '../widgets/style_card.dart';
+import '../widgets/ui.dart';
+import 'about_you_screen.dart';
 import 'signin_screen.dart';
 import 'style_setup_screen.dart';
 
@@ -35,8 +36,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   double _tempSensitivity = 0.5;
   bool _celsius = true;
   String _savedCity = '';
+  Map<String, dynamic>? _row; // as the questions start from it
+  AboutYou _about = const AboutYou();
   StyleProfile? _style;
   bool _loaded = false;
+  bool _stale = false; // answers were saved since the last load
 
   bool _locating = false;
   bool _checkingCity = false;
@@ -60,10 +64,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       final data = await _db.getProfile();
       if (!mounted) return;
-      if (data == null) return setState(() => _loaded = true);
+      if (data == null) {
+        return setState(() {
+          _loaded = true;
+          _stale = false;
+          _prefsError = null;
+        });
+      }
       setState(() {
         _loaded = true;
         _prefsError = null;
+        _stale = false;
+        _row = data;
+        _about = AboutYou.fromRow(data);
         _style = StyleProfile.fromRow(data);
         _tempSensitivity = (data['temp_sensitivity'] as num?)?.toDouble() ?? 0.5;
         _celsius = data['temp_unit'] != 'Fahrenheit';
@@ -148,10 +161,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  /// All the questions, or just the page for [only].
+  Future<void> _editAbout([AboutStep? only]) async {
+    // Saving writes every answer, so never start from old ones.
+    if (_stale) await _loadProfile();
+    if (_stale || !mounted) return;
+    final profile = {...?_row, 'temp_unit': _celsius ? 'Celsius' : 'Fahrenheit'};
+    await Navigator.of(context)
+        .push<bool>(CupertinoPageRoute(builder: (_) => AboutYouScreen(profile: profile, only: only)));
+    // Also after Back: earlier pages may have been saved by then.
+    _stale = true;
+    if (mounted) _loadProfile();
+  }
+
   Future<void> _editStyle() async {
     final saved = await Navigator.of(context)
         .push<bool>(CupertinoPageRoute(builder: (_) => StyleSetupScreen(initial: _style)));
-    if (saved == true) _loadProfile();
+    if (saved != true) return;
+    _stale = true;
+    if (mounted) _loadProfile();
   }
 
   Future<void> _forgetStyle() async {
@@ -159,7 +187,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context,
       title: 'Forget your style?',
       message: 'Your face shape, skin tone and body shape are deleted from your account.',
-      actions: const [GlassAction('Forget my style', true, destructive: true)],
+      actions: const [AlertAction('Forget my style', true, destructive: true)],
     );
     if (sure != true) return;
     try {
@@ -174,7 +202,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final confirmed = await showAppAlert<bool>(
       context,
       message: 'You can sign back in at any time.',
-      actions: const [GlassAction('Sign out', true, destructive: true)],
+      actions: const [AlertAction('Sign out', true, destructive: true)],
     );
     if (confirmed != true || !mounted) return;
     try {
@@ -199,8 +227,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final sure = await showAppAlert<bool>(
       context,
       title: 'Delete your account?',
-      message: 'Your wardrobe, its photos, your style and your settings are deleted for good. This can’t be undone.',
-      actions: const [GlassAction('Delete my account', true, destructive: true)],
+      message: 'Your wardrobe, its photos, your saved looks, your answers and your settings are deleted for good. This can’t be undone.',
+      actions: const [AlertAction('Delete my account', true, destructive: true)],
     );
     if (sure != true || !mounted) return;
     setState(() {
@@ -236,95 +264,71 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final user = AuthService().currentUser;
     final signedIn = user != null;
-    final name = (user?.userMetadata?['full_name'] as String?)?.trim();
-    final displayName = !signedIn ? 'Guest' : ((name == null || name.isEmpty) ? 'Clothesly member' : name);
+    final named = [_about.name, user?.userMetadata?['full_name'] as String?]
+        .map((n) => n?.trim() ?? '')
+        .firstWhere((n) => n.isNotEmpty, orElse: () => '');
+    final displayName = named.isNotEmpty ? named : (signedIn ? 'Clothesly member' : 'Guest');
+
+    // A button has room for two lines, so very large text gets shorter words.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
 
     return LargeTitlePage(
       title: 'Profile',
       onRefresh: _loadProfile,
       slivers: [
         // Account
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(Space.gutter, Space.sm, Space.gutter, 0),
-            child: SurfaceCard(
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      InitialsAvatar(name: displayName),
-                      const SizedBox(width: Space.lg),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(displayName, style: AppText.title3(), maxLines: 1, overflow: TextOverflow.ellipsis),
-                            const SizedBox(height: Space.xxs),
-                            Text(user?.email ?? 'Not signed in: changes last until you close the app',
-                                style: AppText.subhead(), maxLines: 2, overflow: TextOverflow.ellipsis),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (!signedIn) ...[
-                    const SizedBox(height: Space.lg),
-                    AppButton(label: 'Sign in or create account', onPressed: _openSignIn),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-
-        if (_prefsError != null)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
-              child: FormMessage(_prefsError!),
-            ),
-          ),
-
-        // Colours and fits
-        if (_loaded)
-          SliverToBoxAdapter(
-            child: InsetSection(
-              header: 'Your style',
-              child: _style == null
-                  ? SurfaceCard(
+        _section(
+          SurfaceCard(
+            radius: Radii.xl,
+            padding: const EdgeInsets.all(Space.xl),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    ExcludeSemantics(child: InitialsAvatar(name: displayName, size: 64)),
+                    const SizedBox(width: Space.lg),
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Find the colors and fits that suit your face and body.', style: AppText.body()),
-                          const SizedBox(height: Space.lg),
-                          AppButton(label: 'Set up my style', variant: ButtonVariant.tinted, onPressed: _editStyle),
+                          Text(displayName, style: AppText.title2(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                          const SizedBox(height: Space.xxs),
+                          Text(user?.email ?? 'Not signed in: changes last until you close the app',
+                              style: AppText.subhead()),
                         ],
                       ),
-                    )
-                  : Column(
-                      children: [
-                        if (_style!.knowsColour || _style!.body != null || _style!.face != null) ...[
-                          SizedBox(width: double.infinity, child: StyleCard(_style!)),
-                          const SizedBox(height: Space.md),
-                        ],
-                        InsetGroup(
-                          gutter: false,
-                          topGap: false,
-                          children: [
-                            ListRow(title: 'Change my style', onTap: _editStyle),
-                            ListRow(title: 'Forget my style', titleColor: AppColors.danger, onTap: _forgetStyle),
-                          ],
-                        ),
-                      ],
                     ),
+                  ],
+                ),
+                if (!signedIn) ...[
+                  const SizedBox(height: Space.xl),
+                  AppButton(label: large ? 'Sign in' : 'Sign in or create account', onPressed: _openSignIn),
+                ],
+              ],
             ),
           ),
+          top: Space.md,
+        ),
+        if (_prefsError != null) _section(FormMessage(_prefsError!), top: Space.md),
+
+        if (_loaded) ...[
+          SliverToBoxAdapter(
+            child: SectionHeader('About you',
+                action: _knowsMe ? 'Edit all' : null, onAction: _knowsMe ? () => _editAbout() : null),
+          ),
+          _section(_knowsMe ? _aboutRows() : _aboutInvite()),
+          const SliverToBoxAdapter(child: SectionHeader('My colors and fits')),
+          _section(_style == null ? _styleInvite() : _styleCard()),
+        ],
 
         // Thermal comfort + units
+        const SliverToBoxAdapter(child: SectionHeader('How you feel temperature')),
         SliverToBoxAdapter(
           child: InsetSection(
-            header: 'How you feel temperature',
+            topGap: false,
             child: SurfaceCard(
+              radius: Radii.xl,
+              padding: const EdgeInsets.all(Space.xl),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -375,21 +379,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: Space.lg),
                   const Divider(),
                   const SizedBox(height: Space.md),
-                  Row(
-                    children: [
-                      Expanded(child: Text('Units', style: AppText.body())),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minWidth: 132, maxWidth: 180),
-                        child: Semantics(
-                          label: 'Temperature units',
-                          child: AppSegmented<bool>(
-                            segments: const {true: '°C', false: '°F'},
-                            value: _celsius,
-                            onChanged: (v) => _savePrefs(celsius: v),
+                  // Large text puts the switch on its own line.
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: Space.md,
+                      runSpacing: Space.sm,
+                      children: [
+                        Text('Units', style: AppText.body()),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minWidth: 132, maxWidth: 180),
+                          child: Semantics(
+                            label: 'Temperature units',
+                            child: AppSegmented<bool>(
+                              segments: const {true: '°C', false: '°F'},
+                              value: _celsius,
+                              onChanged: (v) => _savePrefs(celsius: v),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -398,12 +410,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
 
         // Location
+        const SliverToBoxAdapter(child: SectionHeader('Location')),
         SliverToBoxAdapter(
           child: InsetSection(
-            header: 'Location',
+            topGap: false,
             footer: 'Weather follows your phone’s location. This city is used when location is off. '
                 'Your location is only used for local weather and air quality.',
             child: SurfaceCard(
+              radius: Radii.xl,
+              padding: const EdgeInsets.all(Space.xl),
               child: Column(
                 children: [
                   AppTextField(
@@ -427,8 +442,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: Space.md),
                   AppButton(
-                    label: 'Use my current location',
-                    icon: CupertinoIcons.location_fill,
+                    label: large ? 'Use my location' : 'Use my current location',
+                    icon: large ? null : CupertinoIcons.location_fill,
                     variant: ButtonVariant.tinted,
                     loading: _locating,
                     onPressed: _detectLocation,
@@ -460,14 +475,89 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ],
           ),
         ),
-        if (_accountError != null)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0),
-              child: FormMessage(_accountError!),
-            ),
-          ),
+        if (_accountError != null) _section(FormMessage(_accountError!), top: Space.md),
       ],
     );
   }
+
+  Widget _section(Widget child, {double top = 0}) => SliverToBoxAdapter(
+        child: Padding(padding: EdgeInsets.fromLTRB(Space.gutter, top, Space.gutter, 0), child: child),
+      );
+
+  // ─── About you ─────────────────────────────────────────────────────────────
+
+  bool get _knowsMe => !nothingAbout(_about) || _style?.body != null;
+
+  Widget _aboutInvite() => SurfaceCard(
+        radius: Radii.xl,
+        padding: const EdgeInsets.all(Space.xl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('A few quick questions make your outfits fit you, your work and your celebrations.', style: AppText.body()),
+            const SizedBox(height: Space.xs),
+            Text('Skip any you like, and change them here later.', style: AppText.subhead()),
+            const SizedBox(height: Space.lg),
+            AppButton(label: 'Answer a few questions', variant: ButtonVariant.tinted, onPressed: _editAbout),
+          ],
+        ),
+      );
+
+  Widget _aboutRows() {
+    String? both(String? a, String? b) => a == null && b == null ? null : [?a, ?b].join(', ');
+    final (cm, kg) = (_about.heightCm, _about.weightKg);
+    final rows = [
+      (AboutStep.name, 'Name and age', both(_about.name, _about.age?.toString())),
+      (AboutStep.gender, 'Gender', _about.gender?.label),
+      (AboutStep.background, 'Ethnicity', _about.ethnicity),
+      (AboutStep.job, 'Job', _about.job),
+      (
+        AboutStep.size,
+        'Height and weight',
+        both(cm == null ? null : formatHeight(cm, metric: _celsius), kg == null ? null : formatWeight(kg, metric: _celsius)),
+      ),
+      (AboutStep.shape, 'Body shape', _style?.body?.label),
+    ];
+    return InsetGroup(
+      gutter: false,
+      topGap: false,
+      footer: 'Only used to suggest clothes.',
+      children: [
+        for (final (step, title, value) in rows)
+          ListRow(title: title, subtitle: value ?? 'Not set', trailing: _chevron, onTap: () => _editAbout(step)),
+      ],
+    );
+  }
+
+  static const _chevron = Icon(CupertinoIcons.chevron_forward, size: 16, color: AppColors.inkTertiary);
+
+  Widget _styleInvite() => SurfaceCard(
+        radius: Radii.xl,
+        padding: const EdgeInsets.all(Space.xl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Find the colors and fits that suit your face and body.', style: AppText.body()),
+            const SizedBox(height: Space.lg),
+            AppButton(label: 'Set up my style', variant: ButtonVariant.tinted, onPressed: _editStyle),
+          ],
+        ),
+      );
+
+  Widget _styleCard() => Column(
+        children: [
+          if (_style!.knowsColour || _style!.body != null || _style!.face != null) ...[
+            StyleCard(_style!),
+            const SizedBox(height: Space.md),
+          ],
+          InsetGroup(
+            gutter: false,
+            topGap: false,
+            children: [
+              ListRow(title: 'Change my style', trailing: _chevron, onTap: _editStyle),
+              ListRow(title: 'Forget my style', titleColor: AppColors.danger, onTap: _forgetStyle),
+            ],
+          ),
+        ],
+      );
 }

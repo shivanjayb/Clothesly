@@ -9,8 +9,7 @@ import 'screens/forecast_screen.dart';
 import 'screens/wardrobe_screen.dart';
 import 'screens/profile_screen.dart';
 import 'widgets/bottom_nav.dart';
-import 'widgets/foggy_window.dart';
-import 'widgets/liquid_glass.dart';
+import 'widgets/showroom.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -26,11 +25,10 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(AppTheme.systemBars);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks(['Rubik'], await rootBundle.loadString('assets/fonts/OFL.txt'));
+    yield LicenseEntryWithLineBreaks(['Hanken Grotesk'], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
   // Flutter web keeps its accessibility tree off unless asked; screen readers need it.
   if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
-  await LiquidGlass.load();
   runApp(const ClotheslyApp());
 }
 
@@ -71,8 +69,7 @@ class _MainShellState extends State<MainShell> {
       backgroundColor: AppColors.canvas,
       extendBody: true,
       resizeToAvoidBottomInset: false,
-      // One window for every tab, so the weather carries on while content changes.
-      body: FoggyWindow(
+      body: Showroom(
         child: AnimatedSwitcher(
           duration: Motion.of(context, Motion.base),
           // With no opaque page behind the text, the old tab must be gone before

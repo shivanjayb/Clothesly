@@ -1,13 +1,13 @@
 import 'package:flutter/cupertino.dart';
 
 import '../theme/app_theme.dart';
-import 'glass_controls.dart';
+import 'controls.dart';
 import 'ui.dart';
 
 enum NavTab { home, forecast, wardrobe, profile }
 
-/// Floating glass tab bar. The page bends as it passes behind, and a lens marks
-/// the selected tab: tap a tab, or slide the lens across (see [GlassSelector]).
+/// Floating white tab bar. A black pill marks the selected tab: tap a tab, or
+/// slide the pill across (see [PillSelector]).
 class ClotheslyBottomNav extends StatelessWidget {
   final NavTab activeTab;
   final ValueChanged<NavTab> onTap;
@@ -37,12 +37,12 @@ class ClotheslyBottomNav extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 440),
             child: SizedBox(
               height: 68,
-              child: GlassSelector(
+              child: PillSelector(
                 labels: [for (final item in _items) item.$4],
                 index: index,
                 inset: 5,
                 onChanged: (i) => onTap(_items[i].$1),
-                surface: (row) => Glass(blur: true, borderRadius: BorderRadius.circular(Radii.pill), child: row),
+                surface: (row) => Panel(floating: true, borderRadius: BorderRadius.circular(Radii.pill), child: row),
                 builder: (_, i, active) =>
                     _NavItem(icon: _items[i].$2, activeIcon: _items[i].$3, label: _items[i].$4, active: active),
               ),
@@ -69,7 +69,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = active ? AppColors.accent : AppColors.ink;
+    final color = active ? AppColors.onInk : AppColors.inkSecondary;
     return SizedBox(
       height: 58,
       child: Column(
@@ -80,10 +80,10 @@ class _NavItem extends StatelessWidget {
             duration: Motion.of(context, Motion.base),
             curve: active ? Motion.pop : Motion.out,
             builder: (_, t, icon) => Transform.translate(
-              offset: Offset(0, -1.5 * t),
-              child: Transform.scale(scale: 1 + 0.12 * t, child: icon),
+              offset: Offset(0, -t),
+              child: Transform.scale(scale: 1 + 0.06 * t, child: icon),
             ),
-            child: Icon(active ? activeIcon : icon, size: 23, color: color),
+            child: Icon(active ? activeIcon : icon, size: 21, color: color),
           ),
           const SizedBox(height: 3),
           AnimatedDefaultTextStyle(

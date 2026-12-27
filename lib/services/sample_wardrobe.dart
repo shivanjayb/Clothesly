@@ -11,7 +11,7 @@ SamplePiece _p(String name, String category, String garment, [String? colour, St
 final samplePieces = <SamplePiece>[
   _p('Classic White T-shirt', 'T-shirt - Minimalist', 'cotton t-shirt', 'White'),
   _p('Teal T-shirt', 'T-shirt - Casual', 'cotton t-shirt', 'Teal'),
-  _p('Navy Knit Sweater', 'Top - Minimalist', 'fine-knit jumper', 'Navy'),
+  _p('Navy Knit Sweater', 'Top - Minimalist', 'fine-knit sweater', 'Navy'),
   _p('Cream Hoodie', 'Hoodie - Casual', 'hoodie', 'Cream'),
   _p('Blue Jeans', 'Pants - Casual', 'blue jeans'),
   _p('White Sneakers', 'Shoes - Casual', 'white sneakers'),

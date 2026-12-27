@@ -5,7 +5,7 @@ import '../theme/app_theme.dart';
 import 'ui.dart';
 
 /// The coming hours on a line that rises and falls with the temperature, the
-/// weather hanging under each one.
+/// weather under each one.
 class HourLine extends StatelessWidget {
   final List<HourlyForecast> hours;
   final bool celsius;
@@ -25,55 +25,53 @@ class HourLine extends StatelessWidget {
     final points = [for (final (i, t) in temps.indexed) Offset(Space.sm + slot * (i + 0.5), y(t))];
     final height = Space.lg + label + _rise + 62 + scaler.scale(13 * 1.35) + Space.lg;
 
-    return ClipRRect(
+    return Panel(
       borderRadius: BorderRadius.circular(Radii.xl),
-      child: Glass(
-        borderRadius: BorderRadius.circular(Radii.xl),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: 1),
-            duration: Motion.of(context, const Duration(milliseconds: 1100)),
-            curve: Motion.out,
-            builder: (_, t, child) => CustomPaint(painter: _LinePainter(points, t), child: child),
-            child: SizedBox(
-              width: slot * hours.length + Space.lg,
-              height: height,
-              child: Stack(
-                children: [
-                  for (final (i, h) in hours.indexed)
-                    Positioned(
-                      left: points[i].dx - slot / 2,
-                      width: slot,
-                      top: 0,
-                      bottom: 0,
-                      child: Semantics(
-                        label: '${h.time}, ${formatTemp(h.temp, useCelsius: celsius)}, ${h.condition}',
-                        excludeSemantics: true,
-                        child: Stack(
-                          alignment: Alignment.topCenter,
-                          children: [
-                            Positioned(
-                              top: points[i].dy - label,
-                              child: Text(formatTemp(h.temp, useCelsius: celsius), style: AppText.numeric()),
-                            ),
-                            Positioned(
-                              top: points[i].dy + 24,
-                              child: Icon(weatherIcon(h.condition), size: 24, color: AppColors.ink),
-                            ),
-                            Positioned(
-                              bottom: Space.lg,
-                              child: Text(h.time,
-                                  style: AppText.footnote(
-                                      color: AppColors.ink, weight: i == 0 ? FontWeight.w700 : FontWeight.w500)),
-                            ),
-                          ],
-                        ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: Motion.of(context, const Duration(milliseconds: 1100)),
+          curve: Motion.out,
+          builder: (_, t, child) => CustomPaint(painter: _LinePainter(points, t), child: child),
+          child: SizedBox(
+            width: slot * hours.length + Space.lg,
+            height: height,
+            child: Stack(
+              children: [
+                for (final (i, h) in hours.indexed)
+                  Positioned(
+                    left: points[i].dx - slot / 2,
+                    width: slot,
+                    top: 0,
+                    bottom: 0,
+                    child: Semantics(
+                      label: '${h.time}, ${formatTemp(h.temp, useCelsius: celsius)}, ${h.condition}',
+                      excludeSemantics: true,
+                      child: Stack(
+                        alignment: Alignment.topCenter,
+                        children: [
+                          Positioned(
+                            top: points[i].dy - label,
+                            child: Text(formatTemp(h.temp, useCelsius: celsius), style: AppText.numeric()),
+                          ),
+                          Positioned(
+                            top: points[i].dy + 24,
+                            child: Icon(weatherIcon(h.condition), size: 24, color: AppColors.ink),
+                          ),
+                          Positioned(
+                            bottom: Space.lg,
+                            child: Text(h.time,
+                                style: AppText.footnote(
+                                    color: i == 0 ? AppColors.ink : AppColors.inkSecondary,
+                                    weight: i == 0 ? FontWeight.w700 : FontWeight.w500)),
+                          ),
+                        ],
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -103,17 +101,17 @@ class _LinePainter extends CustomPainter {
       metric.extractPath(0, metric.length * drawn),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
+        ..strokeWidth = 2.5
         ..strokeCap = StrokeCap.round
-        ..color = AppColors.rope,
+        ..color = AppColors.rail,
     );
     for (final (i, p) in points.indexed) {
       if (p.dx > size.width * drawn) continue;
       canvas
         ..drawLine(p, p + const Offset(0, 22), Paint()
           ..strokeWidth = 1.2
-          ..color = AppColors.rope.withValues(alpha: 0.6))
-        ..drawCircle(p, i == 0 ? 6 : 4, Paint()..color = i == 0 ? AppColors.marker : AppColors.rope);
+          ..color = AppColors.hairline)
+        ..drawCircle(p, i == 0 ? 6 : 4, Paint()..color = i == 0 ? AppColors.glow : AppColors.rail);
     }
   }
 

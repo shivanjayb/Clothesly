@@ -1,0 +1,129 @@
+"""Packs the renders for the app.
+
+    python pack.py CLOTHES MODEL ../../assets/showroom
+
+CLOTHES is what garments.py and room.py wrote, MODEL what worn.py wrote.
+
+Each kind of piece becomes one file: its turn as WebP pictures one after the
+other, cropped to what they show. `showroom.json` says where each one is and
+where it goes. Three layers per step: `cloth` (grey, dyed by the app), `hard`
+(hanger, buttons, zips) and `shadow` (what it throws on the wall, tiny).
+Layers for the model are called `on_<kind>`; only its body throws a shadow.
+"""
+import io, json, os, sys
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+from scipy import ndimage
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+
+def sizes():
+    """Picture sizes in metres, read without starting Blender."""
+    import re
+    text = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'garments.py')).read()
+    block = text[text.index('PIECES = {'):text.index('\n}\n', text.index('PIECES = {'))]
+    return {k: (float(w), float(h)) for k, w, h in re.findall(r"^    '(\w+)': dict\(.*?size=\(([\d.]+), ([\d.]+)\)", block, re.M)
+            } | {k: (float(w), float(h)) for k, w, h in re.findall(r"^    '(\w+)': dict\(body\(\(([\d.]+), ([\d.]+)\)", block, re.M)}
+
+
+def unpoked(im):
+    """Rubs out specks of the hanger's wood that show through the shoulders."""
+    a = np.asarray(im).copy()
+    spots, n = ndimage.label(a[..., 3] > 6)
+    for i, at in enumerate(ndimage.find_objects(spots), 1):
+        here = spots[at] == i
+        if here.sum() < 400:
+            r, _, b = (np.average(a[at][..., c][here], weights=a[at][..., 3][here]) for c in range(3))
+            if r - b > 30: a[at][..., 3][here] = 0
+    return Image.fromarray(a)
+
+
+def webp(im, q):
+    o = io.BytesIO(); im.save(o, 'WEBP', quality=q, method=6, alpha_quality=85); return o.getvalue()
+
+
+def model_sizes():
+    import re
+    text = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'worn.py')).read()
+    size = tuple(float(v) for v in re.search(r'^WIDE, TALL = ([\d.]+), ([\d.]+)', text, re.M).groups())
+    block = text[text.index('WORN = {'):text.index('\n}\n', text.index('WORN = {'))]
+    return {'on_' + k: size for k in re.findall(r"^    '(\w+)': dict\(", block, re.M)}
+
+
+def pack(clothes, model, out):
+    os.makedirs(out, exist_ok=True)
+    book = {}
+    for kind, size in (sizes() | model_sizes()).items():
+        src = model if kind.startswith('on_') else clothes
+        blob, steps = bytearray(), []
+        for i in range(24):
+            step = {}
+            alpha = None
+            for part in ('cloth', 'hard'):
+                f = os.path.join(src, f'{kind}_{part}_{i:02d}.png')
+                if not os.path.exists(f): continue
+                im = Image.open(f).convert('RGBA')
+                if part == 'hard' and kind[:3] != 'on_': im = unpoked(im)
+                full = im.size
+                a = im.getchannel('A')
+                alpha = a if alpha is None else Image.fromarray(np.maximum(np.asarray(alpha), np.asarray(a)))
+                box = a.point(lambda v: 255 if v > 6 else 0).getbbox()
+                if not box: continue
+                data = webp(im.crop(box), 80 if part == 'cloth' and kind[:3] != 'on_' else 84)
+                step[part] = [len(blob), len(data)] + [round(v / full[k % 2], 4) for k, v in enumerate(box)]
+                blob += data
+            if alpha is None: break
+            if kind.startswith('on_') and kind != 'on_body':
+                steps.append(step); continue
+            small = alpha.resize((round(size[0] * 90), round(size[1] * 90)), Image.LANCZOS)
+            pad = 12
+            wide = Image.new('L', (small.width + 2 * pad, small.height + 2 * pad)); wide.paste(small, (pad, pad))
+            wide = wide.filter(ImageFilter.GaussianBlur(4.5))
+            shade = Image.merge('RGBA', [Image.new('L', wide.size, v) for v in (58, 44, 34)] + [wide])
+            data = webp(shade, 40)
+            step['shadow'] = [len(blob), len(data), round(-pad / small.width, 4), round(-pad / small.height, 4), round(1 + pad / small.width, 4), round(1 + pad / small.height, 4)]
+            blob += data
+            steps.append(step)
+        if len(steps) < 24:
+            print('not finished:', kind, len(steps)); continue
+        open(os.path.join(out, kind + '.bin'), 'wb').write(blob)
+        book[kind] = {'size': size, 'steps': steps}
+        print(kind, len(blob) // 1024, 'KB')
+    json.dump({'rail': .035, 'pieces': book}, open(os.path.join(out, 'showroom.json'), 'w'), separators=(',', ':'))
+
+
+CANVAS = np.array([245, 242, 237.])
+
+
+def room(src, out):
+    f = os.path.join(src, 'room.png')
+    if not os.path.exists(f): return
+    soft = np.asarray(Image.open(f).convert('RGB')).astype(float)
+    h, w, _ = soft.shape
+    # The render is a touch grey: bring the lit wall up to the app's own white.
+    soft = np.clip(soft * (CANVAS / soft[h // 8:h // 3, w // 4:-w // 4].mean((0, 1))), 0, 255)
+    # Sunlight through a window with six panes, low from the left, falling at a slant.
+    big = Image.new('L', (w, h)); d = ImageDraw.Draw(big)
+    ox, oy, right, down = w * .30, h * .055, np.array([w * .44, h * .115]), np.array([w * -.03, h * .56])
+    at = lambda u, v: tuple(np.array([ox, oy]) + right * u + down * v)
+    for u0, u1 in ((0, .485), (.515, 1)):
+        for v0, v1 in ((0, .47), (.495, .735), (.76, 1)):
+            d.polygon([at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], fill=255)
+    sun = np.asarray(big.filter(ImageFilter.GaussianBlur(w * .016))).astype(float) / 255
+    floor = np.argmax(np.abs(np.diff(soft[:, w // 2].mean(1)[int(h * .85):]))) + int(h * .85)
+    sun[floor:] = 0
+    lit = soft * np.array([.972, .962, .95])
+    lit = lit + sun[..., None] * (np.array([255, 249, 236]) * (soft / CANVAS) - lit) * .75
+    # The floor melts into the page below it.
+    fade = np.clip((h * .998 - np.arange(h)) / (h * .06), 0, 1); fade = fade * fade * (3 - 2 * fade)
+    alpha = np.repeat((fade * 255)[:, None, None], w, 1)
+    grain = np.random.default_rng(1).normal(0, 1.1, (h, w, 1))                 # keeps the soft light from showing steps
+    for name, im in (('sun', lit + grain), ('soft', soft + grain)):
+        Image.fromarray(np.concatenate([np.clip(im, 0, 255), alpha], 2).astype('uint8'), 'RGBA').save(os.path.join(out, f'room_{name}.webp'), quality=90, method=6)
+
+
+if __name__ == '__main__':
+    os.makedirs(sys.argv[3], exist_ok=True)
+    room(sys.argv[1], sys.argv[3]); pack(*sys.argv[1:4])

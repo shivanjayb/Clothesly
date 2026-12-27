@@ -6,12 +6,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../main.dart';
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
+import '../services/style_profile.dart';
 import '../theme/app_theme.dart';
-import '../widgets/clothesline.dart';
-import '../widgets/foggy_window.dart';
 import '../widgets/links.dart';
 import '../widgets/motion.dart';
+import '../widgets/rail.dart';
+import '../widgets/showroom.dart';
 import '../widgets/ui.dart';
+import 'about_you_screen.dart';
 import 'create_account_screen.dart';
 import 'style_setup_screen.dart';
 
@@ -27,19 +29,27 @@ String? validateEmail(String email) {
 /// Replaces the whole stack with the app (works whether sign-in was the first
 /// screen or was opened from inside the app by a guest).
 ///
-/// Someone signed in who has no style yet is asked for their photos first.
+/// Someone signed in who has said nothing about themselves yet gets the
+/// questions first; without a style, just the photos.
 Future<void> goToApp(BuildContext context) async {
   final navigator = Navigator.of(context);
   void open(Widget screen) =>
       navigator.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => screen), (route) => false);
 
-  var ask = false;
+  void done(BuildContext _) => open(const MainShell());
+
   if (DatabaseService.isSignedIn) {
     try {
-      ask = !await DatabaseService().bringGuestStyle();
-    } catch (_) {} // offline: Today offers it later
+      final db = DatabaseService();
+      if (!await db.bringGuestStyle()) {
+        final profile = await db.getProfile();
+        return open(nothingAbout(AboutYou.fromRow(profile))
+            ? AboutYouScreen(profile: profile, onDone: done)
+            : StyleSetupScreen(onDone: done));
+      }
+    } catch (_) {} // offline: Today and Profile offer it later
   }
-  open(ask ? StyleSetupScreen(onDone: (_) => open(const MainShell())) : const MainShell());
+  open(const MainShell());
 }
 
 class SignInScreen extends StatefulWidget {
@@ -116,7 +126,7 @@ class _SignInScreenState extends State<SignInScreen> {
       backgroundColor: AppColors.canvas,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: AppTheme.systemBars,
-        child: FoggyWindow(
+        child: Showroom(
           child: ContentWidth(
           child: CustomScrollView(
             clipBehavior: Clip.none,
@@ -124,7 +134,9 @@ class _SignInScreenState extends State<SignInScreen> {
             slivers: [
               SliverToBoxAdapter(
                 child: AuthHero(
+                  eyebrow: 'Sign in',
                   headline: 'Dress for the weather you’ll actually get.',
+                  text: 'Get outfit picks for your forecast and your closet.',
                   leading: canGoBack
                       ? IconCircleButton(
                           icon: CupertinoIcons.chevron_back,
@@ -136,15 +148,11 @@ class _SignInScreenState extends State<SignInScreen> {
               ),
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.xxl, Space.xxl, Space.xxl, 0),
+                  padding: const EdgeInsets.fromLTRB(Space.xxl, Space.xxxl, Space.xxl, 0),
                   child: AutofillGroup(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Semantics(header: true, child: Text('Sign in', style: AppText.title1())),
-                        const SizedBox(height: Space.xs),
-                        Text('Get outfit picks for your forecast and your closet.', style: AppText.subhead()),
-                        const SizedBox(height: Space.xxl),
                         AppTextField(
                           label: 'Email',
                           controller: _emailCtrl,
@@ -190,17 +198,10 @@ class _SignInScreenState extends State<SignInScreen> {
                         ),
                         const SizedBox(height: Space.sm),
                         Center(
-                          child: Pressable(
-                            onTap: () => canGoBack ? Navigator.of(context).maybePop() : goToApp(context),
+                          child: TextLink(
+                            'Browse as a guest',
                             semanticLabel: 'Browse as a guest without saving',
-                            focusRadius: BorderRadius.circular(Radii.pill),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 44),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.md),
-                                child: Text('Browse as a guest', style: AppText.subhead(weight: FontWeight.w600)),
-                              ),
-                            ),
+                            onTap: () => canGoBack ? Navigator.of(context).maybePop() : goToApp(context),
                           ),
                         ),
                         const SizedBox(height: Space.lg),
@@ -220,30 +221,47 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 }
 
-/// The wordmark pegged to a clothesline, then a headline on the glass. Shared
-/// by sign-in and sign-up.
+/// The wordmark hanging in the showroom, then what the page is for. Shared by
+/// sign-in and sign-up.
 class AuthHero extends StatelessWidget {
   final String headline;
+  final String? eyebrow, text;
   final Widget? leading;
 
-  const AuthHero({super.key, required this.headline, this.leading});
+  const AuthHero({super.key, required this.headline, this.eyebrow, this.text, this.leading});
 
   @override
   Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(height: MediaQuery.paddingOf(context).top + Space.md),
-        if (leading != null)
-          Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: leading)
-        else
-          const SizedBox(height: Space.xxl),
-        const SizedBox(height: Space.md),
-        const HangingWordmark(),
-        const SizedBox(height: Space.xxl),
+        RoomStage(
+          height: top + 256,
+          child: Stack(
+            children: [
+              Positioned(left: 0, right: 0, top: top + 72, child: const HangingWordmark()),
+              if (leading != null) Positioned(left: Space.gutter, top: top + Space.md, child: leading!),
+            ],
+          ),
+        ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.xxl),
-          child: RevealWords(headline, style: AppText.display()),
+          padding: const EdgeInsets.fromLTRB(Space.xxl, Space.lg, Space.xxl, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (eyebrow != null) ...[
+                Text(eyebrow!.toUpperCase(), style: AppText.eyebrow()),
+                const SizedBox(height: Space.sm),
+              ],
+              RevealWords(headline, key: ValueKey(headline), style: large ? AppText.title2() : AppText.display()),
+              if (text != null) ...[
+                const SizedBox(height: Space.sm),
+                Text(text!, style: AppText.body(color: AppColors.inkSecondary)),
+              ],
+            ],
+          ),
         ),
       ],
     );

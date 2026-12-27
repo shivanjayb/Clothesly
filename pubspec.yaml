@@ -33,13 +33,20 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  shaders:
-    - shaders/foggy_glass.frag
-    - shaders/liquid_glass.frag
   assets:
     - assets/fonts/OFL.txt
     - assets/photos.json
+    - assets/showroom/
   fonts:
-    - family: Rubik
+    - family: Hanken Grotesk
       fonts:
-        - asset: assets/fonts/Rubik.ttf
+        - asset: assets/fonts/HankenGrotesk-400.ttf
+          weight: 400
+        - asset: assets/fonts/HankenGrotesk-500.ttf
+          weight: 500
+        - asset: assets/fonts/HankenGrotesk-600.ttf
+          weight: 600
+        - asset: assets/fonts/HankenGrotesk-700.ttf
+          weight: 700
+        - asset: assets/fonts/HankenGrotesk-800.ttf
+          weight: 800

@@ -1,0 +1,150 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shivanjay/services/database_service.dart';
+import 'package:shivanjay/services/style_profile.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// A database with one profile and one piece of clothing in it.
+class _Server {
+  Map<String, dynamic>? profile = {'id': 'me', 'full_name': 'Account Name', 'gender': null};
+  final clothes = <Map<String, dynamic>>[
+    {'id': 'a', 'name': 'White Shirt', 'category': 'Top - Casual', 'favorite': true},
+    {'id': 'b', 'name': 'Jeans', 'category': 'Pants - Casual'}, // saved before favorites existed
+  ];
+  final looks = <Map<String, dynamic>>[];
+
+  Future<http.Response> answer(http.Request request) async {
+    http.Response json(Object? body, [int status = 200]) =>
+        http.Response(jsonEncode(body), status, request: request, headers: {'content-type': 'application/json'});
+    final body = request.body.isEmpty ? null : jsonDecode(request.body);
+    final id = request.url.queryParameters['id']?.replaceFirst('eq.', '');
+    switch ((request.method, request.url.pathSegments.last)) {
+      case ('GET', 'profiles'):
+        return json([?profile]);
+      case ('PATCH', 'profiles'):
+        if (profile == null) return json([]);
+        profile!.addAll((body as Map).cast());
+        return json([{'id': 'me'}]);
+      case ('GET', 'clothes'):
+        return json(clothes);
+      case ('PATCH', 'clothes'):
+        final hit = clothes.where((c) => c['id'] == id).toList();
+        for (final c in hit) {
+          c.addAll((body as Map).cast());
+        }
+        return json([for (final c in hit) {'id': c['id']}]);
+      case ('POST', 'saved_looks'):
+        looks.insert(0, {...(body as Map).cast(), 'id': 'look${looks.length}', 'created_at': '2026-12-26T10:00:00+00:00'});
+        return request.headers['accept']!.contains('object') ? json(looks.first, 201) : json([looks.first], 201);
+      case ('GET', 'saved_looks'):
+        return json(looks);
+      case ('DELETE', 'saved_looks'):
+        final gone = looks.where((l) => l['id'] == id).toList();
+        looks.removeWhere(gone.contains);
+        return json([for (final l in gone) {'id': l['id']}]);
+    }
+    return http.Response('', 204, request: request); // signing out
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late _Server server;
+  final db = DatabaseService();
+
+  setUpAll(() {
+    SharedPreferences.setMockInitialValues({});
+    return Supabase.initialize(
+      url: 'https://example.supabase.co',
+      anonKey: 'key',
+      httpClient: MockClient((request) => server.answer(request)),
+      authOptions: const FlutterAuthClientOptions(localStorage: EmptyLocalStorage(), detectSessionInUri: false, autoRefreshToken: false),
+    );
+  });
+
+  Future<void> signIn() async {
+    final expires = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+    String part(Object o) => base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
+    await Supabase.instance.client.auth.recoverSession(jsonEncode({
+      'access_token': '${part({'alg': 'HS256', 'typ': 'JWT'})}.${part({'sub': 'me', 'exp': expires})}.x',
+      'refresh_token': 'r', 'token_type': 'bearer', 'expires_in': 3600, 'expires_at': expires, //
+      'user': {
+        'id': 'me', 'aud': 'authenticated', 'email': 'me@example.com', 'created_at': '2026-01-01T00:00:00Z',
+        'app_metadata': <String, Object>{}, 'user_metadata': <String, Object>{}, //
+      },
+    }));
+  }
+
+  setUp(() => server = _Server());
+  tearDown(() => Supabase.instance.client.auth.signOut());
+
+  const details = AboutYou(name: 'Guest Name', age: 30, gender: Gender.woman, job: 'Teacher', heightCm: 165);
+
+  test('details are saved and read back, and clearing works', () async {
+    await signIn();
+    await db.saveAbout(details);
+    expect((await db.getAbout()).toRow(), details.toRow());
+    expect(server.profile!['birth_year'], DateTime.now().year - 30);
+    await db.saveAbout(const AboutYou());
+    expect((await db.getAbout()).isEmpty, isTrue);
+  });
+
+  test('a save that stored nothing throws', () async {
+    await signIn();
+    server.profile = null;
+    await expectLater(db.saveAbout(details), throwsStateError);
+    await expectLater(db.setFavorite('gone', true), throwsStateError);
+    await expectLater(db.deleteLook('gone'), throwsStateError);
+  });
+
+  test("a guest's style and details move in without replacing the account's own", () async {
+    await db.saveAbout(details);
+    await db.saveStyle(const StyleProfile(body: BodyShape.oval));
+    expect((await db.getAbout()).job, 'Teacher');
+    await signIn();
+    expect(await db.bringGuestStyle(), isTrue);
+    final about = await db.getAbout();
+    expect((about.name, about.gender, about.job, about.age), ('Account Name', Gender.woman, 'Teacher', 30));
+    expect((await db.getStyle())!.body, BodyShape.oval);
+    // And they don't follow the next person who signs in on this phone.
+    await Supabase.instance.client.auth.signOut();
+    expect((await db.getAbout()).isEmpty, isTrue);
+  });
+
+  test('details move in even when the account already has a style', () async {
+    await db.saveAbout(details);
+    await signIn();
+    server.profile!.addAll(const StyleProfile(body: BodyShape.rectangle, wears: Wears.menswear).toRow());
+    expect(await db.bringGuestStyle(), isTrue);
+    expect((await db.getStyle())!.body, BodyShape.rectangle);
+    expect((await db.getAbout()).job, 'Teacher');
+  });
+
+  test('every piece says whether it is a favorite', () async {
+    await signIn();
+    expect((await db.getClothes()).map((c) => c['favorite']), [true, false]);
+    await db.setFavorite('b', true);
+    expect((await db.getClothes()).map((c) => c['favorite']), [true, true]);
+  });
+
+  test('a look keeps its own copy of each piece', () async {
+    await signIn();
+    final saved = await db.saveLook(name: ' Monday ', occasion: 'office', pieces: await db.getClothes());
+    expect((saved.name, saved.occasion, saved.pieces.length), ('Monday', 'office', 2));
+    expect(saved.pieces.first.keys, ['id', 'name', 'category', 'image_url', 'image_credit', 'image_source']);
+    expect((await db.getLooks()).single.id, saved.id);
+    await db.deleteLook(saved.id);
+    expect(await db.getLooks(), isEmpty);
+  });
+
+  test('guests have no looks, and are told to sign in to save', () async {
+    expect(await db.getLooks(), isEmpty);
+    await expectLater(db.saveLook(name: 'x', pieces: const []), throwsA(isA<NotSignedInException>()));
+    await expectLater(db.setFavorite('a', true), throwsA(isA<NotSignedInException>()));
+    await expectLater(db.deleteLook('a'), throwsA(isA<NotSignedInException>()));
+  });
+}

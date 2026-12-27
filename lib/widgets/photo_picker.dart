@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../services/photo_analysis.dart' show PhotoProblem;
-import 'glass_controls.dart';
+import 'controls.dart';
 
 /// Asks for the camera or the photo library and returns the photo, or null when
 /// the person changes their mind. [message] is the advice above the choices.
@@ -23,8 +23,8 @@ Future<Uint8List?> pickPhoto(
     context,
     message: message,
     actions: const [
-      GlassAction('Take a photo', ImageSource.camera),
-      GlassAction('Choose from your photos', ImageSource.gallery),
+      AlertAction('Take a photo', ImageSource.camera),
+      AlertAction('Choose from your photos', ImageSource.gallery),
     ],
   );
   if (source == null) return null;

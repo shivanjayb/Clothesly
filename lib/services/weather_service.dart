@@ -62,6 +62,17 @@ class WeatherData {
     HourlyForecast(time: 'Now', temp: temp, condition: condition),
     ...hourly.skip(1),
   ];
+
+  /// The coldest and warmest forecast hours still to come today, or null late
+  /// in the evening. Someone leaving now is dressed for these too.
+  ({HourlyForecast coldest, HourlyForecast warmest})? get laterToday {
+    final ahead = hourly.skip(1).takeWhile((h) => h.time != '12 AM').toList();
+    if (ahead.isEmpty) return null;
+    return (
+      coldest: ahead.reduce((a, b) => b.temp < a.temp ? b : a),
+      warmest: ahead.reduce((a, b) => b.temp > a.temp ? b : a),
+    );
+  }
 }
 
 class WeatherService {

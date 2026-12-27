@@ -36,16 +36,69 @@ class SampleBackend extends HttpOverrides {
 
   static final _profile = <String, Object?>{
     'id': 'sample', 'full_name': 'Sam Rivera', 'temp_sensitivity': 0.5, 'temp_unit': 'Celsius', 'location': 'Portland',
-    'face_shape': 'oval', 'skin_depth': 'brown', 'undertone': 'warm', 'body_shape': 'rectangle', 'wears': 'menswear', //
+    'face_shape': 'oval', 'skin_depth': 'brown', 'undertone': 'warm', 'body_shape': 'rectangle', 'wears': 'menswear',
+    'birth_year': 1998, 'gender': 'man', 'ethnicity': 'South Asian', 'job': 'Architect', 'height_cm': 178, 'weight_kg': 74.5, //
   };
+  static Map<String, Object?> get profile => _profile;
+
   static final _clothes = <Map<String, Object?>>[
     for (final (i, (name, category)) in const [
       ('Burgundy Sweater', 'Hoodie - Casual'), ('White Tee', 'T-shirt - Casual'), ('Green Overshirt', 'Top - Casual'),
       ('Navy Rain Jacket', 'Outerwear - Casual'), ('Khaki Chinos', 'Pants - Casual'), ('Denim Shorts', 'Pants - Casual'),
-      ('Brown Boots', 'Shoes - Casual'), ('Yellow Umbrella', 'Accessory'), ('Orange Beanie', 'Accessory'), //
+      ('Brown Boots', 'Shoes - Casual'), ('Yellow Umbrella', 'Accessory'), ('Orange Beanie', 'Accessory'),
+      ('Gray Hoodie', 'Hoodie - Casual'), ('Blue Oxford Shirt', 'Top - Formal'), ('Black Trousers', 'Pants - Formal'),
+      ('White Sneakers', 'Shoes - Casual'), ('Navy Tee', 'T-shirt - Casual'), //
     ].indexed)
-      {'id': 's$i', 'user_id': 'sample', 'name': name, 'category': category, 'image_url': null},
+      {
+        'id': 's$i', 'user_id': 'sample', 'name': name, 'category': category, 'image_url': null, 'weather_tags': <String>[],
+        'favorite': i == 0, 'created_at': '2026-01-01T00:00:00Z', //
+      },
   ];
+  static List<Map<String, Object?>> get clothes => _clothes;
+
+  /// Outfits kept so far, newest first.
+  static final looks = <Map<String, Object?>>[];
+  static int _added = 0;
+
+  /// One request to a table, answered the way the real one does: the rows it
+  /// read, added, changed or removed.
+  static List<Map<String, Object?>> _rows(HttpRequest request, String body, List<Map<String, Object?>> table) {
+    final id = request.uri.queryParameters['id']?.substring(3); // "eq.s1"
+    final found = [for (final row in table) if (id == null || row['id'] == id) row];
+    if (request.method == 'GET') return found;
+    if (request.method == 'DELETE') {
+      if (id == null) throw const FormatException('would remove every row');
+      table.removeWhere(found.contains);
+      return found;
+    }
+    final sent = jsonDecode(body);
+    final rows = [for (final row in sent is List ? sent : [sent]) (row as Map).cast<String, Object?>()];
+    if (request.method == 'PATCH') {
+      if (id == null) throw const FormatException('would change every row');
+      for (final row in found) {
+        row.addAll(rows.single);
+      }
+      return found;
+    }
+    final added = [
+      for (final row in rows)
+        {
+          'id': 'n${++_added}', 'user_id': 'sample', 'created_at': DateTime.now().toUtc().toIso8601String(),
+          if (table == _clothes) 'favorite': false,
+          ...row, //
+        },
+    ];
+    table.insertAll(0, added);
+    return added;
+  }
+
+  /// The database refuses these too.
+  static bool _isLook(Map<String, Object?> look) =>
+      look['name'].toString().length <= 80 &&
+      (look['name'] as String).isNotEmpty &&
+      (look['occasion'] ?? '').toString().length <= 40 &&
+      (look['pieces'] as List).isNotEmpty &&
+      (look['pieces'] as List).length <= 12;
 
   static List<Object> _is(String v) => [{'value': v}];
   static Map<String, Object> _weather(String city) => {
@@ -114,6 +167,7 @@ class SampleBackend extends HttpOverrides {
     if (path.contains('/storage/v1/object/') && !photoList && !photoRemoval) return _photo(request, path, bytes);
     final body = utf8.decode(bytes);
     Object reply = const <Object>[];
+    var status = host == 'images.unsplash.com' ? HttpStatus.notFound : HttpStatus.ok;
     if (photoList) {
       final folder = '${(jsonDecode(body) as Map)['prefix']}/';
       reply = [for (final p in photos.keys) if (p.startsWith(folder)) {'name': p.substring(folder.length), 'id': p}];
@@ -138,18 +192,26 @@ class SampleBackend extends HttpOverrides {
         reply = [{'id': 'sample'}]; // the app asks which rows it changed
       }
     } else if (path.endsWith('/clothes')) {
-      final change = request.method == 'GET' ? null : (body.isEmpty ? {} : jsonDecode(body) as Map).cast<String, Object?>();
-      if (request.method == 'POST') _clothes.insert(0, {'id': 'n${_clothes.length}', ...change!});
-      if (request.method == 'PATCH') {
-        final id = request.uri.queryParameters['id']!.substring(3); // "eq.s1"
-        _clothes.firstWhere((c) => c['id'] == id).addAll(change!);
-        reply = [{'id': id}];
+      reply = _rows(request, body, _clothes);
+    } else if (path.endsWith('/saved_looks')) {
+      if (request.method == 'POST' && !_isLook((jsonDecode(body) as Map).cast())) {
+        status = HttpStatus.badRequest;
+        reply = {'code': '23514', 'message': 'that is not a look'};
       } else {
-        reply = _clothes;
+        reply = _rows(request, body, looks);
+      }
+    }
+    // Asking for a single row gets that row, not a list of one.
+    if (reply is List && (request.headers.value('accept') ?? '').contains('vnd.pgrst.object')) {
+      if (reply.length == 1) {
+        reply = reply.single as Object;
+      } else {
+        status = HttpStatus.notAcceptable;
+        reply = {'code': 'PGRST116', 'message': 'not one row', 'details': 'The result contains ${reply.length} rows'};
       }
     }
     request.response
-      ..statusCode = host == 'images.unsplash.com' ? HttpStatus.notFound : HttpStatus.ok
+      ..statusCode = status
       ..headers.contentType = ContentType.json
       ..write(jsonEncode(reply));
     await request.response.close();

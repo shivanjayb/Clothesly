@@ -28,18 +28,20 @@ class WhyTiles extends StatelessWidget {
       if (weather.uv case final uv?) _uv(uv),
       if (weather.aqi case final aqi?) _air(aqi),
     ];
+    // Large text needs the whole width for a figure.
+    final across = MediaQuery.textScalerOf(context).scale(10) > 14 ? 1 : 2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _FeelsTile(weather: weather, feels: feels, celsius: celsius),
-        for (var i = 0; i < tiles.length; i += 2) ...[
+        for (var i = 0; i < tiles.length; i += across) ...[
           const SizedBox(height: Space.md),
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: tiles[i]),
-                if (i + 1 < tiles.length) ...[
+                if (across == 2 && i + 1 < tiles.length) ...[
                   const SizedBox(width: Space.md),
                   Expanded(child: tiles[i + 1]),
                 ],
@@ -85,29 +87,26 @@ class _Tile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(Radii.lg),
-          child: Glass(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: _tileHeight),
-              child: Stack(
-                children: [
-                  if (behind != null) Positioned.fill(child: ExcludeSemantics(child: behind!)),
-                  Padding(
-                    padding: const EdgeInsets.all(Space.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: AppText.footnote(color: AppColors.ink, weight: FontWeight.w500)),
-                        const SizedBox(height: Space.xs),
-                        value,
-                        const SizedBox(height: Space.lg),
-                        Text(note, style: AppText.footnote(color: AppColors.ink)),
-                      ],
-                    ),
+        child: Panel(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: _tileHeight),
+            child: Stack(
+              children: [
+                if (behind != null) Positioned.fill(child: ExcludeSemantics(child: behind!)),
+                Padding(
+                  padding: const EdgeInsets.all(Space.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: AppText.footnote(weight: FontWeight.w600)),
+                      const SizedBox(height: Space.xs),
+                      value,
+                      const SizedBox(height: Space.lg),
+                      Text(note, style: AppText.footnote(color: AppColors.ink)),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -199,7 +198,7 @@ class _WindTile extends StatelessWidget {
           format: (v) => '${v.round()} ${metric ? 'km/h' : 'mph'}',
           style: AppText.figure(),
         ),
-        note: kmh < 8 ? 'Barely moves the line' : (kmh < 25 ? 'Enough to stir the line' : 'Hold on to your hat'),
+        note: kmh < 8 ? 'Barely a breeze' : (kmh < 25 ? 'Enough to open a loose jacket' : 'Hold on to your hat'),
         behind: _Loop((t) => _WindPainter(t, (kmh / 45).clamp(0.05, 1))),
       );
 }
@@ -225,7 +224,7 @@ class _WindPainter extends CustomPainter {
       for (var d = 6.0; d <= length; d += 6) {
         path.lineTo(head + d, y + 4 * sin((head + d) * 0.03 + i));
       }
-      canvas.drawPath(path, paint..color = AppColors.ink.withValues(alpha: 0.10 + 0.03 * i));
+      canvas.drawPath(path, paint..color = AppColors.ink.withValues(alpha: 0.05 + 0.02 * i));
     }
   }
 
@@ -255,7 +254,7 @@ class _FeelsTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(own || air ? 'Dressed for' : 'Dressed for, right now',
-                style: AppText.footnote(color: AppColors.ink, weight: FontWeight.w500)),
+                style: AppText.footnote(weight: FontWeight.w600)),
             const SizedBox(height: Space.xs),
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -324,14 +323,14 @@ class _ScalePainter extends CustomPainter {
       final near = (1 - (t - at).abs() * 9).clamp(0.0, 1.0); // ticks swell around you
       final half = (today ? 7.0 : 4.0) + 6 * near;
       paint.color = today
-          ? Color.lerp(AppColors.cold, AppColors.warm, (t - from!) / max(0.01, to! - from!))!
-          : AppColors.ink.withValues(alpha: 0.45);
+          ? Color.lerp(AppColors.coldGlow, AppColors.warmGlow, (t - from!) / max(0.01, to! - from!))!
+          : AppColors.ink.withValues(alpha: 0.2);
       final x = 2 + t * (size.width - 4);
       canvas.drawLine(Offset(x, mid - half), Offset(x, mid + half), paint);
     }
     double px(double t) => 2 + t * (size.width - 4);
     canvas
-      ..drawCircle(Offset(px(outside), mid), 5, Paint()..color = AppColors.canvas)
+      ..drawCircle(Offset(px(outside), mid), 5, Paint()..color = AppColors.surface)
       ..drawCircle(
           Offset(px(outside), mid),
           5,
@@ -345,7 +344,7 @@ class _ScalePainter extends CustomPainter {
           Paint()
             ..strokeWidth = 4
             ..strokeCap = StrokeCap.round
-            ..color = AppColors.marker);
+            ..color = AppColors.glow);
   }
 
   @override

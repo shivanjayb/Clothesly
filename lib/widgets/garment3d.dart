@@ -1,0 +1,530 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart' show rootBundle;
+
+import '../services/catalog.dart';
+import '../theme/app_theme.dart';
+import 'garment.dart';
+
+// Whole words, because "herringbone" has a ring in it and "baggy" a bag.
+final _small = RegExp(r'\b(umbrella|mask|sunglass(es)?|belt|\w*watch|\w*bag|tie(?!-dye)|jewel\w*|(ear)?ring|necklace|glove|sock|beanie|waistcoat)s?\b');
+final _cap = RegExp(r'\bcap\b(?! sleeve)');
+final _shoe = RegExp(r'sneaker|shoe|\bboots?\b|loafer|heel|sandal');
+final _padded = RegExp(r'puffer|quilted|parka|(?<!button[- ])\bdown\b');
+
+/// The garments there are 3D models of. Each was modelled for this app
+/// (`tool/showroom`) and photographed all the way round in grey, so it can be
+/// dyed the colour of the piece it stands for.
+enum GarmentModel {
+  tee, polo, shirt, sweater, hoodie, jacket, zipup, denim, blazer, coat, dress, kurta, trousers, shorts, saree, scarf,
+  sneaker, cap; //
+
+  /// The model for a piece, by what it is called; null when none is like it.
+  static GarmentModel? of(String name, String type) {
+    final n = name.toLowerCase();
+    final all = '$n ${type.toLowerCase()}';
+    bool has(String words) => words.split(' ').any(n.contains);
+    if (_small.hasMatch(n)) return null;
+    if (has('scarf shawl stole dupatta')) return scarf;
+    if (has('saree sari')) return saree;
+    if (n.contains('baseball') || _cap.hasMatch(n)) return cap;
+    if (type == 'Shoes' || _shoe.hasMatch(n)) {
+      return has('sneaker running trainer canvas') || n.trim() == 'shoes' ? sneaker : null;
+    }
+    if (has('kurta sherwani kameez salwar anarkali thobe kaftan jubba agbada')) return kurta;
+    if (type == 'Dress' || has('dress gown') && !has('shirt')) return dress;
+    if (type == 'Pants' || has('trouser jeans chino pants shorts jogger tights legging')) {
+      return has('shorts') ? shorts : trousers;
+    }
+    if (has('coat trench')) return coat;
+    if (has('blazer') || has('suit') && !has('track')) return blazer;
+    if (has('denim') && has('jacket')) return denim;
+    if (_padded.hasMatch(n)) return jacket;
+    if (type == 'Outerwear' || has('bomber jacket fleece windbreaker')) return zipup;
+    if (type == 'Hoodie' || has('hoodie sweatshirt')) return hoodie;
+    if (has('jumper sweater knit cardigan thermal pullover turtleneck')) return sweater;
+    if (has('polo')) return polo;
+    if (all.contains('t-shirt') || has('tee tank')) return tee;
+    if (type == 'Top' || has('shirt blouse')) return shirt;
+    return null;
+  }
+
+  /// Stands on a shelf instead of hanging.
+  bool get stands => this == sneaker || this == cap;
+}
+
+// ─── The pictures ─────────────────────────────────────────────────────────────
+
+const _steps = 24;
+
+class _Layer {
+  final int at, length;
+  final Rect box; // where it goes, as a part of the whole picture
+  const _Layer(this.at, this.length, this.box);
+}
+
+class _Turn {
+  final Size size; // of the whole picture, in metres
+  final List<Map<String, _Layer>> steps;
+  Uint8List? bytes;
+  _Turn(this.size, this.steps);
+}
+
+typedef _Key = (String kind, int step, String layer, bool small);
+
+/// Every model's pictures: read when first asked for, decoded one at a time,
+/// and let go again when they haven't been looked at for a while.
+class _Models extends ChangeNotifier {
+  static final it = _Models();
+  static const _budget = 72 * 1024 * 1024;
+
+  Map<String, _Turn>? _kinds;
+  Future<void>? _reading;
+  final _files = <String, Future<void>>{};
+  final _ready = <_Key, ui.Image>{}; // oldest use first
+  final _waiting = <_Key>[];
+  final _failed = <_Key>{};
+  int _busy = 0, _held = 0;
+
+  _Turn? turn(String kind) {
+    _reading ??= _read();
+    return _kinds?[kind];
+  }
+
+  Future<void> _read() async {
+    final book = jsonDecode(await rootBundle.loadString('assets/showroom/showroom.json')) as Map<String, dynamic>;
+    double d(Object? v) => (v as num).toDouble();
+    _kinds = {
+      for (final MapEntry(:key, :value) in (book['pieces'] as Map<String, dynamic>).entries)
+        key: _Turn(Size(d(value['size'][0]), d(value['size'][1])), [
+          for (final step in value['steps'] as List)
+            {
+              for (final MapEntry(key: layer, value: List l) in (step as Map<String, dynamic>).entries)
+                layer: _Layer(l[0] as int, l[1] as int, Rect.fromLTRB(d(l[2]), d(l[3]), d(l[4]), d(l[5]))),
+            },
+        ]),
+    };
+    notifyListeners();
+  }
+
+  ui.Image? image(_Key key) {
+    final image = _ready.remove(key);
+    if (image != null) _ready[key] = image;
+    return image;
+  }
+
+  void want(_Key key, {bool now = true}) {
+    if (_ready.containsKey(key) || _failed.contains(key)) return;
+    final at = _waiting.indexOf(key);
+    if (at >= 0 && !now) return;
+    if (at >= 0) _waiting.removeAt(at);
+    now ? _waiting.insert(0, key) : _waiting.add(key);
+    scheduleMicrotask(_next);
+  }
+
+  void _next() {
+    while (_busy < 3 && _waiting.isNotEmpty) {
+      final key = _waiting.removeAt(0);
+      if (_ready.containsKey(key)) continue;
+      _busy++;
+      _decode(key).catchError((Object e) {
+        assert(() {
+          debugPrint('No picture of $key: $e');
+          return true;
+        }());
+        return _failed.add(key);
+      }).whenComplete(() {
+        _busy--;
+        _next();
+      });
+    }
+  }
+
+  Future<bool> _decode(_Key key) async {
+    final (kind, step, layer, small) = key;
+    final turn = _kinds![kind]!;
+    if (turn.bytes == null) {
+      await (_files[kind] ??= rootBundle.load('assets/showroom/$kind.bin').then((d) => turn.bytes = Uint8List.sublistView(d)));
+    }
+    final l = turn.steps[step][layer]!;
+    final buffer = await ui.ImmutableBuffer.fromUint8List(Uint8List.sublistView(turn.bytes!, l.at, l.at + l.length));
+    // This also lets go of the buffer. Works the same in a browser, where
+    // ImageDescriptor can't tell the size.
+    final codec = await ui.instantiateImageCodecWithSize(
+      buffer,
+      getTargetSize: (w, h) => ui.TargetImageSize(width: small ? max(1, w ~/ 2) : null),
+    );
+    final image = (await codec.getNextFrame()).image;
+    codec.dispose();
+    _ready[key] = image;
+    _held += image.width * image.height * 4;
+    while (_held > _budget && _ready.length > 40) {
+      final old = _ready.remove(_ready.keys.first)!;
+      _held -= old.width * old.height * 4;
+      old.dispose();
+    }
+    notifyListeners();
+    return true;
+  }
+}
+
+/// One model to draw: its pictures and its colour.
+typedef _Part = ({String kind, Color? dye});
+
+class _ModelPainter extends CustomPainter {
+  final List<_Part> parts;
+  final ValueListenable<double>? turn;
+  final double angle, ratio;
+  final bool worn; // stands on the floor instead of hanging
+
+  _ModelPainter(this.parts, {this.turn, this.angle = 0, required this.ratio, this.worn = false})
+      : super(repaint: Listenable.merge([_Models.it, turn]));
+
+  /// Grey cloth lit by the photo, in the piece's colour, with a little sheen so
+  /// that folds still show on black.
+  static ColorFilter dyed(Color c) {
+    double k(double v) => v * 1.10 + 0.035;
+    return ColorFilter.matrix([k(c.r), 0, 0, 0, 0, 0, k(c.g), 0, 0, 0, 0, 0, k(c.b), 0, 0, 0, 0, 0, 1, 0]);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final models = _Models.it;
+    final whole = models.turn(parts.first.kind)?.size;
+    if (whole == null) return;
+    final scale = min(size.width / whole.width, (size.height - (worn ? 0 : 4)) / whole.height);
+    final hung = !worn && !_standing;
+    final top = hung
+        ? GarmentView.hook - _hookDown * scale
+        : worn
+            ? size.height - whole.height * scale
+            : (size.height - whole.height * scale) / 2;
+    final frame = Rect.fromLTWH((size.width - whole.width * scale) / 2, top, whole.width * scale, whole.height * scale);
+    final small = scale * ratio < 420; // pixels to the metre; the pictures have 560 to 800
+
+    final at = ((turn?.value ?? angle) / (2 * pi) * _steps) % _steps;
+    final near = at.round() % _steps, low = at.floor() % _steps, high = (low + 1) % _steps, t = at - at.floorToDouble();
+    final paint = Paint()
+      ..filterQuality = FilterQuality.medium
+      ..isAntiAlias = true;
+
+    if (worn) {
+      final ground = Rect.fromCenter(
+          center: Offset(frame.center.dx, frame.bottom - frame.height * 0.022), width: frame.width * 0.62, height: frame.height * 0.035);
+      canvas.drawOval(ground, Paint()..color = AppColors.shadowDeep..maskFilter = MaskFilter.blur(BlurStyle.normal, frame.width * 0.035));
+    }
+    for (final part in parts) {
+      final pictures = models.turn(part.kind);
+      if (pictures == null) continue;
+      for (final layer in const ['shadow', 'cloth', 'hard']) {
+        if (!pictures.steps[near].containsKey(layer)) continue;
+        // The nearest picture that is ready stands in until the right one is.
+        ui.Image? image;
+        var step = near;
+        for (var d = 0; d <= _steps ~/ 2 && image == null; d++) {
+          for (final s in {(near + d) % _steps, (near - d) % _steps}) {
+            image = models.image((part.kind, s, layer, small));
+            if (image != null) {
+              step = s;
+              break;
+            }
+          }
+        }
+        models.want((part.kind, near, layer, small));
+        if (turn != null) {
+          for (final d in const [1, -1, 2, -2]) {
+            final s = (near + d) % _steps;
+            if (pictures.steps[s].containsKey(layer)) models.want((part.kind, s, layer, small), now: false);
+          }
+        }
+        if (image == null) continue;
+        // Between two pictures the outline moves on, so the turn doesn't tick.
+        final a = pictures.steps[low][layer], b = pictures.steps[high][layer];
+        final box = step == near && a != null && b != null ? Rect.lerp(a.box, b.box, t)! : pictures.steps[step][layer]!.box;
+        var to = Rect.fromLTRB(
+          frame.left + box.left * frame.width, frame.top + box.top * frame.height, //
+          frame.left + box.right * frame.width, frame.top + box.bottom * frame.height,
+        );
+        if (layer == 'shadow') to = to.translate(frame.width * 0.045, frame.width * 0.055);
+        paint
+          ..colorFilter = layer == 'cloth' && part.dye != null ? dyed(part.dye!) : null
+          ..color = Color.fromRGBO(0, 0, 0, layer == 'shadow' ? 0.34 : 1);
+        canvas.drawImageRect(image, Offset.zero & Size(image.width.toDouble(), image.height.toDouble()), to, paint);
+      }
+    }
+  }
+
+  bool get _standing => parts.first.kind == 'sneaker' || parts.first.kind == 'cap';
+
+  /// How far down the picture the hook goes round the rail, in metres.
+  static const _hookDown = 0.057;
+
+  @override
+  bool shouldRepaint(_ModelPainter old) =>
+      !listEquals(old.parts, parts) || old.turn != turn || old.angle != angle || old.ratio != ratio;
+}
+
+/// A thin shelf on two wires, for things that don't hang.
+class _ShelfPainter extends CustomPainter {
+  final double base; // where things stand, as a part of the height
+  const _ShelfPainter(this.base);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final y = size.height * base, w = min(size.width * 0.94, size.height * 1.5);
+    final left = (size.width - w) / 2;
+    final board = RRect.fromRectAndRadius(Rect.fromLTWH(left, y, w, 7), const Radius.circular(2));
+    final wire = Paint()
+      ..color = AppColors.railLight
+      ..strokeWidth = 1.2;
+    for (final x in [left + 10, left + w - 10]) {
+      canvas.drawLine(Offset(x, GarmentView.hook), Offset(x, y), wire);
+    }
+    canvas
+      ..drawRRect(board.shift(const Offset(4, 9)),
+          Paint()..color = AppColors.shadowDeep..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7))
+      ..drawRRect(board, Paint()..color = AppColors.rail);
+  }
+
+  @override
+  bool shouldRepaint(_ShelfPainter old) => old.base != base;
+}
+
+// ─── Turning ──────────────────────────────────────────────────────────────────
+
+/// Which way a model faces: 0 is the front, and it grows as the front turns to
+/// your right. Follows a finger, spins on when let go, and can be sent to a side.
+class TurnController extends ValueNotifier<double> {
+  /// Reduce Motion: go straight there.
+  bool still = false;
+  late final AnimationController _run;
+
+  TurnController(TickerProvider vsync, {double from = 0}) : super(from) {
+    _run = AnimationController.unbounded(vsync: vsync)..addListener(() => value = _run.value);
+  }
+
+  /// The short way round to [angle].
+  void turnTo(double angle) {
+    final away = (angle - value + pi) % (2 * pi) - pi;
+    if (still) {
+      _run.stop();
+      value += away;
+    } else {
+      _run.animateWith(SpringSimulation(const SpringDescription(mass: 1, stiffness: 70, damping: 15), value, value + away, 0));
+    }
+  }
+
+  void drag(double dx) {
+    _run.stop();
+    value += dx * 0.011;
+  }
+
+  void fling(double speed) {
+    if (still || speed.abs() < 60) return;
+    _run.animateWith(FrictionSimulation(0.12, value, speed * 0.011));
+  }
+
+  /// 'F', 'S' or 'B': the side showing now.
+  String get side {
+    final c = cos(value);
+    return c > 0.7 ? 'F' : (c < -0.7 ? 'B' : 'S');
+  }
+
+  @override
+  void dispose() {
+    _run.dispose();
+    super.dispose();
+  }
+}
+
+// ─── Widgets ──────────────────────────────────────────────────────────────────
+
+/// A piece hanging on its hanger, in its own colour. It is sized to fit its
+/// box, with the hook [hook] below the top, where a rail goes. A piece there is
+/// no model of hangs as a picture instead.
+class GarmentView extends StatelessWidget {
+  final Map<String, dynamic> item;
+  final ValueListenable<double>? turn;
+  final double angle;
+  const GarmentView({super.key, required this.item, this.turn, this.angle = 0});
+
+  static const double hook = 14;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = (item['name'] ?? '').toString(), type = Catalog.typeOf(item);
+    final model = GarmentModel.of(name, type);
+    if (model == null) return _HangingPicture(item: item, turn: turn, angle: angle);
+    return GarmentTint(
+      name: name,
+      type: type,
+      imageUrl: item['image_url'] as String?,
+      builder: (context, tint) => CustomPaint(
+        size: Size.infinite,
+        painter: model.stands ? const _ShelfPainter(0.72) : null,
+        foregroundPainter: _ModelPainter(
+          [(kind: model.name, dye: tint)],
+          turn: turn,
+          angle: angle,
+          ratio: MediaQuery.devicePixelRatioOf(context),
+        ),
+      ),
+    );
+  }
+}
+
+/// A white card on a hook, for pieces without a model.
+class _HangingPicture extends StatelessWidget {
+  final Map<String, dynamic> item;
+  final ValueListenable<double>? turn;
+  final double angle;
+  const _HangingPicture({required this.item, this.turn, this.angle = 0});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final width = min(box.maxWidth * 0.72, (box.maxHeight - GarmentView.hook) * 0.62);
+        final name = (item['name'] ?? '').toString(), type = Catalog.typeOf(item);
+        final card = Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(width: width, height: width * 0.22, child: const CustomPaint(painter: _HookPainter())),
+            Container(
+              width: width,
+              height: width * 1.2,
+              padding: const EdgeInsets.all(Space.xs + Space.xxs),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(Radii.lg),
+                boxShadow: Shadows.card,
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(Radii.md),
+                child: ColoredBox(
+                  color: AppColors.surfaceMuted,
+                  child: GarmentPicture(imageUrl: item['image_url'] as String?, name: name, type: type, flat: true),
+                ),
+              ),
+            ),
+          ],
+        );
+        Widget turned(double a) => Transform(
+              alignment: Alignment.topCenter,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, 0.0012)
+                ..rotateY(-a),
+              child: card,
+            );
+        return Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.only(top: GarmentView.hook - 6),
+            child: OverflowBox(
+              alignment: Alignment.topCenter,
+              maxHeight: double.infinity,
+              child: turn == null ? turned(angle) : ValueListenableBuilder(valueListenable: turn!, builder: (_, a, _) => turned(a)),
+            ),
+          ),
+        );
+      });
+}
+
+class _HookPainter extends CustomPainter {
+  const _HookPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = size.width / 2;
+    canvas.drawPath(
+      Path()
+        ..moveTo(x - 6, 9)
+        ..arcToPoint(Offset(x + 6, 6), radius: const Radius.circular(6))
+        ..quadraticBezierTo(x + 6, 12, x, 14)
+        ..lineTo(x, size.height),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..color = AppColors.railLight,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HookPainter old) => false;
+}
+
+/// The outfit on a plain mannequin. It shows what each piece is and its colour,
+/// not the exact cut or how it will fit.
+class DressedModel extends StatelessWidget {
+  final List<Map<String, dynamic>> items;
+  final ValueListenable<double>? turn;
+  const DressedModel({super.key, required this.items, this.turn});
+
+  static const _order = ['sneaker', 'trousers', 'shorts', 'dress', 'kurta', 'tee', 'shirt', 'sweater', 'hoodie', 'jacket', 'blazer', 'coat'];
+
+  /// What a piece looks like when worn, or null when the model can't wear it.
+  static String? _worn(Map<String, dynamic> item) {
+    final name = (item['name'] ?? '').toString(), type = Catalog.typeOf(item);
+    return switch (GarmentModel.of(name, type)) {
+      GarmentModel.tee || GarmentModel.polo => 'tee',
+      GarmentModel.shirt || GarmentModel.denim => 'shirt',
+      GarmentModel.jacket || GarmentModel.zipup => 'jacket',
+      GarmentModel.saree || GarmentModel.scarf || GarmentModel.cap => null,
+      null => type == 'Shoes' && !name.toLowerCase().contains(RegExp('heel|sandal')) ? 'sneaker' : null,
+      final m => m.name,
+    };
+  }
+
+  static String _place(String worn) => switch (worn) {
+        'sneaker' => 'feet',
+        'trousers' || 'shorts' => 'legs',
+        'jacket' || 'blazer' || 'coat' => 'over',
+        _ => 'body',
+      };
+
+  /// The pieces the model wears, one for each place.
+  static List<Map<String, dynamic>> worn(List<Map<String, dynamic>> items) {
+    final places = <String>{};
+    return [
+      for (final item in items)
+        if (_worn(item) case final w? when places.add(item['category'].toString().startsWith('Outerwear') ? 'over' : _place(w))) item,
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pieces = worn(items);
+    // Photos may still have to say what colour a piece is.
+    return ValueListenableBuilder(
+      valueListenable: GarmentTint.known,
+      builder: (context, _, _) {
+        final parts = [
+          for (final item in pieces)
+            (
+              kind: 'on_${_worn(item)}',
+              dye: GarmentTint.of((item['name'] ?? '').toString(), Catalog.typeOf(item), item['image_url'] as String?),
+              over: Catalog.typeOf(item) == 'Outerwear' ? 1 : 0,
+            ),
+        ]..sort((a, b) {
+            final over = a.over.compareTo(b.over);
+            int at(String k) => _order.indexOf(k.substring(3));
+            return over != 0 ? over : at(a.kind).compareTo(at(b.kind));
+          });
+        return CustomPaint(
+          size: Size.infinite,
+          painter: _ModelPainter(
+            [(kind: 'on_body', dye: null), for (final p in parts) (kind: p.kind, dye: p.dye)],
+            turn: turn,
+            ratio: MediaQuery.devicePixelRatioOf(context),
+            worn: true,
+          ),
+        );
+      },
+    );
+  }
+}

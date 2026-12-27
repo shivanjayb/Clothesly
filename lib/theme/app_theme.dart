@@ -4,59 +4,65 @@ import 'package:flutter/services.dart';
 
 /// Clothesly design tokens.
 ///
-/// Direction: foggy glass. Every screen sits on a fogged window with the
-/// weather behind it (see `FoggyWindow`): a dark dusk scene, white rounded
-/// type set straight on the glass, and smoky glass panels with a light rim.
+/// Direction: a daylit showroom. Off-white walls, a dark rail with clothes in
+/// their real colours, white cards and pills that float with a soft shadow,
+/// near-black for what matters and one warm orange for what's live.
 /// Every value here is deliberate; screens must not hardcode colours.
 class AppColors {
-  // Window & surfaces
-  static const Color canvas = Color(0xFF141A2C); // behind the window while it loads
-  static const Color surface = Color(0x66465264); // smoky glass panel
-  static const Color surfaceDeep = Color(0x991F2839); // glass that bends content behind it; wells in a panel
-  static const Color surfaceDense = Color(0xB31F2839); // the same where light can't be bent
-  static const Color surfaceMuted = Color(0x33A9B7CE); // tracks, placeholders
-  static const Color hairline = Color(0x38FFFFFF);
+  // Walls & surfaces
+  static const Color canvas = Color(0xFFF5F2ED); // the wall in daylight
+  static const Color surface = Color(0xFFFFFFFF); // cards, pills, sheets
+  static const Color surfaceDense = Color(0xE6FFFFFF); // frosted white floating over content
+  static const Color surfaceMuted = Color(0xFFEFEBE4); // tracks, wells, picture backs
+  static const Color hairline = Color(0x1416150F);
+  static const Color solid = Color(0xFFFFFFFF);
 
-  /// Sheets, and the stand-in for glass when Increase Contrast is on.
-  static const Color solid = Color(0xFF1B2336);
+  // Ink (text and icons), all measured on the wall and on white
+  static const Color ink = Color(0xFF16150F);
+  static const Color inkSecondary = Color(0xFF57534C);
+  static const Color inkTertiary = Color(0xFF68645C);
+  static const Color onInk = Color(0xFFFFFFFF); // text on black
 
-  // Ink (text and icons), all measured against the brightest the window gets
-  static const Color ink = Color(0xFFF7F8FB);
-  static const Color inkSecondary = Color(0xFFDCE1EA);
-  static const Color inkTertiary = Color(0xFFC9D0DC);
-  static const Color onInk = Color(0xFF141A2C); // text on a filled white button
-
-  // Accent (evening blue): selection, links, focus.
-  static const Color accent = Color(0xFFADC6FF);
-  static const Color accentSoft = Color(0x3D8FB1F5);
+  // Orange: small capitals, links, the live dot, a job done.
+  static const Color accent = Color(0xFFB0410A); // dark enough for small text
+  static const Color accentSoft = Color(0x1FF26B1D);
+  static const Color glow = Color(0xFFF26B1D); // shapes only, never text on white
 
   // Semantic
-  static const Color success = Color(0xFF8FE0B4);
-  static const Color successTrack = Color(0xFF3E9B6C);
-  static const Color danger = Color(0xFFFFB9B2);
-  static const Color dangerSoft = Color(0x994A1C22);
-  static const Color cold = Color(0xFF9CC4FF);
-  static const Color warm = Color(0xFFFFC772); // the lantern
-  static const Color marker = Color(0xFFFF5A5F); // "you are here" on the timeline
+  static const Color success = Color(0xFF1C7044);
+  static const Color successTrack = Color(0xFF2F9A62);
+  static const Color danger = Color(0xFFB3271E);
+  static const Color dangerSoft = Color(0x14B3271E);
+  static const Color cold = Color(0xFF2C6BA8);
+  static const Color warm = Color(0xFFA85A0B);
+  static const Color coldGlow = Color(0xFF7FB2E5); // charts
+  static const Color warmGlow = Color(0xFFF59A4A);
+  static const Color water = Color(0x3D6FA8DC); // rain filling a tile
 
-  // The clothesline: rope, pegs, garment cards and care labels
-  static const Color rope = Color(0xFFE9DFC9);
-  static const Color ropeShade = Color(0xFF9C8C6C);
-  static const Color peg = Color(0xFFE0B77E);
-  static const Color pegShade = Color(0xFFA87B45);
-  static const Color label = Color(0xFFF4EEE2);
-  static const Color onLabel = Color(0xFF26222B);
-  static const Color onLabelSecondary = Color(0xFF4C4752);
-  static const Color tintCool = Color(0xFFC4D2E4); // cards for white and pale grey pieces
-  static const Color tintWarm = Color(0xFFDDCDBB); // cards for black and grey pieces
-  static const Color shadow = Color(0x66060A16);
-  static const Color water = Color(0x4D5E8FE0); // rain filling a tile
+  // The rail and what it is made of
+  static const Color rail = Color(0xFF26221E);
+  static const Color railLight = Color(0xFF6E655C);
+  static const Color railShade = Color(0xFF0F0D0B);
+  static const Color shadow = Color(0x1F3A2C22);
+  static const Color shadowDeep = Color(0x333A2C22);
 
-  /// Photo legibility scrim and sheet barrier.
-  static const Color scrim = Color(0x8C05080F);
+  /// Sheet barrier.
+  static const Color scrim = Color(0x59201A14);
 }
 
-/// The kinds of weather the window can show.
+/// Soft shadows for things that float off the wall.
+class Shadows {
+  static const card = [
+    BoxShadow(color: AppColors.shadow, blurRadius: 28, offset: Offset(0, 12)),
+    BoxShadow(color: Color(0x0F3A2C22), blurRadius: 4, offset: Offset(0, 1)),
+  ];
+  static const float = [
+    BoxShadow(color: AppColors.shadowDeep, blurRadius: 36, offset: Offset(0, 16)),
+    BoxShadow(color: Color(0x143A2C22), blurRadius: 6, offset: Offset(0, 2)),
+  ];
+}
+
+/// The kinds of weather the daylight can follow.
 enum SceneKind { clear, cloudy, rain, snow, storm }
 
 SceneKind sceneFor(String condition) {
@@ -70,79 +76,19 @@ SceneKind sceneFor(String condition) {
   return SceneKind.clear;
 }
 
-/// Palette and glass settings for one [SceneKind].
-class Sky {
-  final List<Color> colors; // top of the sky to the horizon
-  final Color cloud, glow, mist, foliage, leafLight, stone, lamp, haze;
-  final double drops; // share of columns with a sliding drop
-  final double frost; // 0 none, 1 frozen edges
+/// The daylight on the showroom wall for one kind of weather.
+class Daylight {
+  final bool sun; // falls through a window onto the wall
+  final Color tint; // multiplied over the room
+  const Daylight({this.sun = false, this.tint = const Color(0xFFFFFFFF)});
 
-  const Sky({
-    required this.colors,
-    required this.cloud,
-    required this.glow,
-    required this.mist,
-    this.foliage = const Color(0xFF10291C),
-    this.leafLight = const Color(0xFF3C7A3E),
-    this.stone = const Color(0xFF76718C),
-    this.lamp = const Color(0xFFFFA63D),
-    this.haze = const Color(0x178C9CC0),
-    required this.drops,
-    this.frost = 0,
-  });
-
-  static const _skies = {
-    SceneKind.clear: Sky(
-      colors: [Color(0xFF14295A), Color(0xFF2B4A86), Color(0xFF8A6C8C)],
-      cloud: Color(0xFF6F7FB0),
-      glow: Color(0xE6F29A6B),
-      mist: Color(0xFF7D8DB8),
-      leafLight: Color(0xFF57924A),
-      drops: 0.16,
-    ),
-    SceneKind.cloudy: Sky(
-      colors: [Color(0xFF1B2344), Color(0xFF303963), Color(0xFF55557C)],
-      cloud: Color(0xFF5D6590),
-      glow: Color(0xCCD98A8C),
-      mist: Color(0xFF6D7BA6),
-      drops: 0.36,
-    ),
-    SceneKind.rain: Sky(
-      colors: [Color(0xFF172236), Color(0xFF293A54), Color(0xFF46586F)],
-      cloud: Color(0xFF4F6078),
-      glow: Color(0x668BA0B8),
-      mist: Color(0xFF66798F),
-      leafLight: Color(0xFF2F6B45),
-      drops: 0.78,
-    ),
-    SceneKind.snow: Sky(
-      colors: [Color(0xFF2A3A5C), Color(0xFF4B6085), Color(0xFF7D90AE)],
-      cloud: Color(0xFF8396B4),
-      glow: Color(0x99D9C3CF),
-      mist: Color(0xFF93A5C2),
-      foliage: Color(0xFF2B3B52),
-      leafLight: Color(0xFFB9C9DD),
-      stone: Color(0xFFA9B6CA),
-      drops: 0.10,
-      frost: 1,
-    ),
-    SceneKind.storm: Sky(
-      colors: [Color(0xFF10141F), Color(0xFF232A3D), Color(0xFF3D4560)],
-      cloud: Color(0xFF39415A),
-      glow: Color(0x80708AC0),
-      mist: Color(0xFF4C5772),
-      leafLight: Color(0xFF28563A),
-      drops: 0.95,
-    ),
-  };
-
-  static Sky of(SceneKind kind) => _skies[kind]!;
-
-  Gradient get gradient => LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: colors,
-      );
+  static Daylight of(SceneKind kind) => switch (kind) {
+        SceneKind.clear => const Daylight(sun: true),
+        SceneKind.cloudy => const Daylight(),
+        SceneKind.rain => const Daylight(tint: Color(0xFFEEEEEB)),
+        SceneKind.snow => const Daylight(tint: Color(0xFFF3F8FD)),
+        SceneKind.storm => const Daylight(tint: Color(0xFFDFDFDE)),
+      };
 }
 
 IconData weatherIcon(String condition, {bool filled = true}) {
@@ -182,8 +128,8 @@ class Radii {
   static const double pill = 999;
 }
 
-/// Motion. Interface moves are fast and interruptible; things on the
-/// clothesline are physical and swing (see `Swing`).
+/// Motion. Interface moves are fast and interruptible; clothes on the rail are
+/// physical: they turn and swing (see `Swing`).
 class Motion {
   static const Duration press = Duration(milliseconds: 110);
   static const Duration quick = Duration(milliseconds: 180);
@@ -196,7 +142,7 @@ class Motion {
   /// Things you let go of: quick, with a hint of overshoot.
   static const SpringDescription spring = SpringDescription(mass: 1, stiffness: 240, damping: 25);
 
-  /// Glass settling after it was pressed: wobbles once or twice.
+  /// Something soft settling after it was moved: wobbles once or twice.
   static const SpringDescription jelly = SpringDescription(mass: 1, stiffness: 420, damping: 15);
   static const Curve pop = Cubic(0.34, 1.5, 0.64, 1);
   static const Curve out = Cubic(0.23, 1, 0.32, 1); // strong ease-out
@@ -208,67 +154,59 @@ class Motion {
       MediaQuery.maybeDisableAnimationsOf(context) == true ? Duration.zero : d;
 }
 
-/// Type ramp: Rubik, whose rounded corners suit letters set on wet glass.
-/// Tracking tightens as the size grows and is neutral for body text.
+/// Type ramp: Hanken Grotesk, plain and even, so the clothes do the talking.
+/// Tracking tightens as the size grows; [eyebrow] and [wordmark] open it up.
 class AppText {
-  static const String family = 'Rubik';
+  static const String family = 'Hanken Grotesk';
 
   static TextStyle _s(double size, FontWeight w, double tracking, double height, Color c) =>
-      TextStyle(
-        fontFamily: family,
-        fontVariations: [FontVariation.weight(w.value.toDouble())], // one variable font file
-        fontSize: size,
-        fontWeight: w,
-        letterSpacing: tracking,
-        height: height,
-        color: c,
-      );
+      TextStyle(fontFamily: family, fontSize: size, fontWeight: w, letterSpacing: tracking, height: height, color: c);
 
   static TextStyle hero({Color color = AppColors.ink, double size = 92}) =>
-      _s(size, FontWeight.w400, -size * 0.03, 1.0, color);
-  static TextStyle largeTitle({Color color = AppColors.ink}) =>
-      _s(34, FontWeight.w600, -0.6, 1.12, color);
-  static TextStyle wordmark({Color color = AppColors.ink}) => _s(60, FontWeight.w700, 0, 1.1, color);
-  static TextStyle figure({Color color = AppColors.ink}) => _s(34, FontWeight.w500, -1, 1.1, color).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
-  static TextStyle display({Color color = AppColors.ink}) => _s(32, FontWeight.w600, -0.7, 1.14, color);
-  static TextStyle title1({Color color = AppColors.ink}) => _s(28, FontWeight.w500, -0.3, 1.24, color);
-  static TextStyle title2({Color color = AppColors.ink}) => _s(22, FontWeight.w600, -0.4, 1.2, color);
-  static TextStyle title3({Color color = AppColors.ink}) => _s(19, FontWeight.w600, -0.3, 1.25, color);
-  static TextStyle headline({Color color = AppColors.ink}) =>
-      _s(17, FontWeight.w600, -0.2, 1.3, color);
+      _s(size, FontWeight.w600, -size * 0.045, 1.0, color);
+  static TextStyle largeTitle({Color color = AppColors.ink}) => _s(34, FontWeight.w800, -1.1, 1.08, color);
+  static TextStyle wordmark({Color color = AppColors.ink, double size = 17}) => _s(size, FontWeight.w700, size * 0.34, 1.1, color);
+  static TextStyle figure({Color color = AppColors.ink}) =>
+      _s(34, FontWeight.w700, -1.2, 1.1, color).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+  static TextStyle display({Color color = AppColors.ink}) => _s(32, FontWeight.w800, -1.1, 1.1, color);
+  static TextStyle title1({Color color = AppColors.ink}) => _s(27, FontWeight.w800, -0.8, 1.16, color);
+  static TextStyle title2({Color color = AppColors.ink}) => _s(22, FontWeight.w700, -0.55, 1.2, color);
+  static TextStyle title3({Color color = AppColors.ink}) => _s(19, FontWeight.w700, -0.35, 1.25, color);
+  static TextStyle headline({Color color = AppColors.ink}) => _s(17, FontWeight.w700, -0.25, 1.3, color);
   static TextStyle body({Color color = AppColors.ink, FontWeight weight = FontWeight.w400}) =>
-      _s(16, weight, -0.15, 1.4, color);
+      _s(16, weight, -0.1, 1.42, color);
   static TextStyle callout({Color color = AppColors.ink, FontWeight weight = FontWeight.w400}) =>
       _s(15, weight, -0.1, 1.35, color);
   static TextStyle subhead({Color color = AppColors.inkSecondary, FontWeight weight = FontWeight.w400}) =>
-      _s(14, weight, -0.05, 1.35, color);
+      _s(14, weight, 0, 1.38, color);
   static TextStyle footnote({Color color = AppColors.inkSecondary, FontWeight weight = FontWeight.w400}) =>
-      _s(13, weight, 0, 1.35, color);
+      _s(13, weight, 0, 1.38, color);
   static TextStyle caption({Color color = AppColors.inkSecondary, FontWeight weight = FontWeight.w500}) =>
       _s(12, weight, 0.1, 1.3, color);
-  static TextStyle overline({Color color = AppColors.inkSecondary, double size = 12}) =>
-      _s(size, FontWeight.w600, 0.6, 1.3, color);
+
+  /// Small orange capitals above a heading. Pass the words in capitals.
+  static TextStyle eyebrow({Color color = AppColors.accent}) => _s(12, FontWeight.w700, 1.7, 1.3, color);
   static TextStyle tabLabel({Color color = AppColors.inkSecondary, bool selected = false}) =>
-      _s(11, selected ? FontWeight.w600 : FontWeight.w500, 0.1, 1.2, color);
-  static TextStyle numeric({Color color = AppColors.ink, double size = 17, FontWeight weight = FontWeight.w600}) =>
-      _s(size, weight, -0.2, 1.2, color).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+      _s(11, selected ? FontWeight.w700 : FontWeight.w600, 0, 1.2, color);
+  static TextStyle numeric({Color color = AppColors.ink, double size = 17, FontWeight weight = FontWeight.w700}) =>
+      _s(size, weight, -0.3, 1.2, color).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 }
 
 class AppTheme {
-  /// Light icons on see-through system bars, so the window reaches every edge.
-  /// `SystemUiOverlayStyle.light` alone paints Android's navigation bar black.
+  /// Dark icons on see-through system bars, so the wall reaches every edge.
+  /// `SystemUiOverlayStyle.dark` alone paints Android's navigation bar black.
   static const systemBars = SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    statusBarBrightness: Brightness.dark,
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
     systemNavigationBarColor: Colors.transparent,
-    systemNavigationBarIconBrightness: Brightness.light,
+    systemNavigationBarIconBrightness: Brightness.dark,
     systemNavigationBarContrastEnforced: false,
   );
 
   static ThemeData get theme {
     const scheme = ColorScheme(
-      brightness: Brightness.dark,
+      brightness: Brightness.light,
       primary: AppColors.accent,
       onPrimary: AppColors.onInk,
       secondary: AppColors.accent,
@@ -298,12 +236,10 @@ class AppTheme {
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.ink),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.solid,
-        contentTextStyle: AppText.callout(),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Radii.lg),
-          side: const BorderSide(color: AppColors.hairline),
-        ),
+        backgroundColor: AppColors.ink,
+        contentTextStyle: AppText.callout(color: AppColors.onInk, weight: FontWeight.w600),
+        actionTextColor: AppColors.warmGlow,
+        shape: const StadiumBorder(),
         elevation: 0,
       ),
       dividerTheme: const DividerThemeData(color: AppColors.hairline, thickness: 0.5, space: 0.5),

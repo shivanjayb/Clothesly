@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shivanjay/services/ai_service.dart';
 import 'package:shivanjay/services/catalog.dart';
@@ -15,9 +14,6 @@ import 'package:shivanjay/services/style_rules.dart';
 import 'package:shivanjay/services/stylist.dart';
 import 'package:shivanjay/services/traditions.dart';
 import 'package:shivanjay/services/weather_service.dart';
-import 'package:shivanjay/theme/app_theme.dart';
-import 'package:shivanjay/widgets/style_card.dart';
-import 'package:shivanjay/widgets/weather_tiles.dart';
 
 WeatherData _weather(double temp, {double rain = 0, int? aqi, double? uv, double? humidity, String? country, String? region}) =>
     WeatherData(
@@ -73,6 +69,33 @@ Map<Object?, Object?> _body(double shoulders, double waist, double hips, {bool a
 }
 
 BodyShape _shapeOf(double s, double w, double h) => bodyShapeOf(BodyOutline.fromMap(_body(s, w, h))!);
+
+/// Two to four lines about what not to wear, none of them about the outfit.
+void _checkAvoid(RecommendationResult r) {
+  expect(r.avoid.length, inInclusiveRange(2, 4), reason: '${r.items.map((i) => i['name'])} ${r.avoid}');
+  final worn = r.items.map((i) => '${i['name']}'.toLowerCase()).join(' | ');
+  for (final (:what, :why) in r.avoid) {
+    expect(why, endsWith('.'));
+    final words = switch (what) {
+      'Shorts' => ['shorts'],
+      'Shorts and sandals' => ['shorts', 'sandal'],
+      'Heavy knits' => ['jumper', 'knit', 'hoodie', 'sweater'],
+      'A thick coat' => ['coat'],
+      'Suede and canvas shoes' => ['suede', 'canvas'],
+      'Sneakers' => ['sneaker', 'running shoes'],
+      'Jeans' || 'Jeans and T-shirts' => ['jeans', if (what != 'Jeans') 'cotton t-shirt'],
+      'T-shirts and hoodies' => ['cotton t-shirt', 'hoodie'],
+      'Boots and dress shoes' => ['boots', 'oxford shoes', 'heels'],
+      'A full suit' => ['suit jacket'],
+      'Stiff dress shoes' => ['oxford shoes', 'heels'],
+      _ when what.endsWith('near your face') => what.replaceAll(' near your face', '').toLowerCase().split(' and '),
+      _ => const <String>[],
+    };
+    for (final w in words) {
+      expect(worn, isNot(contains(w)), reason: '$what / $worn');
+    }
+  }
+}
 
 void main() {
   group('reading a face', () {
@@ -181,6 +204,7 @@ void main() {
                 expect(r.items.map((i) => i['id']).toSet().length, r.items.length, reason: '${r.items}');
                 expect(r.items.every((i) => Catalog.types.contains(Catalog.typeOf(i))), isTrue);
                 expect('${r.items}${r.reasons}${r.reasoning}', isNot(contains('null null')));
+                _checkAvoid(r);
               }
             }
           }
@@ -279,27 +303,5 @@ void main() {
         }
       }
     });
-  });
-
-  testWidgets('the style card and weather tiles fit a small phone with large text', (tester) async {
-    tester.view.physicalSize = const Size(320, 4000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.theme,
-      home: MediaQuery(
-        data: const MediaQueryData(size: Size(320, 4000), textScaler: TextScaler.linear(2)),
-        child: Scaffold(
-          body: ListView(children: [
-            const StyleCard(StyleProfile(
-                face: FaceShape.round, depth: SkinDepth.deep, undertone: Undertone.cool, body: BodyShape.oval, wears: Wears.womenswear)),
-            WhyTiles(weather: _weather(31, aqi: 168, uv: 9, humidity: 78), feels: 34, celsius: true),
-          ]),
-        ),
-      ),
-    ));
-    await tester.pump(const Duration(seconds: 2));
-    expect(tester.takeException(), isNull);
-    expect(find.textContaining('Copernicus'), findsOneWidget);
   });
 }
