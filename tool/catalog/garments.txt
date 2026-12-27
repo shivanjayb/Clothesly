@@ -310,7 +310,7 @@ embroidered boho dress | W | 21..60 | cotton | relaxed | 2 | b | etvd | CR RU TE
 tiered cotton maxi dress | W | 24..60 | cotton | relaxed | 2 | b | etv | WH NA RU SA | wind- big
 pleated midi dress | W | 14..60 | polyester crepe | A-line | 4 | bg | wdpv | EM RO NA PL TE | wind-
 satin slip dress | W | 19..60 | satin | straight | 4 | g | dpw | BK CA EM BU ST | wet-
-lace midi dress | W | 15..60 | lace | tailored | 4 | b | wdpv | NA BU RO EM SA | wet-
+lace midi dress | W | 15..60 | lace | tailored | 4 | bg | wdpv | NA BU RO EM SA | wet-
 chiffon dress | W | 18..60 | chiffon | A-line | 4 | bg | wpvd | RO PB SA CL LA | wind- wet-
 cocktail dress | W | 11..60 | crepe | tailored | 5 | g | pwd | BK EM BU CO PL |
 velvet dress | W | 4..19 | velvet | tailored | 5 | g | pwv | BU EM BK NA PL | wet-

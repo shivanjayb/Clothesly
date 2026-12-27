@@ -159,6 +159,7 @@ CLASHES = [
     ('gown|evening|cocktail|sequin|tulle|slip dress', 'denim jacket|bomber|field|rain jacket|fleece|quilted|parka|puffer|blazer|track|coach|sneaker'),
     ('sweater dress|knit dress|pinafore|tweed dress', TAILORED + '|bomber|coach|windbreaker'),
     ('chiffon|lace|tea dress|pleated midi dress|wrap dress', 'puffer|bomber|coach|windbreaker|field|fleece|parka$|varsity|biker|sneaker'),
+    ('gown|midi dress|cocktail|sequin|chiffon|slip dress|velvet dress|tulle|satin slip', 'loafers|brogues|leather backpack|tote|corduroy|tweed|denim jacket|fleece|bomber'),
     ('dress|skirt', 'walking shoes|hiking|trail|cycling|derby|brogues|desert boots|driving'),
     ('pencil skirt|A-line wool skirt|sheath|shift', 'sneaker|combat|lace-up boots|bomber|denim jacket|rain jacket'),
     ('knit midi skirt|satin slip skirt|leather-look skirt|sequin skirt|tulle skirt', 'graphic|rugby|flannel|puffer|field|rain jacket|sandals$|canvas'),
@@ -255,6 +256,7 @@ def fits_together(top, bottom, dress, layers, shoes, occasion):
     if top and 'warm' in top['_f'] and layers and layers[0]['warmth'] < 10: return None
     if dress and 'gown' in dress['name'] and layers and not re.search('coat', layers[0]['name']): return None
     if occasion == 'wedding' and not dress and max(level) < 4: return None
+    if occasion == 'wedding' and shoes['who'] != 'men' and (dress or bottom['who'] == 'women') and 'loafers' in shoes['name']: return None
 
     # Warmth: a layer lets thinner clothes go into colder air, up to a point.
     warm = sum(l['warmth'] for l in layers)
@@ -343,7 +345,7 @@ def dye(pieces, shoes, rng, used, wedding):
 # ─── The collection ──────────────────────────────────────────────────────────
 
 BANDS = [(-24, 4), (-14, 7), (-5, 10), (3, 12), (9, 14), (13, 14), (17, 14), (21, 14), (25, 14), (29, 14), (34, 12), (39, 11)]  # air, looks wanted
-MORE = dict(everyday=1.35, office=1.25, travel=.9, home=1, workout=.8, festival=1, party=1.2)
+MORE = dict(everyday=1.35, office=1.25, travel=.9, workout=.8, party=1.2, wedding=1.2)
 
 
 def extras(look, garments, who, occasion, low, high, rng, used):
@@ -442,8 +444,9 @@ def modern(garments):
             tries += 1
             misses += 1
             score = lambda g: used[g['id']] + rng.random()
-            pool = rng.sample(bodies, min(180, len(bodies)))
-            pool.sort(key=lambda x: sum(score(g) for g in x if g) * (1 if x[2] else .5))
+            # Pairs outnumber dresses a hundred to one, so half the time a dress goes first.
+            pool = rng.sample(bodies, min(180, len(bodies))) if not d or misses % 2 else [(None, None, x) for x in d]
+            pool.sort(key=lambda x: sum(score(g) for g in x if g))
             found = None
             for x, y, z in pool[:12]:
                 right = [st for st in stacks if all(get_along(g, i) for g in (x, y, z) if g for i in st)]
@@ -478,7 +481,10 @@ def modern(garments):
             also = [o for o in OCCASIONS.values() if o == occasion or
                     (o not in ('home', 'workout') and occasion not in ('home', 'workout') and fits_together(x, y, z, st, f, o))]
             add = extras((x, y, z, *st, f), small, who, occasion, low, high, rng, used)
-            if who == 'women' and colors.get(worn[0]['id']) in ('White', 'Cream') and occasion != 'wedding': also = [o for o in also if o != 'wedding']
+            pale = [c in ('White', 'Cream', 'Stone') for c in named]
+            if who == 'women' and named and (all(pale) or colors.get(worn[0]['id']) in ('White', 'Cream')):  # white is left to the couple
+                also = [o for o in also if o != 'wedding']
+                if not also: continue
             also = [o for o in also if o == occasion or all(o in g['occasions'] for g in add)]
             pieces = []
             for g in (*worn, f, *add):

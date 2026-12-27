@@ -416,8 +416,8 @@ woven clutch | X | W | -40..60 | woven fiber | - |
 = West Bengal | W | Baluchari silk saree, gold bangles, gold sandals
 = West Bengal | W | Garad silk saree, gold bangles, gold sandals | v
 = West Bengal | W | Tant cotton saree, gold bangles, leather sandals | v
-= Assam | M | muga silk kurta, dhoti, gamosa
-= Assam | M | cotton kurta, dhoti, gamosa | v
+= Assam | M | muga silk kurta, dhoti, gamosa, leather sandals
+= Assam | M | cotton kurta, dhoti, gamosa, leather sandals | v
 = Assam | W | mekhela chador, Assamese gold jewelry, gold sandals
 = Assam | W | muga silk mekhela chador, Assamese gold jewelry, gold sandals
 = Uttar Pradesh | M | Chikankari kurta, churidar, mojari shoes
