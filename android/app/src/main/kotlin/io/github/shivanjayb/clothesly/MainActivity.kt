@@ -12,6 +12,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         MethodChannel(messenger, PhotoAnalysis.CHANNEL).setMethodCallHandler(PhotoAnalysis())
+        GarmentModels.listen(messenger, assets)
         reminder = ReminderChannel(this, MethodChannel(messenger, ReminderChannel.CHANNEL))
     }
 

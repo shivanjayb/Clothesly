@@ -25,7 +25,10 @@ class StyleSetupScreen extends StatefulWidget {
   final StyleProfile? initial;
   final void Function(BuildContext context)? onDone;
   final (int, int)? step;
-  const StyleSetupScreen({super.key, this.initial, this.onDone, this.step});
+
+  /// A photo taken before Android closed the app, to go on with.
+  final ({PhotoUse use, Uint8List photo})? lost;
+  const StyleSetupScreen({super.key, this.initial, this.onDone, this.step, this.lost});
 
   @override
   State<StyleSetupScreen> createState() => _StyleSetupScreenState();
@@ -50,16 +53,27 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
   StyleProfile get _style =>
       StyleProfile(face: _face, depth: _depth, undertone: _undertone, body: _body, wears: _wears ?? Wears.both);
 
-  Future<void> _photo(_Part part) async {
-    try {
-      final bytes = await pickPhoto(
+  @override
+  void initState() {
+    super.initState();
+    if (widget.lost case final lost?) _read(lost.use == PhotoUse.face ? _Part.face : _Part.body, () async => lost.photo);
+  }
+
+  Future<void> _photo(_Part part) => _read(
+      part,
+      () => pickPhoto(
         context,
         message: part == _Part.face
             ? 'Face the camera in daylight, without glasses or a filter.'
             : 'Stand back in fitted clothes, arms slightly away from your body.',
         otherwise: ', or choose yourself below',
         camera: part == _Part.face ? CameraDevice.front : CameraDevice.rear,
-      );
+        use: part == _Part.face ? PhotoUse.face : PhotoUse.body,
+      ));
+
+  Future<void> _read(_Part part, Future<Uint8List?> Function() photo) async {
+    try {
+      final bytes = await photo();
       if (bytes == null || !mounted) return;
       setState(() {
         _reading = part;

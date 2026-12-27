@@ -21,6 +21,7 @@ import '../widgets/style_card.dart';
 import '../widgets/sync_line.dart';
 import '../widgets/ui.dart';
 import 'about_you_screen.dart';
+import 'scan_screen.dart' show forgetScans;
 import 'signin_screen.dart';
 import 'style_setup_screen.dart';
 
@@ -245,6 +246,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Back to sign in, with nothing of the account left behind it.
   void _leave() {
+    forgetScans();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const SignInScreen()),
