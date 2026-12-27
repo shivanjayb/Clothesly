@@ -19,9 +19,11 @@ class RecommendationResult {
   final double? feels; // the temperature it was picked for, in Celsius
   final List<AvoidLine> avoid; // what not to wear today, never something in [items]
   final String? look; // which look of the outfit collection this is, for an idea
+  final bool whole; // from their own clothes: dressed from top to bottom, shoes or not
 
   RecommendationResult({
     required this.items, this.reasons = const [], required this.reasoning, this.feels, this.avoid = const [], this.look, //
+    this.whole = false,
   });
 }
 
@@ -67,6 +69,13 @@ class _Piece {
         warmth = _warmthOf('${item['name'] ?? ''}'.toLowerCase(), _typeOf(item));
 
   bool get waterproof => RegExp(r'\brain|waterproof|trench|parka|anorak').hasMatch(name);
+  /// Traditional pieces that need another: trousers, and what goes with them.
+  bool get lower =>
+      RegExp(r'dhoti|mundu|veshti|churidar|panche|pajama|pyjama|lungi|hakama|trousers|\bpants|salwar$|skirt').hasMatch(name) &&
+      !RegExp('suit|set').hasMatch(name);
+  bool get half =>
+      RegExp(r'kurta|shirt|kurti|tunic|jacket|bandhgala|sherwani|kediyu|barong').hasMatch(name) && !RegExp('suit|set').hasMatch(name);
+
   bool get jacketOfSuit => RegExp(r'blazer|suit').hasMatch(name);
 
   static int _warmthOf(String name, String type) {
@@ -99,6 +108,13 @@ class _Look {
   final double score, fault;
   final Harmony harmony;
   const _Look(this.body, this.layer, this.shoes, this.score, this.fault, this.harmony, {this.traditional = false});
+
+  bool get whole => switch (body) {
+        [_Piece(type: 'Dress')] => true,
+        [_Piece(type: 'Traditional') && final p] => !p.half && !p.lower,
+        [final top, _] => top.type != 'Outerwear', // a jacket with nothing under it
+        _ => false,
+      };
 }
 
 /// Rule-based outfit picker for someone's own clothes.
@@ -284,6 +300,7 @@ class AIService {
       reasoning: parts.join(' '),
       feels: feels,
       avoid: rules.lines(selected, palette: palette),
+      whole: look?.whole ?? false,
     );
   }
 
@@ -542,18 +559,12 @@ class AIService {
   /// a kurta goes with traditional trousers, or with any trousers they have.
   static List<List<_Piece>> _traditional(List<_Piece> pieces, List<_Piece> bottoms) {
     final own = pieces.where((p) => p.type == 'Traditional').toList()..sort(_byScore);
-    bool lower(_Piece p) =>
-        RegExp(r'dhoti|mundu|veshti|churidar|panche|pajama|pyjama|lungi|hakama|trousers|\bpants|salwar$|skirt').hasMatch(p.name) &&
-        !RegExp('suit|set').hasMatch(p.name);
-    bool half(_Piece p) =>
-        RegExp(r'kurta|shirt|kurti|tunic|jacket|bandhgala|sherwani|kediyu|barong').hasMatch(p.name) &&
-        !RegExp('suit|set').hasMatch(p.name);
-    final below = own.where(lower).take(4).toList();
+    final below = own.where((p) => p.lower).take(4).toList();
     final trousers = below.isNotEmpty ? below : bottoms.where((p) => !_isShorts(p)).take(4).toList();
-    final above = own.where((p) => !lower(p)).take(8).toList();
+    final above = own.where((p) => !p.lower).take(8).toList();
     return [
       for (final p in above)
-        if (half(p) && trousers.isNotEmpty) for (final b in trousers) [p, b] else [p],
+        if (p.half && trousers.isNotEmpty) for (final b in trousers) [p, b] else [p],
       if (above.isEmpty) for (final b in below) [b],
     ];
   }

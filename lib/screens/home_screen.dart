@@ -86,6 +86,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   bool _saving = false;
   String? _saveError;
   bool _onlyOutfit = false; // "Another outfit" found nothing different
+  bool _decide = true; // the wardrobe may have changed: do their own clothes make an outfit now?
   int _request = 0; // drops stale results when the style changes quickly
 
   bool get _celsius => _profile?['temp_unit'] != 'Fahrenheit';
@@ -130,6 +131,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _hour = 0;
       });
       WindowWeather.show(weather.condition);
+      _decide = true;
       await _recommend();
     } catch (e) {
       if (!mounted) return;
@@ -177,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       await OutfitCatalog.load();
       final recent = await RecentLooks.load();
       final stylist = _stylist ??= Stylist(recent: recent);
-      final own = !_TodayMemory.picked;
+      final own = _decide && !_TodayMemory.picked;
       var wardrobe = const <Map<String, dynamic>>[];
       if (own || !_TodayMemory.ideas) {
         wardrobe = await _db.getClothes().onError((e, _) => own ? const [] : throw e!);
@@ -197,9 +199,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           );
       if (own) {
         // Their own clothes, as soon as they make a whole outfit.
-        _TodayMemory.ideas = DressedModel.worn((await fromWardrobe(0)).items).length < 2;
+        final ideas = !(await fromWardrobe(0)).whole;
         if (!mounted || id != _request) return;
-        _TodayMemory.picked = true;
+        if (ideas != _TodayMemory.ideas) _TodayMemory.shuffle = 0;
+        _TodayMemory.ideas = ideas;
+        _decide = false;
       }
       Future<RecommendationResult> pick(int shuffle) async => _TodayMemory.ideas
           ? stylist.suggest(
@@ -268,7 +272,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   Future<void> _addPiece() async {
     final added = await showAddPieceSheet(context);
-    if (added == true) _recommend();
+    if (added != true || !mounted) return;
+    _decide = true;
+    _recommend();
   }
 
   /// Adds a suggested piece the person already has to their wardrobe.
