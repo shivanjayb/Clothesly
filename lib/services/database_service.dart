@@ -1,21 +1,13 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'body_model.dart';
 import 'catalog.dart';
 import 'outfit_photos.dart';
 import 'own_photos.dart';
 import 'sample_wardrobe.dart';
 import 'style_profile.dart';
 import 'sync.dart';
-
-/// Thrown when something needs an account but nobody is signed in. The wardrobe,
-/// looks and profile don't: a guest's are kept on the phone.
-class NotSignedInException implements Exception {
-  const NotSignedInException();
-  @override
-  String toString() => 'Sign in to save your changes.';
-}
 
 /// The wardrobe, looks and profile of whoever uses the phone. Everything works
 /// on the phone first, also offline and for guests; [Sync] keeps the account up
@@ -51,8 +43,40 @@ class DatabaseService {
 
   /// The user's profile. [fresh] waits for the account's own copy when online.
   Future<Map<String, dynamic>?> getProfile({bool fresh = false}) async {
-    return _placed((await (await Sync.current()).read('profiles', fresh: fresh)).firstOrNull);
+    await null; // a screen may be asking while it is being built
+    _follow();
+    final me = await Sync.current();
+    try {
+      return _placed((await me.read('profiles', fresh: fresh)).firstOrNull);
+    } finally {
+      _follow();
+    }
   }
+
+  static bool _following = false;
+  static String? _whose;
+
+  /// Every screen's 3D model follows the profile of whoever uses the phone,
+  /// also when another phone changed it, someone else signs in or it is deleted.
+  static void _follow() {
+    if (!_following) {
+      _following = true;
+      Sync.changes.addListener(_follow);
+    }
+    final id = client.auth.currentUser?.id, me = Sync.opened;
+    // Not the last person's, however long their own takes.
+    if (me != null || _whose != id) BodyModel.current.value = BodyModel.fromRow(me?.rows('profiles').firstOrNull);
+    _whose = id;
+  }
+
+  /// The model's settings in [row] with [changes] made; null takes one away.
+  static Map<String, dynamic> _modelWith(Map<String, dynamic>? row, Map<String, Object?> changes) =>
+      <String, dynamic>{...?(row?['model'] as Map?)?.cast<String, dynamic>(), ...changes}..removeWhere((_, v) => v == null);
+
+  /// Saves settings of the 3D model: `figure`, `size`, `skin` and `hair_color`
+  /// as `#rrggbb`, `hair`, and `shoulders`, `waist`, `hips` from a body photo.
+  /// Throws when nothing was stored.
+  Future<void> saveModel(Map<String, Object?> changes) async => _saveProfile({'model': _modelWith(await getProfile(), changes)});
 
   // The database fills this city in for new accounts; nobody chose it.
   static Map<String, dynamic>? _placed(Map<String, dynamic>? row) =>
@@ -154,10 +178,16 @@ class DatabaseService {
 
       final style = StyleProfile.fromRow(about);
       bool blank(String column) => '${account?[column] ?? ''}'.trim().isEmpty;
+      // What an account says of skin and shape stands; the guest's own would hide it.
+      final model = {
+        for (final MapEntry(:key, :value) in ((about['model'] as Map?) ?? const {}).entries)
+          if (StyleProfile.fromRow(account) == null || !const {'skin', 'shoulders', 'waist', 'hips'}.contains(key)) key: value,
+      };
       // Units and warmth always have a value, so only a new account takes them over.
       final isNew = has.isEmpty && StyleProfile.fromRow(account) == null && AboutYou.fromRow({...?account, 'full_name': null}).isEmpty;
       final bring = {
         if (StyleProfile.fromRow(account) == null) ...?style?.toRow(),
+        if (account?['model'] == null && model.isNotEmpty) 'model': model,
         for (final MapEntry(:key, :value) in AboutYou.fromRow(about).toRow().entries)
           if (value != null && blank(key)) key: value,
         if (about['location'] != null && (blank('location') || account!['location'] == 'Seattle, WA')) 'location': about['location'],
@@ -177,7 +207,15 @@ class DatabaseService {
 
   /// Saves the style words (never a photo); null forgets them. Throws when
   /// nothing was stored.
-  Future<void> saveStyle(StyleProfile? style) => _saveProfile(style?.toRow() ?? StyleProfile.emptyRow);
+  Future<void> saveStyle(StyleProfile? style) async {
+    final now = await profileOnPhone(), columns = style?.toRow() ?? StyleProfile.emptyRow;
+    // What a photo said goes when they say something else, or want it forgotten.
+    final model = _modelWith(now, {
+      if (style == null || columns['skin_depth'] != now?['skin_depth'] || columns['undertone'] != now?['undertone']) 'skin': null,
+      if (style == null || columns['body_shape'] != now?['body_shape']) ...{'shoulders': null, 'waist': null, 'hips': null},
+    });
+    await _saveProfile({...columns, if (model.length != ((now?['model'] as Map?)?.length ?? 0)) 'model': model});
+  }
 
   /// Saves what someone says about themselves; parts left out are cleared.
   /// Throws when nothing was stored.
@@ -188,9 +226,10 @@ class DatabaseService {
     final now = me.loaded('profiles') ? me.rows('profiles').firstOrNull : null;
     final set = {
       for (final MapEntry(:key, :value) in columns.entries)
-        if (now == null || !now.containsKey(key) || now[key] != value) key: value,
+        if (now == null || !now.containsKey(key) || (value is Map ? !mapEquals(now[key] as Map?, value) : now[key] != value)) key: value,
     };
     if (set.isNotEmpty) await me.change([Sync.edit('profiles', me.id, set)]);
+    _follow();
   }
 
   // ─── Clothes Logic ─────────────────────────────────────────────────────────

@@ -402,12 +402,12 @@ class ScanQueue extends ChangeNotifier {
   // ─── Adding ────────────────────────────────────────────────────────────────
 
   /// Saves every piece that has a name. Those that couldn't be stay here with
-  /// the reason. [signIn] is true when an account is needed first.
-  Future<({int added, int failed, bool signIn})> saveAll() async {
-    if (saving) return (added: 0, failed: 0, signIn: false);
+  /// the reason.
+  Future<({int added, int failed})> saveAll() async {
+    if (saving) return (added: 0, failed: 0);
     saving = true;
     _changed();
-    var (added, failed, signIn) = (0, 0, false);
+    var (added, failed) = (0, 0);
     for (final p in [...pieces]) {
       if (p.name.trim().isEmpty) {
         p.problem = 'Say what this is first.';
@@ -420,10 +420,6 @@ class ScanQueue extends ChangeNotifier {
         pieces.remove(p);
         await _keep(); // at once, so it is never added twice
         _forget(p.id);
-      } on NotSignedInException {
-        signIn = true;
-        failed++;
-        p.problem = 'Not added yet.';
       } catch (_) {
         failed++;
         p.problem = 'Couldn’t be added. Try again.';
@@ -431,7 +427,7 @@ class ScanQueue extends ChangeNotifier {
     }
     saving = false;
     _changed();
-    return (added: added, failed: failed, signIn: signIn);
+    return (added: added, failed: failed);
   }
 }
 

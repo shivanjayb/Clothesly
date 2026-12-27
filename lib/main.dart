@@ -94,6 +94,7 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
   void initState() {
     super.initState();
     Reminder.onTap(_openToday);
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? bringBackPhoto(context) : null);
   }
 
   @override
@@ -108,12 +109,6 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
     final here = ModalRoute.of(context);
     Navigator.of(context).popUntil((route) => route == here || route.isFirst);
     _onNavTap(NavTab.home);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? bringBackPhoto(context) : null);
   }
 
   void _onNavTap(NavTab tab) {

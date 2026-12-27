@@ -404,6 +404,8 @@ void main() {
     expect(find.text('Sign in'), findsNothing);
     await tester.tap(find.bySemanticsLabel('Add a piece').first);
     await wait(tester);
+    await tester.tap(find.text('Add one by hand'));
+    await wait(tester);
     await tester.enterText(find.byType(TextField), 'Navy Tee');
     await reveal(tester, find.text('Add to wardrobe'));
     await tester.tap(find.text('Add to wardrobe'));

@@ -12,6 +12,7 @@ import 'package:shivanjay/main.dart';
 import 'package:shivanjay/screens/create_account_screen.dart';
 import 'package:shivanjay/screens/signin_screen.dart';
 import 'package:shivanjay/services/location_service.dart';
+import 'package:shivanjay/services/outfit_catalog.dart';
 import 'package:shivanjay/services/outfit_photos.dart';
 import 'package:shivanjay/services/reminder.dart';
 import 'package:shivanjay/theme/app_theme.dart';
@@ -87,7 +88,7 @@ void main() {
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
   setUpAll(() async {
-    await PhotoLibrary.load(); // once, outside the clock of whichever test comes first
+    await (PhotoLibrary.load(), OutfitCatalog.load(), RecentLooks.load()).wait; // once, outside the clock of whichever test comes first
     SharedPreferences.setMockInitialValues({});
     messenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'),
         (_) async => Directory.systemTemp.createTempSync('clothesly').path);

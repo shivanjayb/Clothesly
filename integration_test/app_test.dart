@@ -116,7 +116,8 @@ void main() {
       await expectLater(reader.body(standing), throwsA(isA<PhotoProblem>())); // the simulator can't, so the app says so
     } else {
       final body = await reader.body(standing).onError<PhotoProblem>((e, _) => fail('$e (${e.cause})'));
-      debugPrint('READ body: ${body.name}');
+      final p = body.proportions;
+      debugPrint('READ body: ${body.shape.name}, ${p.shoulders}, ${p.waist}, ${p.hips}');
     }
     // A photo with nobody in it is refused, never guessed at.
     await expectLater(reader.face(await photo('photo-1542272604-787c3835535d')), throwsA(isA<PhotoProblem>()));

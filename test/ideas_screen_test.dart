@@ -8,9 +8,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shivanjay/screens/ideas_screen.dart';
-import 'package:shivanjay/screens/signin_screen.dart';
 import 'package:shivanjay/services/ai_service.dart';
 import 'package:shivanjay/services/catalog.dart';
+import 'package:shivanjay/services/database_service.dart';
 import 'package:shivanjay/services/outfit_catalog.dart';
 import 'package:shivanjay/services/outfit_photos.dart';
 import 'package:shivanjay/services/style_profile.dart';
@@ -47,7 +47,7 @@ void main() {
         if (refuse) return json({'message': 'no', 'code': '55000'}, 500);
         final row = (jsonDecode(request.body) as Map).cast<String, dynamic>();
         sent.add((table, row));
-        return json({'id': 'n${sent.length}', 'created_at': '2026-05-04T09:00:00Z', ...row}, 201);
+        return json([{'id': 'n${sent.length}', 'created_at': '2026-05-04T09:00:00Z', ...row}], 201);
       }),
       authOptions: const FlutterAuthClientOptions(localStorage: EmptyLocalStorage(), detectSessionInUri: false, autoRefreshToken: false),
     );
@@ -161,15 +161,15 @@ void main() {
   });
 
   // Before anyone signs in, because a session stays for the tests after it.
-  testWidgets('a guest is asked to sign in, and nothing is called saved', (tester) async {
+  testWidgets('a guest keeps a look on the phone', (tester) async {
     await show(tester);
     await tester.tap(cards.first);
     await wait(tester);
     await tester.tap(find.text('Save look'));
     await wait(tester);
-    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.text('Saved'), findsOneWidget);
     expect(sent, isEmpty);
-    expect(find.text('Saved', skipOffstage: false), findsNothing);
+    expect(await DatabaseService().getLooks(), hasLength(1));
   });
 
   testWidgets('a look can be saved, and its pieces added', (tester) async {
@@ -219,7 +219,7 @@ void main() {
   testWidgets('a look the model can’t wear whole hangs piece by piece', (tester) async {
     Future<void> pump(List<Map<String, dynamic>> items) =>
         tester.pumpWidget(MaterialApp(home: SizedBox(width: 200, height: 300, child: LookPicture(items: items))));
-    await pump([_piece('White Shirt', 'Top - Casual'), _piece('Navy Skirt', 'Pants - Casual'), _piece('Black Heels', 'Shoes - Formal')]);
+    await pump([_piece('White Shirt', 'Top - Casual'), _piece('Navy Kilt', 'Pants - Casual'), _piece('Black Heels', 'Shoes - Formal')]);
     expect(find.byType(DressedModel), findsNothing);
     expect(find.byType(GarmentView), findsNWidgets(3));
     await pump([_piece('White Shirt', 'Top - Casual'), _piece('Navy Chinos', 'Pants - Casual'), _piece('Black Heels', 'Shoes - Formal')]);

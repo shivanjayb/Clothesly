@@ -38,7 +38,7 @@ class ScanScreen extends StatefulWidget {
 
 class _ScanScreenState extends State<ScanScreen> {
   late final _queue = widget.queue ?? ScanQueue();
-  bool _picking = false, _signIn = false;
+  bool _picking = false;
   int _added = 0;
   String? _problem;
 
@@ -95,14 +95,11 @@ class _ScanScreenState extends State<ScanScreen> {
     if (_queue.isEmpty) return Navigator.of(context).pop(_added);
     if (done.failed == 0) toast(messenger, '${_count(done.added)} added');
     setState(() {
-      _signIn = done.signIn;
       _problem = done.failed == 0
           ? null
           : [
               if (done.added > 0) '${_count(done.added)} added.',
-              done.signIn
-                  ? 'Sign in to add ${done.failed == 1 ? 'this piece' : 'these pieces'}. ${done.failed == 1 ? 'It waits' : 'They wait'} here.'
-                  : '${_count(done.failed)} couldn’t be added. Look below, then try again.',
+              '${_count(done.failed)} couldn’t be added. Look below, then try again.',
             ].join(' ');
     });
   }
@@ -195,14 +192,6 @@ class _ScanScreenState extends State<ScanScreen> {
                             if (_problem != null) ...[
                               const SizedBox(height: Space.lg),
                               FormMessage(_problem!),
-                              if (_signIn) ...[
-                                const SizedBox(height: Space.md),
-                                AppButton(
-                                  label: 'Sign in',
-                                  variant: ButtonVariant.secondary,
-                                  onPressed: () => openSignIn(Navigator.of(context)),
-                                ),
-                              ],
                             ],
                             for (final p in _queue.problems) ...[
                               const SizedBox(height: Space.lg),

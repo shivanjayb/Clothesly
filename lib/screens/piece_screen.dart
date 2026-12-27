@@ -132,7 +132,7 @@ class Closet extends ChangeNotifier {
     } catch (e) {
       if (byId(item['id']) == null) pieces.insert(at.clamp(0, pieces.length), item);
       _changed();
-      toast(messenger, saveProblem(e, "Couldn't remove “${item['name']}”."));
+      toast(messenger, saveProblem("Couldn't remove “${item['name']}”."));
       return;
     }
     toast(
@@ -158,7 +158,7 @@ class Closet extends ChangeNotifier {
       );
       await load();
     } catch (e) {
-      toast(messenger, saveProblem(e, "Couldn't restore “${item['name']}”."));
+      toast(messenger, saveProblem("Couldn't restore “${item['name']}”."));
     }
   }
 }
@@ -177,8 +177,7 @@ Future<SnackBarClosedReason> toast(ScaffoldMessengerState messenger, String mess
 }
 
 /// Saving works offline, so this is never about the connection.
-String saveProblem(Object e, String what) =>
-    e is NotSignedInException ? 'Sign in to save changes to your wardrobe.' : '$what Please try again.';
+String saveProblem(String what) => '$what Please try again.';
 
 void openSignIn(NavigatorState navigator) =>
     navigator.push(CupertinoPageRoute<void>(builder: (_) => const SignInScreen()));
@@ -195,7 +194,7 @@ class HeartButton extends StatelessWidget {
     try {
       await closet.toggleFavorite(item);
     } catch (e) {
-      toast(messenger, saveProblem(e, "Couldn't save your favorite."));
+      toast(messenger, saveProblem("Couldn't save your favorite."));
     }
   }
 
@@ -887,7 +886,7 @@ class _PieceSheetState extends State<_PieceSheet> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _formError = saveProblem(e, "Couldn't save this piece.");
+        _formError = saveProblem("Couldn't save this piece.");
       });
     }
   }

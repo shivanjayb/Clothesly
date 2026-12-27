@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart' show CameraDevice;
 
+import '../services/body_model.dart';
 import '../services/database_service.dart';
 import '../services/photo_analysis.dart';
 import '../services/style_profile.dart';
@@ -42,6 +43,8 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
   late SkinDepth? _depth = widget.initial?.depth;
   late Undertone? _undertone = widget.initial?.undertone;
   late BodyShape? _body = widget.initial?.body;
+  Color? _skin; // these two only from a photo, for the 3D model
+  Proportions? _measured;
 
   late bool _byHand = !PhotoAnalysis.supported;
   _Part? _reading;
@@ -57,6 +60,16 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
   void initState() {
     super.initState();
     if (widget.lost case final lost?) _read(lost.use == PhotoUse.face ? _Part.face : _Part.body, () async => lost.photo);
+  }
+
+  void _pickDepth(SkinDepth v) {
+    _depth = v;
+    _skin = null;
+  }
+
+  void _pickUndertone(Undertone v) {
+    _undertone = v;
+    _skin = null;
   }
 
   Future<void> _photo(_Part part) => _read(
@@ -84,8 +97,11 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
         _face = read.shape;
         _depth = read.depth;
         _undertone = read.undertone;
+        _skin = read.tone;
       } else {
-        _body = await PhotoAnalysis().body(bytes);
+        final read = await PhotoAnalysis().body(bytes);
+        _body = read.shape;
+        _measured = read.proportions;
       }
       HapticFeedback.mediumImpact();
     } on PhotoProblem catch (e) {
@@ -104,8 +120,19 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
       _formError = null;
     });
     try {
-      await DatabaseService().saveStyle(_style);
-      if (mounted) _finish(true);
+      final db = DatabaseService();
+      await db.saveStyle(_style);
+      if (_skin != null || _measured != null) {
+        await db.saveModel({
+          if (_skin != null) 'skin': BodyModel.hex(_skin!),
+          if (_measured case final m?) ...{
+            for (final (k, v) in [('shoulders', m.shoulders), ('waist', m.waist), ('hips', m.hips)]) k: double.parse(v.toStringAsFixed(3)),
+          },
+        });
+      }
+      if (!mounted) return;
+      setState(() => _saving = false); // they can come back from the next question
+      _finish(true);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -194,13 +221,19 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
                             const SizedBox(height: Space.xxxl),
                             _choices('Face shape', FaceShape.values, _face, (v) => v.label, (v) => _face = v),
                             const SizedBox(height: Space.xxl),
-                            _choices('Skin', SkinDepth.values, _depth, (v) => v.label, (v) => _depth = v),
+                            _choices('Skin', SkinDepth.values, _depth, (v) => v.label, _pickDepth),
                             const SizedBox(height: Space.xxl),
-                            _choices('Undertone', Undertone.values, _undertone, (v) => v.label, (v) => _undertone = v,
+                            _choices('Undertone', Undertone.values, _undertone, (v) => v.label, _pickUndertone,
                                 help: 'Look at the veins on your wrist: blue is cool, green is warm, a mix is neutral.'),
                             const SizedBox(height: Space.xxl),
                             _label('Body shape'),
-                            BodyShapePicker(value: _body, onChanged: (v) => setState(() => _body = v)),
+                            BodyShapePicker(
+                              value: _body,
+                              onChanged: (v) => setState(() {
+                                _body = v;
+                                _measured = null;
+                              }),
+                            ),
                           ],
                           if (_style.knowsColour || _body != null || _face != null) ...[
                             const SizedBox(height: Space.xxxl),

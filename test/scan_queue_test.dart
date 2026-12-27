@@ -6,7 +6,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shivanjay/services/database_service.dart' show NotSignedInException;
 import 'package:shivanjay/services/garment_reader.dart';
 import 'package:shivanjay/services/garment_reader_queue.dart';
 import 'package:shivanjay/services/local_store.dart';
@@ -169,21 +168,21 @@ void main() {
     );
     await q.add([red]);
     await done(q);
-    expect(await q.saveAll(), (added: 1, failed: 1, signIn: false));
+    expect(await q.saveAll(), (added: 1, failed: 1));
     expect(q.pieces.single.problem, isNotNull);
     expect(await ScanQueue.waiting(), 1);
     refuse = false;
-    expect(await q.saveAll(), (added: 1, failed: 0, signIn: false));
+    expect(await q.saveAll(), (added: 1, failed: 0));
     expect(saved, hasLength(2));
     expect(q.isEmpty, isTrue);
     expect(await ScanQueue.waiting(), 0);
   });
 
-  test('says when an account is needed, and keeps every piece', () async {
-    final q = ScanQueue(reader: reader(), save: (_) async => throw const NotSignedInException());
+  test('keeps every piece that couldn’t be saved', () async {
+    final q = ScanQueue(reader: reader(), save: (_) async => throw StateError('full'));
     await q.add([red]);
     await done(q);
-    expect(await q.saveAll(), (added: 0, failed: 2, signIn: true));
+    expect(await q.saveAll(), (added: 0, failed: 2));
     expect(q.pieces, hasLength(2));
   });
 
@@ -192,7 +191,7 @@ void main() {
     await q.add([red]);
     await done(q);
     expect(q.pieces.single.name, isEmpty);
-    expect(await q.saveAll(), (added: 0, failed: 1, signIn: false));
+    expect(await q.saveAll(), (added: 0, failed: 1));
   });
 
   test('one piece is cut into two, with the white trimmed off', () async {

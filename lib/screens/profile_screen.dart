@@ -24,6 +24,7 @@ import 'about_you_screen.dart';
 import 'scan_screen.dart' show forgetScans;
 import 'signin_screen.dart';
 import 'style_setup_screen.dart';
+import 'your_model_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final ValueChanged<NavTab> onNavTap;
@@ -108,8 +109,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
-  String _saveFailure(Object e) =>
-      e is NotSignedInException ? 'Sign in to save your settings.' : "Couldn't save. Please try again.";
+  static const _saveFailure = "Couldn't save. Please try again.";
 
   Future<void> _savePrefs({double? sensitivity, bool? celsius}) async {
     final previous = (_tempSensitivity, _celsius);
@@ -128,7 +128,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       setState(() {
         _tempSensitivity = previous.$1; // revert the control
         _celsius = previous.$2;
-        _prefsError = _saveFailure(e);
+        _prefsError = _saveFailure;
       });
     }
   }
@@ -157,7 +157,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } on WeatherException {
       if (mounted) setState(() => _cityError = "Couldn't find weather for “$value”. Check the spelling.");
     } catch (e) {
-      if (mounted) setState(() => _cityError = _saveFailure(e));
+      if (mounted) setState(() => _cityError = _saveFailure);
     } finally {
       if (mounted) setState(() => _checkingCity = false);
     }
@@ -204,6 +204,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (mounted) _loadProfile();
   }
 
+  Future<void> _editModel() async {
+    final saved = await Navigator.of(context).push<bool>(CupertinoPageRoute(builder: (_) => const YourModelScreen()));
+    if (saved == true) _loadProfile();
+  }
+
   Future<void> _forgetStyle() async {
     final sure = await showAppAlert<bool>(
       context,
@@ -216,7 +221,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await _db.saveStyle(null);
       if (mounted) setState(() => _style = null);
     } catch (e) {
-      if (mounted) setState(() => _prefsError = _saveFailure(e));
+      if (mounted) setState(() => _prefsError = _saveFailure);
     }
   }
 
@@ -378,6 +383,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _section(_knowsMe ? _aboutRows() : _aboutInvite()),
           const SliverToBoxAdapter(child: SectionHeader('My colors and fits')),
           _section(_style == null ? _styleInvite() : _styleCard()),
+          _section(
+            InsetGroup(
+              gutter: false,
+              topGap: false,
+              footer: 'The 3D model your outfits are shown on.',
+              children: [ListRow(title: 'Your model', subtitle: 'Shape, skin and hair', trailing: _chevron, onTap: _editModel)],
+            ),
+            top: Space.md,
+          ),
         ],
 
         // Thermal comfort + units

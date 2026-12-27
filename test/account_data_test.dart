@@ -1,11 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' show Color;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shivanjay/services/body_model.dart';
 import 'package:shivanjay/services/database_service.dart';
+import 'package:shivanjay/services/local_store_io.dart' show storeFolder;
 import 'package:shivanjay/services/style_profile.dart';
+import 'package:shivanjay/services/sync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// A database with one profile and one piece of clothing in it.
@@ -16,6 +22,9 @@ class _Server {
     {'id': 'b', 'name': 'Jeans', 'category': 'Pants - Casual'}, // saved before favorites existed
   ];
   final looks = <Map<String, dynamic>>[];
+  bool hasModels = true; // the column for the 3D model has been added
+  Completer<void>? slowly; // reading the profile answers once this is done
+  var asked = Completer<void>(); // done when that was asked
 
   Future<http.Response> answer(http.Request request) async {
     http.Response json(Object? body, [int status = 200]) =>
@@ -24,8 +33,16 @@ class _Server {
     final id = request.url.queryParameters['id']?.replaceFirst('eq.', '');
     switch ((request.method, request.url.pathSegments.last)) {
       case ('GET', 'profiles'):
-        return json([?profile]);
+        final answer = json([?profile]);
+        if (slowly case final wait?) {
+          asked.complete();
+          await wait.future;
+        }
+        return answer;
       case ('PATCH', 'profiles'):
+        if (!hasModels && (body as Map).containsKey('model')) {
+          return json({'code': 'PGRST204', 'message': "Could not find the 'model' column of 'profiles' in the schema cache"}, 400);
+        }
         if (profile == null) return json([]);
         profile!.addAll((body as Map).cast());
         return json([{'id': 'me'}]);
@@ -66,14 +83,14 @@ void main() {
     );
   });
 
-  Future<void> signIn() async {
+  Future<void> signIn([String id = 'me']) async {
     final expires = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
     String part(Object o) => base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
     await Supabase.instance.client.auth.recoverSession(jsonEncode({
-      'access_token': '${part({'alg': 'HS256', 'typ': 'JWT'})}.${part({'sub': 'me', 'exp': expires})}.x',
+      'access_token': '${part({'alg': 'HS256', 'typ': 'JWT'})}.${part({'sub': id, 'exp': expires})}.x',
       'refresh_token': 'r', 'token_type': 'bearer', 'expires_in': 3600, 'expires_at': expires, //
       'user': {
-        'id': 'me', 'aud': 'authenticated', 'email': 'me@example.com', 'created_at': '2026-01-01T00:00:00Z',
+        'id': id, 'aud': 'authenticated', 'email': 'me@example.com', 'created_at': '2026-01-01T00:00:00Z',
         'app_metadata': <String, Object>{}, 'user_metadata': <String, Object>{}, //
       },
     }));
@@ -122,6 +139,147 @@ void main() {
     expect(await db.bringGuestStyle(), isTrue);
     expect((await db.getStyle())!.body, BodyShape.rectangle);
     expect((await db.getAbout()).job, 'Teacher');
+  });
+
+  group('the 3D model', () {
+    late Directory folder;
+    setUp(() async {
+      await Sync.forgetAll();
+      folder = Directory.systemTemp.createTempSync('models');
+      storeFolder = () async => folder;
+    });
+    tearDown(() => folder.deleteSync(recursive: true));
+
+    test('is saved with the profile, and every screen’s model follows', () async {
+      await signIn();
+      await db.saveModel({'figure': 'woman', 'size': 0.5});
+      await db.saveModel({'skin': '#96674d'});
+      expect(server.profile!['model'], {'figure': 'woman', 'size': 0.5, 'skin': '#96674d'});
+      expect(BodyModel.current.value, const BodyModel(figure: Figure.woman, size: 0.5, skin: Color(0xFF96674D)));
+      BodyModel.current.value = const BodyModel();
+      await db.getProfile();
+      expect(BodyModel.current.value.figure, Figure.woman);
+    });
+
+    test('stays on the phone while the database has no place for it', () async {
+      server.hasModels = false;
+      await signIn();
+      await db.saveModel({'figure': 'man'});
+      expect(server.profile!.containsKey('model'), isFalse);
+      BodyModel.current.value = const BodyModel();
+      await db.getProfile();
+      expect(BodyModel.current.value.figure, Figure.man);
+      // Once there is a place, the next save moves it there.
+      server.hasModels = true;
+      await db.saveModel({'hair': 'none'});
+      expect(server.profile!['model'], {'figure': 'man', 'hair': 'none'});
+    });
+
+    test('goes to the account by itself once the database has a place for it', () async {
+      server.hasModels = false;
+      await signIn();
+      await db.saveStyle(const StyleProfile(body: BodyShape.oval));
+      await db.saveModel({'figure': 'man'});
+      expect(Sync.state.value, (waiting: 0, refused: 0, failing: false, signedOut: false)); // nothing for them to worry about
+      server.hasModels = true;
+      server.profile!['model'] = null;
+      await db.getProfile(fresh: true);
+      expect(BodyModel.current.value.figure, Figure.man);
+      await Sync.finish();
+      expect(server.profile!['model'], {'figure': 'man'});
+      await db.getProfile(fresh: true);
+      expect((await db.getProfile())!.containsKey('model_only_here'), isFalse);
+    });
+
+    test('what a photo said goes when they say otherwise, or forget it', () async {
+      await signIn();
+      const style = StyleProfile(depth: SkinDepth.brown, undertone: Undertone.warm, body: BodyShape.oval);
+      await db.saveStyle(style);
+      await db.saveModel({'figure': 'woman', 'skin': '#96674d', 'shoulders': 1.0, 'waist': 1.2, 'hips': 1.0});
+      await db.saveStyle(style); // nothing new
+      expect((server.profile!['model'] as Map).length, 5);
+      await db.saveStyle(const StyleProfile(depth: SkinDepth.brown, undertone: Undertone.warm, body: BodyShape.triangle));
+      expect(server.profile!['model'], {'figure': 'woman', 'skin': '#96674d'});
+      await db.saveStyle(null);
+      expect(server.profile!['model'], {'figure': 'woman'});
+    });
+
+    test('moves in with a guest, but never over the account’s own', () async {
+      await db.saveModel({'figure': 'man'});
+      expect(BodyModel.current.value.figure, Figure.man);
+      await signIn();
+      await db.bringGuestStyle();
+      expect(server.profile!['model'], {'figure': 'man'});
+      await Supabase.instance.client.auth.signOut();
+      await db.getProfile();
+      expect(BodyModel.current.value, const BodyModel()); // not the last person's
+      await db.saveModel({'figure': 'woman'});
+      await signIn();
+      await db.bringGuestStyle();
+      expect(server.profile!['model'], {'figure': 'man'});
+    });
+
+    test('a guest’s skin and sizes never replace what the account says of them', () async {
+      await db.saveStyle(const StyleProfile(depth: SkinDepth.deep, undertone: Undertone.warm, body: BodyShape.oval));
+      await db.saveModel({'figure': 'man', 'skin': '#563e2a', 'shoulders': 1.0, 'waist': 1.3, 'hips': 1.0});
+      await signIn();
+      const own = StyleProfile(depth: SkinDepth.light, undertone: Undertone.cool, body: BodyShape.triangle);
+      server.profile!.addAll(own.toRow());
+      await db.bringGuestStyle();
+      expect(server.profile!['model'], {'figure': 'man'});
+      expect((await db.getStyle())!.skin, isNull);
+      expect(BodyModel.current.value.proportions, Proportions.of(BodyShape.triangle));
+    });
+
+    test('an answer that comes after someone left is not shown to the next person', () async {
+      await signIn();
+      server.profile!['model'] = {'figure': 'woman', 'skin': '#563e2a'};
+      server.slowly = Completer();
+      final late = db.getProfile();
+      await server.asked.future;
+      final left = expectLater(late, throwsStateError);
+      await Supabase.instance.client.auth.signOut();
+      await db.getProfile();
+      server.slowly!.complete();
+      await left;
+      expect(BodyModel.current.value, const BodyModel());
+      await db.saveModel({'hair': 'none'});
+      expect((await db.getProfile())!['model'], {'hair': 'none'});
+    });
+
+    test('nobody sees the last person’s model while their own can’t be read', () async {
+      await signIn();
+      await db.saveModel({'figure': 'woman', 'size': 1.0});
+      await Supabase.instance.client.auth.signOut();
+      await signIn('you');
+      server.slowly = Completer();
+      final failing = db.getProfile();
+      await pumpEventQueue();
+      expect(BodyModel.current.value, const BodyModel());
+      await server.asked.future;
+      server.slowly!.completeError(const SocketException('offline'));
+      await expectLater(failing, throwsA(anything));
+      expect(BodyModel.current.value, const BodyModel());
+    });
+
+    test('a slow, older answer doesn’t undo what was just saved', () async {
+      await signIn();
+      await db.getProfile();
+      final slowly = server.slowly = Completer();
+      final old = db.getProfile(fresh: true);
+      await server.asked.future;
+      server.slowly = null;
+      await db.saveModel({'figure': 'man'});
+      slowly.complete();
+      await old;
+      expect(BodyModel.current.value.figure, Figure.man);
+    });
+
+    test('a save that failed is not claimed', () async {
+      await signIn();
+      server.profile = null;
+      await expectLater(db.saveModel({'figure': 'man'}), throwsStateError);
+    });
   });
 
   test('every piece says whether it is a favorite', () async {

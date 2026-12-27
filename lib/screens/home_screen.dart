@@ -30,6 +30,7 @@ import '../widgets/weather_tiles.dart';
 import 'ideas_screen.dart';
 import 'style_setup_screen.dart';
 import 'wardrobe_screen.dart' show showAddPieceSheet;
+import 'your_model_screen.dart';
 
 /// Choices that should survive switching tabs (the tab is rebuilt each time),
 /// but not someone else signing in or out.
@@ -138,6 +139,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _weatherError = e is WeatherException ? e.message : "Couldn't load today's weather. Check your connection.";
       });
     }
+  }
+
+  Future<void> _editModel() async {
+    final items = _recommendation?.items;
+    final saved = await Navigator.of(context).push<bool>(CupertinoPageRoute(
+      builder: (_) => YourModelScreen(items: items == null || DressedModel.worn(items).isEmpty ? null : items),
+    ));
+    if (saved == true && mounted) _loadAll();
   }
 
   Future<void> _useLocation() async {
@@ -483,7 +492,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             if (below) pieces,
           ],
         );
-    final dressed = _Model(items: items, turn: _turn, height: model);
+    final dressed = _Model(items: items, turn: _turn, height: model, onEdit: _editModel);
 
     return Column(
       children: [
@@ -814,7 +823,8 @@ class _Model extends StatelessWidget {
   final List<Map<String, dynamic>> items;
   final TurnController turn;
   final double height;
-  const _Model({required this.items, required this.turn, required this.height});
+  final VoidCallback onEdit;
+  const _Model({required this.items, required this.turn, required this.height, required this.onEdit});
 
   @override
   Widget build(BuildContext context) {
@@ -855,8 +865,17 @@ class _Model extends StatelessWidget {
                 ),
               ),
             ),
-            if (worn.isNotEmpty)
-              const ExcludeSemantics(child: HintPill('Drag to turn', icon: CupertinoIcons.arrow_2_circlepath)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (worn.isNotEmpty)
+                  const Flexible(
+                    child: ExcludeSemantics(child: HintPill('Drag to turn', icon: CupertinoIcons.arrow_2_circlepath)),
+                  ),
+                const SizedBox(width: Space.sm),
+                IconCircleButton(icon: CupertinoIcons.person, semanticLabel: 'Change your model', onPressed: onEdit),
+              ],
+            ),
           ],
         ),
       ),

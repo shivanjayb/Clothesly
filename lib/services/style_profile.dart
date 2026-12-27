@@ -2,6 +2,10 @@
 /// these words are ever stored, never the photos) and what they say themselves.
 library;
 
+import 'dart:ui' show Color;
+
+import 'body_model.dart' show BodyModel;
+
 enum FaceShape {
   oval('Oval'),
   round('Round'),
@@ -60,8 +64,9 @@ class StyleProfile {
   final Undertone? undertone;
   final BodyShape? body;
   final Wears wears;
+  final Color? skin; // read from their photo or picked for their model; kept with the model
 
-  const StyleProfile({this.face, this.depth, this.undertone, this.body, this.wears = Wears.both});
+  const StyleProfile({this.face, this.depth, this.undertone, this.body, this.wears = Wears.both, this.skin});
 
   bool get knowsColour => depth != null && undertone != null;
 
@@ -74,6 +79,7 @@ class StyleProfile {
       undertone: Undertone.values.asNameMap()[row['undertone']],
       body: BodyShape.values.asNameMap()[row['body_shape']],
       wears: Wears.values.asNameMap()[row['wears']] ?? Wears.both,
+      skin: BodyModel.colorFrom((row['model'] as Object?) is Map ? row['model']['skin'] : null),
     );
   }
 

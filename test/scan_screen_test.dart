@@ -8,7 +8,6 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shivanjay/screens/scan_screen.dart';
-import 'package:shivanjay/services/database_service.dart' show NotSignedInException;
 import 'package:shivanjay/services/garment_reader.dart';
 import 'package:shivanjay/services/garment_reader_queue.dart';
 import 'package:shivanjay/services/local_store.dart';
@@ -207,16 +206,16 @@ void main() {
     expect(disk.memory!.keys.where((k) => k.startsWith('scan/')), isEmpty);
   });
 
-  testWidgets('sign in is only asked for when saving needs it', (tester) async {
+  testWidgets('a piece that couldn’t be saved waits, and nobody is asked to sign in', (tester) async {
     ImagePickerPlatform.instance = _Camera(1);
-    await show(tester, ScanQueue(reader: _Reader([[piece('t-shirt', 'T-shirt', 'White')]]), save: (_) async => throw const NotSignedInException()));
+    await show(tester, ScanQueue(reader: _Reader([[piece('t-shirt', 'T-shirt', 'White')]]), save: (_) async => throw StateError('full')));
     expect(find.text('Sign in'), findsNothing);
     await tap(tester, find.text('Choose from your photos'));
     expect(find.text('Sign in'), findsNothing);
     await tester.tap(find.text('Add 1 piece'));
     await wait(tester);
-    expect(find.text('Sign in to add this piece. It waits here.'), findsOneWidget);
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('1 piece couldn’t be added. Look below, then try again.'), findsOneWidget);
+    expect(find.text('Sign in'), findsNothing);
     expect(find.text('White t-shirt'), findsOneWidget);
   });
 

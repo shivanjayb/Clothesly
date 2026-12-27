@@ -91,6 +91,12 @@ class Sync {
     return me;
   }
 
+  /// The same, when it was already read from the phone.
+  static Sync? get opened => switch (_now) {
+        final me? when me._isOpen && me.id == (_client.auth.currentUser?.id ?? guest) => me,
+        _ => null,
+      };
+
   /// What a guest left on the phone, also while someone is signed in.
   static Future<Sync> ofGuest() async {
     if (_now?._isGuest ?? false) return current();
@@ -688,23 +694,50 @@ class Sync {
               lost = mine;
             }
           }
-          if (old && at >= 0) rows[at] = now;
+          if (old && at >= 0) rows[at] = _withModel(table, now);
           change['set'] = set;
           if (lost != null && OwnPhotos.isOwn(lost)) _dropPhotos({lost});
           if (set.isEmpty) return;
         }
-        final done = await _client.from(table).update({
-          ...set,
-          // When it was made, not when it got here, so an even later one still wins.
-          if (edited != null) 'edited_at': {...edited, for (final field in set.keys) field: change['at']},
-          if (table == 'profiles') 'updated_at': DateTime.now().toUtc().toIso8601String(),
-        }).eq('id', row).select('id').timeout(rowLimit);
+        Future<List<Json>> save() => _client.from(table).update({
+              ...set,
+              // When it was made, not when it got here, so an even later one still wins.
+              if (edited != null) 'edited_at': {...edited, for (final field in set.keys) field: change['at']},
+              if (table == 'profiles') 'updated_at': DateTime.now().toUtc().toIso8601String(),
+            }).eq('id', row).select('id').timeout(rowLimit);
+        List<Json> done;
+        try {
+          done = await save();
+        } on PostgrestException catch (e) {
+          if (!set.containsKey('model') || !const {'PGRST204', '42703'}.contains(e.code)) rethrow;
+          // A database from before there were models: it stays on this phone until there is a column.
+          change['set'] = {...set, _modelHere: true};
+          set.remove('model');
+          if (set.isEmpty) return;
+          done = await save();
+        }
         if (done.isEmpty) throw const _Gone();
         if (set.containsKey('image_url')) _leftBehind(theirs);
       case 'remove':
         final gone = await _client.from(table).delete().eq('id', row).select().timeout(rowLimit);
         _leftBehind(gone.firstOrNull?['image_url'] as String?);
     }
+  }
+
+  static const _modelHere = 'model_only_here';
+
+  /// [fresh] from the account, with the 3D model's settings when the database
+  /// has no column for them yet. Once it has, they are sent.
+  Json _withModel(String table, Json fresh) {
+    final mine = table == 'profiles' ? _base[table]?.firstOrNull : null;
+    if (mine?[_modelHere] != true) return fresh;
+    if (!fresh.containsKey('model')) return {...fresh, 'model': mine!['model'], _modelHere: true};
+    if (fresh['model'] == null && !_queue.any((c) => c['in'] == table && (c['set'] as Map).containsKey('model'))) {
+      _queue.add(edit(table, id, {'model': mine!['model']})
+        ..['g'] = newId()
+        ..['at'] = DateTime.now().toUtc().toIso8601String());
+    }
+    return fresh;
   }
 
   /// Takes [changes] off the list, with the photos only they needed.
@@ -738,7 +771,7 @@ class Sync {
   Future<void> _fetch(String table) async {
     final ask = _client.from(table).select();
     final fresh = table == 'profiles'
-        ? [?await ask.eq('id', id).retry(enabled: false).maybeSingle().timeout(rowLimit)]
+        ? [if (await ask.eq('id', id).retry(enabled: false).maybeSingle().timeout(rowLimit) case final row?) _withModel(table, row)]
         : await ask.eq('user_id', id).order('created_at').retry(enabled: false).timeout(rowLimit);
     if (_closed) return;
     final answer = _reading.remove(table);

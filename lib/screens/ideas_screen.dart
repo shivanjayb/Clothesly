@@ -22,7 +22,7 @@ import '../widgets/motion.dart';
 import '../widgets/rail.dart';
 import '../widgets/showroom.dart';
 import '../widgets/ui.dart';
-import 'piece_screen.dart' show BackOnTop, openSignIn;
+import 'piece_screen.dart' show BackOnTop;
 
 typedef _Pieces = List<Map<String, dynamic>>;
 
@@ -441,8 +441,6 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
         pieces: widget.pieces,
       );
       widget.kept.saved.add(_Kept.look(widget.look, widget.pieces));
-    } on NotSignedInException {
-      if (mounted) openSignIn(Navigator.of(context));
     } catch (_) {
       error = "Couldn't save this look. Check your connection and try again.";
     }
@@ -469,8 +467,6 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
         weatherTags: Catalog.weatherTagsFor(Catalog.typeOf(piece)),
       );
       widget.kept.owned.add(_Kept.piece(piece));
-    } on NotSignedInException {
-      if (mounted) openSignIn(Navigator.of(context));
     } catch (_) {
       error = "Couldn't add “${piece['name']}” to your wardrobe. Check your connection and try again.";
     }

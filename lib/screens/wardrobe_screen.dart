@@ -92,7 +92,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       await _closet.load();
       toast(messenger, 'Added $added sample pieces');
     } catch (e) {
-      if (mounted) setState(() => _actionError = saveProblem(e, "Couldn't add the sample wardrobe."));
+      if (mounted) setState(() => _actionError = saveProblem("Couldn't add the sample wardrobe."));
     } finally {
       if (mounted) setState(() => _seeding = false);
     }

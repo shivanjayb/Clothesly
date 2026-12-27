@@ -2,12 +2,14 @@
 
     pip install bpy pillow scipy scikit-image
     python worn.py body tee trousers --out DIR        (all when none is named)
+    python worn.py --figure woman --out DIR           (or man; neutral when not said)
 
 Every layer is rendered on its own with whatever could stand in front of it cut
 out, so the app can stack any top on any trousers: body, shoes, bottom, top,
-outer layer. The front of the model faces -Y, its feet stand at 0.
+outer layer, hair. The body is `cloth` (skin, dyed by the app) and `hard` (the
+plain fitted top and shorts it always has on). The front of the model faces -Y, its feet stand at 0.
 """
-import argparse, hashlib, json, math, os, urllib.request
+import argparse, hashlib, json, math, os, sys, urllib.request
 import bpy, bmesh
 import numpy as np
 from mathutils import Vector
@@ -42,8 +44,20 @@ def turned(a, b):
     return np.eye(3) + k + k @ k / (1 + c)
 
 
+# Who wears the clothes: the shapes mixed (male, female), how much muscle, slimness and proportion, how far the
+# upper and lower arm hang out, how much of the head is rubbed smooth, where the hands begin beside
+# the legs, and how far apart the feet stand.
+FIGURES = {
+    'neutral': dict(prefix='on_', sex=(.55, .45), muscle=.06, slim=.42, ideal=(.54, .36), out=(.140, .100), head=(5, 3.0), hand=.19, foot=.098),
+    'woman': dict(prefix='w_', sex=(0, 1), muscle=0, slim=.30, ideal=(0, .80), out=(.185, .150), head=(0, 1.4), hand=.20, foot=.100),
+    'man': dict(prefix='m_', sex=(1, 0), muscle=.12, slim=.30, ideal=(.80, 0), out=(.130, .100), head=(0, 1.4), hand=.205, foot=.120),
+}
+FIGURE = next((a.split('=')[-1] if '=' in a else sys.argv[i + 1] for i, a in enumerate(sys.argv) if a.startswith('--figure')), 'neutral')
+WHO = FIGURES[FIGURE]
+
+
 def posed():
-    """Half woman, half man, stood up straight with the arms down. Returns points, faces, joints and who is an arm or a leg."""
+    """The figure stood up straight with the arms down. Returns points, faces, joints and who is an arm or a leg."""
     v, faces, on = [], [], False
     for l in open(fetch('3dobjs/base.obj')):
         s = l.split()
@@ -52,10 +66,11 @@ def posed():
         elif s[0] == 'g': on = s[1] == 'body'
         elif s[0] == 'f' and on: faces.append([int(x.split('/')[0]) - 1 for x in s[1:]])
     v = np.array(v)
-    mix = [(f'{o}-{g}-young', w / 3) for o in ('caucasian', 'asian', 'african') for g, w in (('male', .55), ('female', .45))]
-    mix += [(f'universal-{g}-young-maxmuscle-averageweight', w * .06) for g, w in (('male', .55), ('female', .45))]
-    mix += [(f'universal-{g}-young-averagemuscle-minweight', w * .42) for g, w in (('male', .55), ('female', .45))]
-    mix += [(f'proportions/{g}-young-averagemuscle-averageweight-idealproportions', w * .9) for g, w in (('male', .6), ('female', .4))]
+    sexes = [(g, w) for g, w in zip(('male', 'female'), WHO['sex']) if w]
+    mix = [(f'{o}-{g}-young', w / 3) for o in ('caucasian', 'asian', 'african') for g, w in sexes]
+    mix += [(f'universal-{g}-young-maxmuscle-averageweight', w * WHO['muscle']) for g, w in sexes if WHO['muscle']]
+    mix += [(f'universal-{g}-young-averagemuscle-minweight', w * WHO['slim']) for g, w in sexes]
+    mix += [(f'proportions/{g}-young-averagemuscle-averageweight-idealproportions', w) for g, w in zip(('male', 'female'), WHO['ideal']) if w]
     for name, w in mix:
         for l in open(fetch(f'targets/macrodetails/{name}.target')):
             if l[0] in '#\n': continue
@@ -71,12 +86,12 @@ def posed():
     # Shoulders eased down, arms along the sides, elbows and fingers a little bent.
     arm, fore = head['lowerarm01.L'] - head['upperarm01.L'], head['wrist.L'] - head['lowerarm01.L']
     a = math.radians(5); drop = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
-    up = turned(drop @ arm, (.140, .045, -1)); low = turned(up @ drop @ fore, (.100, -.150, -1))
+    up = turned(drop @ arm, (WHO['out'][0], .045, -1)); low = turned(up @ drop @ fore, (WHO['out'][1], -.150, -1))
     nod = lambda d: (lambda q: np.array([[1, 0, 0], [0, math.cos(q), -math.sin(q)], [0, math.sin(q), math.cos(q)]]))(math.radians(d))
     spin['neck01'], spin['head'] = nod(-11), nod(6)
     spin['clavicle.L'] = drop; spin['upperarm01.L'] = up; spin['lowerarm01.L'] = low
     hip, foot = head['upperleg01.L'], head['foot.L']
-    spin['upperleg01.L'] = turned(foot - hip, np.array([.098, foot[1], foot[2]]) - hip)
+    spin['upperleg01.L'] = turned(foot - hip, np.array([WHO['foot'], foot[1], foot[2]]) - hip)
     spin['foot.L'] = spin['upperleg01.L'].T
     curl = lambda d: (lambda r: np.array([[math.cos(r), 0, math.sin(r)], [0, 1, 0], [-math.sin(r), 0, math.cos(r)]]))(math.radians(d))
     straight = low @ up @ drop
@@ -108,7 +123,7 @@ def posed():
 
 def person():
     """Distance to the model on the fine grid (right half), for trunk, arm and leg apart and for all of it."""
-    f = os.path.join(KEEP, 'model-%s.npz' % hashlib.md5(open(__file__, encoding='utf8').read().split('# ─── Shapes')[0].encode()).hexdigest()[:10])
+    f = os.path.join(KEEP, 'model-' + FIGURE + '-%s.npz' % hashlib.md5(open(__file__, encoding='utf8').read().split('# ─── Shapes')[0].encode()).hexdigest()[:10])
     if os.path.exists(f):
         z = np.load(f); return {k: z[k] for k in z.files}
     v, faces, joints, side = posed()
@@ -134,12 +149,13 @@ def person():
     close = np.argwhere((np.abs(whole) < FINE * 3.1) & (ax[2][None, None] < joints['head'][2] - .04))
     for i, j, k in close:                                              # a voxel's distance is a staircase: measure
         whole[i, j, k] = math.copysign(bvh.find_nearest(Vector((ax[0][i], ax[1][j], ax[2][k])))[3], whole[i, j, k])
-    # A shop model: no ears, no lips, only the planes of a face.
+    # A shop model: no eyes, no mouth, only the planes of a face.
     H_ = joints['head']; cutz = int((H_[2] - .01 - LO[2]) / FINE)
     crop = solid[..., cutz:]; r = 5; ball = np.sum(np.indices((2 * r + 1,) * 3) ** 0 * 0, 0) + (np.sum((np.indices((2 * r + 1,) * 3) - r) ** 2, 0) <= r * r)
-    crop = nd.binary_opening(np.pad(crop, ((r, r), (r, r), (r, r)), mode='edge'), ball > 0)[r:-r, r:-r, r:-r]
+    q = WHO['head'][0]; small = np.sum((np.indices((2 * q + 1,) * 3) - q) ** 2, 0) <= q * q
+    if q: crop = nd.binary_opening(np.pad(crop, ((r, r), (r, r), (r, r)), mode='edge'), small)[r:-r, r:-r, r:-r]
     crop = nd.binary_closing(np.pad(crop, r), ball > 0)[r:-r, r:-r, r:-r] | crop
-    face = nd.gaussian_filter(dist(np.concatenate([solid[..., :cutz], crop], -1)), 3.0, mode='nearest')
+    face = nd.gaussian_filter(dist(np.concatenate([solid[..., :cutz], crop], -1)), WHO['head'][1], mode='nearest')
     body_ = nd.gaussian_filter(whole, 2.6, mode='nearest')
     hand = nd.gaussian_filter(whole, .9, mode='nearest')
     z = ax[2][None, None]; x = ax[0][:, None, None]
@@ -330,9 +346,27 @@ WORN = {
     'dress': dict(ease=((1.45, .005), (1.30, .006), (1.13, .006), (.90, .040), (.50, .130)), fall=1.0, arm=(.006, .012, .02), cuff=.34, hem=.520, neck=(.098, 1.405, 1.500), long=True, pleats=.010, sash=1.125),
     'trousers': dict(leg=((.90, .010), (.60, .010), (.10, .012)), fall=.055, waist=1.055, hem=.026, shoe=True),
     'shorts': dict(leg=((.90, .012), (.70, .018), (.45, .026)), fall=.03, waist=1.055, hem=.560),
+    'skirt': dict(skirt=((1.055, .004), (.95, .010), (.80, .030), (.56, .075)), waist=1.055, hem=.590, pleats=.006),
     'sneaker': dict(feet=True),
     'body': dict(),
 }
+# What a figure wears differently.
+FITS = {
+    'woman': {
+        'tee': dict(fall=.34, cuff=.52, neck=(.080, 1.418, 1.500), arm=(.007, .017, .02), hem=.850),
+        'shirt': dict(fall=.24, neck=(.064, 1.448, 1.510)),
+        'sweater': dict(fall=.22, neck=(.076, 1.432, 1.505)),
+        'hoodie': dict(fall=.14, neck=(.074, 1.440, 1.508)),
+        'jacket': dict(fall=.14, neck=(.068, 1.452, 1.510)),
+        'blazer': dict(fall=.42, neck=(.070, 1.440, 1.508)),
+        'coat': dict(fall=.26, neck=(.072, 1.440, 1.508)),
+        'kurta': dict(fall=.26, neck=(.062, 1.455, 1.510)),
+        'dress': dict(neck=(.090, 1.385, 1.490)),
+        'trousers': dict(fall=.09),
+    },
+    'man': {'tee': dict(fall=.06), 'dress': dict(neck=(.092, 1.415, 1.505))},
+}
+for _k, _v in FITS.get(FIGURE, {}).items(): WORN[_k].update(_v)
 WIDE, TALL = .92, 1.96               # the picture, in metres
 
 
@@ -348,10 +382,16 @@ def shoe(grow):
 def garment(kind):
     """The shape of a piece before it hangs, and where to cut it open."""
     g = WORN[kind]; Z = P[..., 2]
+    if 'skirt' in g:
+        rows = hung(outline(HIPS, .87, 1.16), .0); low = rows[0].copy(); low[0] = .50; rows = np.vstack([low, rows])
+        d = np.maximum(join(column(rows, lambda z: ramp(z, *g['skirt']), square=2.15), HIPS - .006, .02), .50 - Z)
+        d = d + g['pleats'] * np.sin(np.arctan2(X, -(P[..., 1] - .01)) * 15) * np.clip((.96 - Z) / .30, 0, 1)
+        return d, lambda v: np.maximum(v[:, 2] - g['waist'], g['hem'] - v[:, 2])
     if 'leg' in g:
         room = lambda z: ramp(z, *g['leg'])
         rows = hung(outline(LEG, .06, .86), g['fall']); low = rows[0].copy(); low[0] = 0; rows = np.vstack([low, rows])
         legs = join(column(rows, room, square=2.1), LEG - .006, .02)
+        if FIGURE != 'neutral': legs = np.maximum(legs, .011 - P[..., 0] - np.clip((Z - .82) / .05, 0, 1))   # two legs, not one
         trunk = join(column(hung(outline(HIPS, .87, 1.16), .5), lambda t: .006, square=2.2), HIPS - .008, .02) + np.clip(.90 - Z, 0, 1) * 2
         d = join(legs, trunk, .018)
         if g.get('shoe'): d = join(d, np.maximum(shoe(.007), Z - .125), .03)               # opens over the shoe
@@ -367,6 +407,8 @@ def garment(kind):
     s, e, w = g['arm']
     sleeve = join(limb(SHOULDER + (ELBOW - SHOULDER) * .22, ELBOW, .043 + s, .039 + e), limb(ELBOW, WRIST + (WRIST - ELBOW) * .12, .039 + e, .026 + w), .03)
     sleeve = join(sleeve, np.maximum(ARM - .003 - s * .6, WRIST[2] + .02 - Z), .02)
+    if FIGURE != 'neutral':                                            # the sleeve ends, and the side behind the arm stays whole
+        sleeve = np.maximum(sleeve, (by_arm(P.reshape(-1, 3)).reshape(P.shape[:3]) - g['cuff'] - .04) * .25)
     d = join(torso, sleeve, np.interp(Z, (1.20, 1.36), (.004, .035)).astype(np.float32))
 
     def cut(v):
@@ -391,10 +433,10 @@ def settle(ob, over, kind, frames=20):
         o.modifiers.new('solid', 'COLLISION'); o.collision.thickness_outer = .003; o.collision.cloth_friction = 12; o.collision.damping = .8
     pins = ob.vertex_groups.new(name='pin'); taut = ob.vertex_groups.new(name='taut')
     v = points(ob); z = v[:, 2]; before = v.copy()
-    if 'leg' in g:
+    if 'waist' in g:
         held = smoothstep((z - g['waist'] + .10) / .06); calm = smoothstep((z - .80) / .12)
     else:
-        t = by_arm(v); arm = np.abs(v[:, 0]) > np.interp(z, (.80, 1.30), (.215, .195))
+        t = by_arm(v); arm = np.abs(v[:, 0]) > np.interp(z, (.80, 1.30), (.215, .195)) * SHOULDER[0] / .202
         calm = np.where(arm, 1 - smoothstep((t - .25) / .5), smoothstep((z - 1.16) / .14))
         held = smoothstep((z - 1.40) / .06) * (np.abs(v[:, 0]) < .17)
     for i in range(len(v)):
@@ -413,7 +455,7 @@ def settle(ob, over, kind, frames=20):
     for o in over: o.modifiers.clear()
     # Shoulders stay as cut; nothing of the model may show through.
     v = points(ob); v = v + (before - v) * (calm * .55)[:, None]
-    solid = np.minimum(np.where((P[..., 2] < WRIST[2] + .01) & (P[..., 0] > .19), 9, on_grid('all')), garment('trousers')[0] if 'leg' not in g and kind != 'dress' else 9)
+    solid = np.minimum(np.where((P[..., 2] < WRIST[2] + .01) & (P[..., 0] > WHO['hand']), 9, on_grid('all')), garment('trousers')[0] if 'waist' not in g and kind != 'dress' else 9)
     if 'leg' in g: solid = np.minimum(solid, shoe(.001))
     for _ in range(4):
         d = at(solid, v); n = np.stack([at(solid, v + e) - at(solid, v - e) for e in np.eye(3) * STEP * .7], 1)
@@ -447,7 +489,7 @@ def dressed(kind, over):
     ob = surface(*[(d, kind, c) for d, c in [garment(kind)]][0])
     settle(ob, over, kind)
     if q := g.get('quilt'):
-        co = points(ob); t = by_arm(co); arm = np.abs(co[:, 0]) > np.interp(co[:, 2], (.80, 1.30, 1.45), (.225, .205, .19))
+        co = points(ob); t = by_arm(co); arm = np.abs(co[:, 0]) > np.interp(co[:, 2], (.80, 1.30, 1.45), (.225, .205, .19)) * SHOULDER[0] / .202
         run = np.where(arm, t * .27, 1.44 - co[:, 2])
         for v, r, z in zip(ob.data.vertices, run, co[:, 2]):
             if z < 1.45: v.co += v.normal * float(.016 * abs(math.sin(math.pi * r / q)) ** .55 - .003)
@@ -468,6 +510,12 @@ def dressed(kind, over):
             line = [front(bvh, sx * (.095 + .055 * t), w - .043 - .085 * t ** 1.6, .002) for t in np.linspace(0, 1, 16)]
             dye.append(cord('pocket', [p for p in line if p], .0014, shade, closed=False))
         if q := front(bvh, 0, w - .02, .004): button(q, .007, metal)
+        finish(ob, fabric, .0024, 1); return dye, keep
+    if 'skirt' in g:
+        for z in (g['waist'] - .034, g['waist'] - .003):
+            for side in (-1, 1):
+                pts = [bvh.ray_cast(Vector((x, side, z)), Vector((0, -side, 0)))[0] for x in np.linspace(-.24, .24, 70)]
+                dye.append(cord('band', [p + Vector((0, side * .0015, 0)) for p in pts if p], .0014, shade, closed=False))
         finish(ob, fabric, .0024, 1); return dye, keep
     neck = max(open_loops(ob), key=lambda l: l[:, 2].mean())
     low = g['hem']
@@ -556,10 +604,91 @@ def studio(scale):
 
 def model(rough=False):
     d = MAN['all'][4:]; d = np.concatenate([d[:0:-1], d]); n = MAN['all'].shape[0] - 4
-    if rough: return surface(np.where((P[..., 2] < WRIST[2] + .01) & (P[..., 0] > .19), 9, on_grid('all')).astype(np.float32), 'body')
-    ob = surface(d, 'body', step=FINE, lo=np.array([-(n - 1) * FINE, LO[1], LO[2]]))
-    ob.data.materials.append(material('stone', (.70, .665, .62), rough=.55, sheen=.1)); smooth(ob)
+    if rough: return surface(np.where((P[..., 2] < WRIST[2] + .01) & (P[..., 0] > WHO['hand']), 9, on_grid('all')).astype(np.float32), 'body')
+    lo = np.array([-(n - 1) * FINE, LO[1], LO[2]])
+    ob = surface(d, 'body', step=FINE, lo=lo)
+    ob.data.materials.append(material('skin', (.70, .70, .70), rough=.62, sheen=.04)); smooth(ob)
     return ob
+
+
+def base():
+    """The plain fitted top and shorts a figure always has on. They end well inside every piece of clothing."""
+    d = MAN['all'][4:]; d = np.concatenate([d[:0:-1], d]); n = MAN['all'].shape[0] - 4
+    lo = np.array([-(n - 1) * FINE, LO[1], LO[2]]); w = SHOULDER[0]
+    def cut(v):
+        x, y, z = np.abs(v[:, 0]), v[:, 1], v[:, 2]
+        deep = np.where(y < -.02, 1.345, 1.40)                                                 # the neck, lower in front
+        neck = z - deep - np.clip((x / (w * .60)) ** 5, 0, 4) * .10
+        hole = np.where(z > 1.20, x - np.interp(z, (1.20, 1.27, 1.34, 1.46), (w * 1.05, w * .90, w * .76, w * .74)), -1)
+        side = np.where((z > .95) & (z <= 1.30), at(TRUNK, v) - at(ARM, v), -1)                # not the arms
+        hand = np.where(z <= .95, x - WHO['hand'], -1)
+        return np.maximum.reduce([neck, hole, side, hand, .775 - z])
+    ob = surface(d - .0022, 'base', cut, step=FINE, lo=lo)
+    ob.data.materials.append(material('jersey', (.60, .58, .555), bump='weave')); smooth(ob)
+    return ob
+
+
+def plain(ob):
+    """The same shape as a bare mesh: curves and modifiers cost Cycles gigabytes."""
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    new = bpy.data.objects.new(ob.name, me); new.matrix_world = ob.matrix_world; bpy.context.collection.objects.link(new)
+    bpy.data.objects.remove(ob); return new
+
+
+def window(obs):
+    """Renders only the part of the picture these stand in; the rest stays empty."""
+    s = bpy.context.scene; bpy.context.view_layer.update(); at_ = []
+    for o in obs:
+        co = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+        m = np.array(o.matrix_world); co = co @ m[:3, :3].T + m[:3, 3]
+        cam = np.array(s.camera.matrix_world.inverted()); co = co @ cam[:3, :3].T + cam[:3, 3]
+        f = 85 / 24; at_.append(np.stack([co[:, 0] / -co[:, 2] * f * TALL / WIDE + .5, co[:, 1] / -co[:, 2] * f + .5], 1))
+    at_ = np.concatenate(at_); lo, hi = at_.min(0) - .012, at_.max(0) + .012
+    s.render.use_border = True; s.render.use_crop_to_border = False
+    s.render.border_min_x, s.render.border_min_y = (float(v) for v in np.clip(lo, 0, 1)); s.render.border_max_x, s.render.border_max_y = (float(v) for v in np.clip(hi, 0, 1))
+
+
+# Simple hair, as on a shop model: where it starts on the face (how far back, how high) and how thick it is.
+HAIR = {
+    'short': dict(line=((-.150, 1.752), (-.105, 1.744), (-.078, 1.722), (-.064, 1.690), (-.056, 1.662), (-.044, 1.660), (-.034, 1.694), (-.018, 1.704), (.000, 1.690), (.012, 1.645), (.024, 1.606), (.080, 1.600)), side=.009, top=.022),
+    'hair': dict(line=((-.150, 1.756), (-.105, 1.748), (-.080, 1.722), (-.062, 1.694), (-.048, 1.680), (-.036, 1.698), (-.018, 1.706), (.000, 1.690), (.012, 1.650), (.024, 1.618), (.080, 1.606)), side=.010, top=.017, bun=True),
+    'long': dict(line=((-.150, 1.758), (-.105, 1.750), (-.080, 1.724), (-.064, 1.690), (-.054, 1.640), (-.046, 1.610), (.080, 1.600)), side=.014, top=.018, fall=1.405),
+}
+
+
+def hair(kind):
+    g = HAIR[kind]; a = MAN['all'][4:]; n = a.shape[0]; cut_ = round((1.38 - LO[2]) / FINE)
+    ax = [np.arange(n) * FINE, LO[1] + np.arange(a.shape[1]) * FINE, LO[2] + np.arange(cut_, a.shape[2]) * FINE]
+    x, y, z = np.meshgrid(*ax, indexing='ij'); d = a[..., cut_:]
+    edge = np.interp(y, *np.array(g['line']).T)
+    top_ = smoothstep((z - 1.68) / .07); in_ = .28 + .72 * smoothstep((z - edge) / .030)       # thin where it starts
+    comb = np.sin(np.arctan2(x, 1.80 - z + .10) * 60 + 8 * np.sin(y * 24)) * .6 + np.sin(np.arctan2(x, 1.80 - z + .10) * 27 + y * 40) * .4
+    d = np.maximum(d - ((g['side'] + (g['top'] - g['side']) * top_) * in_ + .0011 * comb), (edge - z) * .8)
+    if low := g.get('fall'):                                           # down the back, to the shoulders
+        half = np.interp(z, (low, 1.56, 1.66, 1.72), (.096, .088, .088, .070)); deep = np.interp(z, (low, 1.50, 1.58, 1.66), (.020, .030, .046, .060))
+        mid = np.interp(z, (low, 1.45, 1.52, 1.58, 1.66), (.094, .088, .058, .034, .016))
+        fell = (((x / half) ** 2.6 + (np.abs(y - mid) / deep) ** 2.6) ** (1 / 2.6) - 1) * deep - .0013 * np.sin(x * 300 + 4 * np.sin(z * 20))
+        fell = np.maximum(fell, np.maximum(z - 1.70, low + .022 * (x / .09) ** 2 - z))
+        d = join(d, fell, .022)
+    if g.get('bun'):
+        d = join(d, np.sqrt((x / 1.2) ** 2 + ((y - .094) / .95) ** 2 + (z - 1.675) ** 2) - .031 - .0010 * np.sin(np.arctan2(z - 1.675, x) * 5 + y * 160), .006)
+    d = ndimage.gaussian_filter(np.concatenate([d[:0:-1], d]).astype(np.float32), .8)
+    ob = surface(d, kind, step=FINE, lo=np.array([-(n - 1) * FINE, LO[1], LO[2] + cut_ * FINE]))
+    ob.data.materials.append(material('hair', (.60, .60, .60), rough=.5, sheen=.12)); smooth(ob)
+    return ob
+
+
+def measure(out):
+    """How wide the model is, height by height, so the app can bend it and its clothes alike: height, half width,
+    front, back, and where the arm starts and ends (0 when there is none)."""
+    rows = []
+    for z in np.arange(.02, 1.80, .04):
+        k = round((z - LO[2]) / STEP); i, j = np.nonzero(HIPS[:, :, k] < 0); a = np.nonzero(ARM[:, :, k] < 0)[0]
+        if len(i) < 2: continue
+        x = P[:, 0, 0, 0]; y = P[0, :, 0, 1]
+        rows.append([round(float(v), 3) for v in (LO[2] + k * STEP, x[i].max() + STEP / 2, y[j].min() - STEP / 2, y[j].max() + STEP / 2,
+                                                  *((x[a].min(), x[a].max()) if len(a) else (0, 0)))])
+    json.dump(rows, open(os.path.join(out, WHO['prefix'] + 'outline.json'), 'w'))
 
 
 def show(kinds, out, turns, only, scale):
@@ -567,10 +696,11 @@ def show(kinds, out, turns, only, scale):
     for kind in kinds:
         bpy.ops.wm.read_factory_settings(use_empty=True); studio(scale)
         man = model(); behind = [man]
-        if kind == 'body': dye, keep = [], [man]; behind = []
+        if kind == 'body': dye, keep, behind = [man], [base()], []; measure(out)
+        elif kind in HAIR: dye, keep = [hair(kind)], []
         else:
             rough = [model(rough=True)]
-            if kind not in ('sneaker', 'trousers', 'shorts', 'dress'):            # arms go behind trousers too
+            if kind not in ('sneaker', 'trousers', 'shorts', 'skirt', 'dress'):            # arms go behind trousers too
                 shape, cut = garment('trousers'); legs = surface(shape, 'legs', cut); behind.append(legs); rough.append(legs)
             if kind in ('trousers', 'shorts'):
                 a, b = shoes(material('c', (1, 1, 1)), material('s', (1, 1, 1))); behind += a + b; rough += a + b[:1]
@@ -581,23 +711,26 @@ def show(kinds, out, turns, only, scale):
         s = bpy.context.scene
         for o in s.objects: o.select_set(False)
         s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_mode = 'RGBA'
+        dye, keep, behind = ([plain(o) for o in part] for part in (dye, keep, behind))
         root = bpy.data.objects.new('root', None); bpy.context.collection.objects.link(root)
         for o in dye + keep + behind: o.parent = root
         for i in range(turns):
             if only and i not in only: continue
             root.rotation_euler[2] = 2 * math.pi * i / turns
             for part, mine, other in (('cloth', dye, keep), ('hard', keep, dye)):
-                if not mine: continue
+                f = os.path.join(out, f'{WHO["prefix"]}{kind}_{part}_{i:02d}.png')
+                if not mine or os.path.exists(f): continue                       # a stopped run goes on where it was
+                window(mine)
                 s.cycles.samples = 12 if part == 'cloth' or kind == 'body' else 6
                 for o in mine: o.is_holdout = False
                 for o in other + behind: o.is_holdout = True
-                s.render.filepath = os.path.join(out, f'on_{kind}_{part}_{i:02d}.png'); bpy.ops.render.render(write_still=True)
+                s.render.filepath = f + '.part.png'; bpy.ops.render.render(write_still=True); os.replace(f + '.part.png', f)
         print('done', kind, flush=True)
 
 
 if __name__ == '__main__':
     a = argparse.ArgumentParser()
     a.add_argument('kinds', nargs='*'); a.add_argument('--out', default='out'); a.add_argument('--turns', type=int, default=24)
-    a.add_argument('--only', default=''); a.add_argument('--scale', type=float, default=1)
+    a.add_argument('--figure', default='neutral', choices=list(FIGURES)); a.add_argument('--only', default=''); a.add_argument('--scale', type=float, default=1)
     o = a.parse_args()
-    show(o.kinds or list(WORN), os.path.abspath(o.out), o.turns, {int(x) for x in o.only.split(',')} if o.only else None, o.scale)
+    show(o.kinds or list(WORN) + {'woman': ['hair', 'long'], 'man': ['short']}.get(FIGURE, []), os.path.abspath(o.out), o.turns, {int(x) for x in o.only.split(',')} if o.only else None, o.scale)

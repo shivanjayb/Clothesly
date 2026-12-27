@@ -8,7 +8,9 @@ Each kind of piece becomes one file: its turn as WebP pictures one after the
 other, cropped to what they show. `showroom.json` says where each one is and
 where it goes. Three layers per step: `cloth` (grey, dyed by the app), `hard`
 (hanger, buttons, zips) and `shadow` (what it throws on the wall, tiny).
-Layers for the model are called `on_<kind>`; only its body throws a shadow.
+Layers for a model are called `on_<kind>` (neutral), `w_<kind>` (woman) and
+`m_<kind>` (man); only a body throws a shadow. `outlines` in the json says how
+wide and deep each model is at every height, so the app can bend it.
 """
 import io, json, os, sys
 
@@ -40,8 +42,20 @@ def unpoked(im):
     return Image.fromarray(a)
 
 
+def met(im, body):
+    """Where a hand or arm lies over clothing both edges are soft, and the wall would shine through between
+    them. There the clothing is made whole, up to under the edge of the arm."""
+    a = np.asarray(im).copy(); c = a[..., 3].astype(int)
+    a[..., 3][(c > 12) & (c < 255) & (body > 0) & (c + body > 215)] = 255
+    return Image.fromarray(a)
+
+
 def webp(im, q):
     o = io.BytesIO(); im.save(o, 'WEBP', quality=q, method=6, alpha_quality=85); return o.getvalue()
+
+
+FIGURES = {'on_': [], 'w_': ['hair', 'long'], 'm_': ['short']}               # and the hair each can have
+worn = lambda kind: kind.startswith(tuple(FIGURES))
 
 
 def model_sizes():
@@ -49,14 +63,15 @@ def model_sizes():
     text = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'worn.py')).read()
     size = tuple(float(v) for v in re.search(r'^WIDE, TALL = ([\d.]+), ([\d.]+)', text, re.M).groups())
     block = text[text.index('WORN = {'):text.index('\n}\n', text.index('WORN = {'))]
-    return {'on_' + k: size for k in re.findall(r"^    '(\w+)': dict\(", block, re.M)}
+    kinds = re.findall(r"^    '(\w+)': dict\(", block, re.M)
+    return {f + k: size for f, hair in FIGURES.items() for k in kinds + hair}
 
 
 def pack(clothes, model, out):
     os.makedirs(out, exist_ok=True)
     book = {}
     for kind, size in (sizes() | model_sizes()).items():
-        src = model if kind.startswith('on_') else clothes
+        src = model if worn(kind) else clothes
         blob, steps = bytearray(), []
         for i in range(24):
             step = {}
@@ -65,17 +80,21 @@ def pack(clothes, model, out):
                 f = os.path.join(src, f'{kind}_{part}_{i:02d}.png')
                 if not os.path.exists(f): continue
                 im = Image.open(f).convert('RGBA')
-                if part == 'hard' and kind[:3] != 'on_': im = unpoked(im)
+                if part == 'hard' and not worn(kind): im = unpoked(im)
+                if part == 'cloth' and worn(kind) and not kind.endswith('_body'):
+                    skin = [os.path.join(src, f"{kind.split('_')[0]}_body_{p}_{i:02d}.png") for p in ('cloth', 'hard')]
+                    if all(map(os.path.exists, skin)):
+                        im = met(im, np.max([np.asarray(Image.open(s).convert('RGBA'))[..., 3] for s in skin], 0).astype(int))
                 full = im.size
                 a = im.getchannel('A')
                 alpha = a if alpha is None else Image.fromarray(np.maximum(np.asarray(alpha), np.asarray(a)))
                 box = a.point(lambda v: 255 if v > 6 else 0).getbbox()
                 if not box: continue
-                data = webp(im.crop(box), 80 if part == 'cloth' and kind[:3] != 'on_' else 84)
+                data = webp(im.crop(box), 80 if part == 'cloth' and not worn(kind) else 84)
                 step[part] = [len(blob), len(data)] + [round(v / full[k % 2], 4) for k, v in enumerate(box)]
                 blob += data
             if alpha is None: break
-            if kind.startswith('on_') and kind != 'on_body':
+            if worn(kind) and not kind.endswith('_body'):
                 steps.append(step); continue
             small = alpha.resize((round(size[0] * 90), round(size[1] * 90)), Image.LANCZOS)
             pad = 12
@@ -91,7 +110,8 @@ def pack(clothes, model, out):
         open(os.path.join(out, kind + '.bin'), 'wb').write(blob)
         book[kind] = {'size': size, 'steps': steps}
         print(kind, len(blob) // 1024, 'KB')
-    json.dump({'rail': .035, 'pieces': book}, open(os.path.join(out, 'showroom.json'), 'w'), separators=(',', ':'))
+    outlines = {p: json.load(open(f)) for p in FIGURES if os.path.exists(f := os.path.join(model, p + 'outline.json'))}
+    json.dump({'rail': .035, 'outlines': outlines, 'pieces': book}, open(os.path.join(out, 'showroom.json'), 'w'), separators=(',', ':'))
 
 
 CANVAS = np.array([245, 242, 237.])
