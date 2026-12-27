@@ -190,7 +190,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               ))
         else if (_closet.loadError != null)
           _note(ErrorState(title: 'Wardrobe unavailable', message: _closet.loadError!, onRetry: _closet.load))
-        else if (_closet.pieces.isEmpty)
+        else if (_closet.pieces.isEmpty) ...[
           _note(EmptyState(
             icon: CupertinoIcons.square_grid_2x2,
             title: 'Your wardrobe is empty',
@@ -199,12 +199,24 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             onAction: _scan,
             secondaryLabel: _seeding ? 'Adding samples…' : 'Load a sample wardrobe',
             onSecondary: _seeding ? null : _seed,
-          ))
-        else
+          )),
+          // Looks can be kept before there are any clothes.
+          SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.gutter, 0), child: _looksRow())),
+        ] else
           ..._shelves(),
       ],
     );
   }
+
+  Widget _looksRow() => Panel(
+        child: ListRow(
+          leading: const IconTile(CupertinoIcons.bookmark),
+          title: 'Saved looks',
+          subtitle: 'Outfits you kept',
+          trailing: const Icon(CupertinoIcons.chevron_right, size: 16, color: AppColors.inkTertiary),
+          onTap: _openLooks,
+        ),
+      );
 
   Widget _note(Widget child) => SliverToBoxAdapter(
         child: Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: SurfaceCard(child: child)),
@@ -240,15 +252,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                 ),
                 const SizedBox(height: Space.md),
               ],
-              Panel(
-                child: ListRow(
-                  leading: const IconTile(CupertinoIcons.bookmark),
-                  title: 'Saved looks',
-                  subtitle: 'Outfits you kept',
-                  trailing: const Icon(CupertinoIcons.chevron_right, size: 16, color: AppColors.inkTertiary),
-                  onTap: _openLooks,
-                ),
-              ),
+              _looksRow(),
             ],
           ),
         ),

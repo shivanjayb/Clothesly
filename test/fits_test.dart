@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shivanjay/main.dart';
 import 'package:shivanjay/screens/create_account_screen.dart';
+import 'package:shivanjay/screens/ideas_screen.dart' show LookPicture;
 import 'package:shivanjay/screens/signin_screen.dart';
 import 'package:shivanjay/services/location_service.dart';
 import 'package:shivanjay/services/outfit_catalog.dart';
@@ -78,6 +79,8 @@ const _sizes = <(String, Size, double)>[
   ('a phone with larger text', Size(360, 800), 1.25),
   ('a phone with the largest text', Size(360, 800), 2),
   ('a phone on its side', Size(800, 360), 1),
+  ('a large phone on its side', Size(844, 390), 1),
+  ('a phone on its side with larger text', Size(800, 360), 1.25),
   ('a small phone on its side with large text', Size(568, 320), 1.5),
   ('an open foldable', Size(673, 841), 1),
   ('a tablet', Size(1280, 800), 1),
@@ -167,6 +170,26 @@ void main() {
     if (hours.evaluate().isNotEmpty) expect(tester.getRect(last.first).bottom, lessThan(tester.getRect(hours).top));
   }
 
+  /// The first thing they see: the whole model with its button, clear of the
+  /// tab bar, the weather, the plus button and the list of pieces.
+  void modelClear(WidgetTester tester, String name) {
+    Rect at(Finder f) => tester.getRect(f.first);
+    // The figure keeps to the middle of its picture, about a third as wide as it is tall.
+    final picture = at(find.byType(LookPicture)), side = (picture.width - picture.height * .4).clamp(0, 400) / 2;
+    final model = Rect.fromLTRB(picture.left + side, picture.top, picture.right - side, picture.bottom);
+    final edit = at(find.bySemanticsLabel('Change your model'));
+    final bar = at(find.byType(ClotheslyBottomNav)), plus = at(find.bySemanticsLabel('Add a piece to your wardrobe'));
+    expect(edit.bottom, lessThanOrEqualTo(bar.top), reason: 'button over the tab bar on $name');
+    expect(edit.right, lessThanOrEqualTo(tester.view.physicalSize.width), reason: name);
+    expect(edit.overlaps(model) || edit.overlaps(plus) || model.overlaps(plus), isFalse, reason: 'the model, its button and the plus on $name');
+    expect(model.height, greaterThan(100), reason: name);
+    for (final words in [find.text('52°'), find.text('Burgundy Sweater'), find.text('Yellow Umbrella'), find.text('Portland')]) {
+      if (words.evaluate().isEmpty) continue;
+      expect(at(words).overlaps(edit), isFalse, reason: '$words under the button on $name');
+      expect(at(words).overlaps(model), isFalse, reason: '$words ${at(words)} under the model $model on $name');
+    }
+  }
+
   Finder tab(NavTab tab) => find.descendant(
       of: find.byType(ClotheslyBottomNav),
       matching: find.text(switch (tab) { NavTab.home => 'Today', NavTab.forecast => 'Forecast', NavTab.wardrobe => 'Wardrobe', NavTab.profile => 'Profile' }));
@@ -179,7 +202,10 @@ void main() {
       for (final t in NavTab.values) {
         if (t != NavTab.home) await tester.tap(tab(t));
         await wait(tester);
-        if (t == NavTab.home) await outfitClearOfHours(tester);
+        if (t == NavTab.home) {
+          await outfitClearOfHours(tester);
+          modelClear(tester, name);
+        }
         final shows = switch (t) { NavTab.home || NavTab.forecast => '52°', NavTab.wardrobe => '6 pieces', NavTab.profile => 'Architect' };
         await look(tester, until: find.text(shows));
         expect(tester.takeException(), isNull, reason: '${t.name} on $name');

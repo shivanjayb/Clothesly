@@ -402,6 +402,7 @@ void main() {
     await wait(tester);
     expect(find.text('Your wardrobe is empty'), findsOneWidget);
     expect(find.text('Sign in'), findsNothing);
+    expect(find.text('Saved looks', skipOffstage: false), findsOneWidget); // looks can be kept before any clothes
     await tester.tap(find.bySemanticsLabel('Add a piece').first);
     await wait(tester);
     await tester.tap(find.text('Add one by hand'));
