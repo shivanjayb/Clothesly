@@ -668,10 +668,13 @@ class Sync {
         final made = DateTime.parse(change['at'] as String);
         Map? edited; // when each field was, as the account knows it
         String? lost; // our picture, when theirs is the later one
-        if (DateTime.now().difference(made).inSeconds.abs() > 60) {
+        String? theirs; // the picture there now, which another phone may have taken
+        final old = DateTime.now().difference(made).inSeconds.abs() > 60;
+        if (old || set.containsKey('image_url')) {
           final now = await _client.from(table).select().eq('id', row).retry(enabled: false).maybeSingle().timeout(rowLimit);
           if (now == null) throw const _Gone();
-          if (now['edited_at'] case final Map times) edited = times;
+          theirs = now['image_url'] as String?;
+          if (now['edited_at'] case final Map times when old) edited = times;
           final rows = _base[table] ?? const <Json>[];
           final at = rows.indexWhere((r) => r['id'] == row);
           // Changed since, and not by this phone: that edit is the later one.
@@ -685,7 +688,7 @@ class Sync {
               lost = mine;
             }
           }
-          if (at >= 0) rows[at] = now;
+          if (old && at >= 0) rows[at] = now;
           change['set'] = set;
           if (lost != null && OwnPhotos.isOwn(lost)) _dropPhotos({lost});
           if (set.isEmpty) return;
@@ -697,8 +700,10 @@ class Sync {
           if (table == 'profiles') 'updated_at': DateTime.now().toUtc().toIso8601String(),
         }).eq('id', row).select('id').timeout(rowLimit);
         if (done.isEmpty) throw const _Gone();
+        if (set.containsKey('image_url')) _leftBehind(theirs);
       case 'remove':
-        await _client.from(table).delete().eq('id', row).timeout(rowLimit);
+        final gone = await _client.from(table).delete().eq('id', row).select().timeout(rowLimit);
+        _leftBehind(gone.firstOrNull?['image_url'] as String?);
     }
   }
 
@@ -719,6 +724,17 @@ class Sync {
     _queue.addAll([for (final p in photos.difference(used)) removePhoto(p)..['g'] = newId()..['at'] = at]);
   }
 
+  /// Deletes a photo from another phone that this one's change took the place of.
+  void _leftBehind(String? photo) {
+    if (!OwnPhotos.isOwn(photo) || _bin.contains(photo)) return;
+    if (rows('clothes').any((r) => r['image_url'] == photo) || _queue.any((c) => c['do'] == 'unphoto' && c['id'] == photo)) return;
+    _queue.add(removePhoto(photo!)
+      ..['g'] = newId()
+      ..['at'] = DateTime.now().toUtc().toIso8601String());
+  }
+
+  Set<String> _photosShown() => {for (final r in rows('clothes')) if (r['image_url'] case final String url when OwnPhotos.isOwn(url)) url};
+
   Future<void> _fetch(String table) async {
     final ask = _client.from(table).select();
     final fresh = table == 'profiles'
@@ -727,8 +743,13 @@ class Sync {
     if (_closed) return;
     final answer = _reading.remove(table);
     if (jsonEncode(fresh) != jsonEncode(_base[table])) {
+      final before = _photosShown();
       _base[table] = [...fresh];
       await _note();
+      // Another phone deleted these.
+      for (final photo in before.difference({..._photosShown(), ..._bin, for (final c in _queue) ..._photosOf(c)})) {
+        await OwnPhotos.forgetFile(photo).catchError((_) {});
+      }
     }
     answer?.complete();
   }

@@ -250,6 +250,43 @@ void main() {
     expect(await LocalStore.read('forecast'), isNull);
   });
 
+  test('a photo another phone took of a piece deleted here goes too', () async {
+    final row = server.add('Coat', id: 'c');
+    await signedIn();
+    server.photos['$ann/theirs.jpg'] = jpg;
+    server.edit(row, {'image_url': '$ann/theirs.jpg'});
+    await db.deleteCloth('c');
+    await Sync.finish();
+    expect(server.photos, isEmpty);
+  });
+
+  test('a photo another phone took goes when this phone takes a later one', () async {
+    final row = server.add('Coat', id: 'c');
+    await signedIn();
+    final seen = {...row};
+    server.photos['$ann/theirs.jpg'] = jpg;
+    server.edit(row, {'image_url': '$ann/theirs.jpg'});
+    await db.updateCloth(seen, name: 'Coat', category: 'Top - Casual', weatherTags: const [], photo: jpg);
+    await Sync.finish();
+    expect(server.photos.keys, [row['image_url']]);
+  });
+
+  test('a photo deleted on another phone leaves this one too', () async {
+    final path = '$ann/x.jpg';
+    server
+      ..photos[path] = jpg
+      ..add('Coat', id: 'c', photo: path);
+    await signedIn();
+    await OwnPhotos.bring(path);
+    await until(() => disk.memory!.containsKey('photos/$path'));
+    server
+      ..clothes.clear()
+      ..photos.clear();
+    await db.refresh();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(disk.memory!.keys.where((k) => k.startsWith('photos/')), isEmpty);
+  });
+
   test('an expired token said in storage words', () async {
     await signedIn();
     var refused = 0;
