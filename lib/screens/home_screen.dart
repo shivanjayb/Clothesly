@@ -29,12 +29,23 @@ import '../widgets/weather_tiles.dart';
 import 'style_setup_screen.dart';
 import 'wardrobe_screen.dart' show showAddPieceSheet;
 
-/// Choices that should survive switching tabs (the tab is rebuilt each time).
+/// Choices that should survive switching tabs (the tab is rebuilt each time),
+/// but not someone else signing in or out.
 class _TodayMemory {
+  static String? _whose;
   static Occasion occasion = Occasion.everyday;
   static bool ideas = true; // looks to aim for, or only what's in the wardrobe
   static bool picked = false; // by them; until then their own clothes come first
   static int shuffle = 0;
+
+  static void isFor(String? person) {
+    if (person == _whose) return;
+    _whose = person;
+    occasion = Occasion.everyday;
+    ideas = true;
+    picked = false;
+    shuffle = 0;
+  }
 }
 
 class HomeScreen extends StatefulWidget {
@@ -79,6 +90,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _TodayMemory.isFor(DatabaseService.client.auth.currentUser?.id);
     _loadAll();
   }
 

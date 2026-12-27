@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shivanjay/screens/forecast_screen.dart';
+import 'package:shivanjay/screens/wardrobe_screen.dart';
 import 'package:shivanjay/services/database_service.dart';
 import 'package:shivanjay/services/weather_service.dart';
 import 'package:shivanjay/theme/app_theme.dart';
@@ -44,5 +45,16 @@ void main() {
       expect(find.text('50°'), findsWidgets);
       expect((await DatabaseService().profileOnPhone())!['temp_unit'], 'Fahrenheit');
     }, () => MockClient((r) async => http.Response(r.url.host == 'wttr.in' ? forecastAnswer(now: 10) : '{}', 200)));
+  });
+
+  testWidgets('a wardrobe that can’t load doesn’t claim to be a copy', (tester) async {
+    server.online = false;
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.theme, home: Scaffold(body: WardrobeScreen(onNavTap: (_) {}))));
+    for (var i = 0; i < 14; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    expect(find.text('Wardrobe unavailable'), findsOneWidget);
+    expect(find.textContaining('the copy on this phone'), findsNothing);
+    expect(find.text('0 pieces'), findsNothing);
   });
 }

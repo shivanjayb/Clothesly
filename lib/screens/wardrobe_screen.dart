@@ -128,7 +128,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         bar: PageBar(
           leading: const SizedBox(width: 44),
           title: 'Wardrobe',
-          subtitle: _closet.loading ? ' ' : '${_closet.pieces.length} ${_closet.pieces.length == 1 ? 'piece' : 'pieces'}',
+          subtitle: _closet.loading || _closet.loadError != null ? ' ' : '${_closet.pieces.length} ${_closet.pieces.length == 1 ? 'piece' : 'pieces'}',
           trailing: IconCircleButton(
             icon: CupertinoIcons.plus,
             semanticLabel: 'Add a piece',
@@ -145,7 +145,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               child: FormMessage(_actionError!),
             ),
           ),
-        if (!_closet.loading && (_closet.pieces.isNotEmpty || DatabaseService.isSignedIn || Sync.state.value.signedOut))
+        if (!_closet.loading && _closet.loadError == null && (_closet.pieces.isNotEmpty || DatabaseService.isSignedIn || Sync.state.value.signedOut))
           SliverToBoxAdapter(
             child: SyncLine(
               wardrobe: true,
