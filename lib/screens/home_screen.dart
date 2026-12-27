@@ -446,7 +446,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (above) ?conditions,
-            if (above && below && conditions != null) const SizedBox(height: Space.xl),
+            if (above && below && conditions != null) const SizedBox(height: Space.md),
             if (below) pieces,
           ],
         );
