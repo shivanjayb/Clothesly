@@ -207,13 +207,29 @@ class _YourModelScreenState extends State<YourModelScreen> with SingleTickerProv
         for (final (u, c) in row.indexed)
           (c, '${SkinDepth.values[d].label}, ${Undertone.values[u].label.toLowerCase()}'),
     ];
-    return Column(
+    // A phone on its side is too short for one above the other.
+    final screen = MediaQuery.sizeOf(context), beside = screen.width > screen.height && screen.height < 500;
+    return Flex(
+      direction: beside ? Axis.horizontal : Axis.vertical,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // The model stays in sight while the choices below it scroll.
-        _stage(model, (MediaQuery.sizeOf(context).height * (large ? .34 : .44)).clamp(210.0, 460.0), bar),
+        // The model stays in sight while the choices beside or below it scroll.
+        if (beside)
+          Expanded(flex: 2, child: SafeArea(top: false, bottom: false, right: false, child: _view(model, bar - Space.lg)))
+        else
+          RoomStage(
+            height: bar + (screen.height * (large ? .34 : .44)).clamp(210.0, 460.0),
+            child: _view(model, bar),
+          ),
         Expanded(
+          flex: 3,
           child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(Space.gutter, Space.xl, Space.gutter, MediaQuery.paddingOf(context).bottom + Space.xxl),
+            padding: EdgeInsets.fromLTRB(
+              Space.gutter,
+              beside ? bar : Space.xl,
+              Space.gutter + (beside ? MediaQuery.paddingOf(context).right : 0),
+              MediaQuery.paddingOf(context).bottom + Space.xxl,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -290,44 +306,41 @@ class _YourModelScreenState extends State<YourModelScreen> with SingleTickerProv
     );
   }
 
-  Widget _stage(BodyModel model, double height, double bar) => RoomStage(
-        height: bar + height,
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            Positioned.fill(
-              top: bar,
-              bottom: Space.xl,
-              child: Semantics(
-                label: 'Your model: ${model.figure.label.toLowerCase()}'
-                    '${model.shape == null ? '' : ', ${model.shape!.label.toLowerCase()} shape'}',
-                image: true,
-                value: 'Facing you',
-                increasedValue: 'Turned right',
-                decreasedValue: 'Turned left',
-                onIncrease: () => _turn.turnTo(_turn.value + 1.5708),
-                onDecrease: () => _turn.turnTo(_turn.value - 1.5708),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  excludeFromSemantics: true,
-                  onHorizontalDragUpdate: (d) => _turn.drag(d.delta.dx),
-                  onHorizontalDragEnd: (d) => _turn.fling(d.primaryVelocity ?? 0),
-                  child: Reveal(
-                    child: DressedModel(items: _dressed ? widget.items ?? _plain : const [], who: model, turn: _turn),
-                  ),
+  Widget _view(BodyModel model, double bar) => Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          Positioned.fill(
+            top: bar,
+            bottom: Space.xl,
+            child: Semantics(
+              label: 'Your model: ${model.figure.label.toLowerCase()}'
+                  '${model.shape == null ? '' : ', ${model.shape!.label.toLowerCase()} shape'}',
+              image: true,
+              value: 'Facing you',
+              increasedValue: 'Turned right',
+              decreasedValue: 'Turned left',
+              onIncrease: () => _turn.turnTo(_turn.value + 1.5708),
+              onDecrease: () => _turn.turnTo(_turn.value - 1.5708),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onHorizontalDragUpdate: (d) => _turn.drag(d.delta.dx),
+                onHorizontalDragEnd: (d) => _turn.fling(d.primaryVelocity ?? 0),
+                child: Reveal(
+                  child: DressedModel(items: _dressed ? widget.items ?? _plain : const [], who: model, turn: _turn),
                 ),
               ),
             ),
-            Positioned(
-              right: Space.gutter,
-              bottom: Space.lg,
-              child: HintPill(
-                _dressed ? 'Hide outfit' : 'Show outfit',
-                onTap: () => setState(() => _dressed = !_dressed),
-              ),
+          ),
+          Positioned(
+            right: Space.gutter,
+            bottom: Space.lg,
+            child: HintPill(
+              _dressed ? 'Hide outfit' : 'Show outfit',
+              onTap: () => setState(() => _dressed = !_dressed),
             ),
-          ],
-        ),
+          ),
+        ],
       );
 
   Widget _part(String title, Widget child) => Padding(

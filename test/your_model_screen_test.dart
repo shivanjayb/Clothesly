@@ -132,6 +132,19 @@ void main() {
     expect(layers(), plain);
   });
 
+  testWidgets('a phone on its side leaves room for the choices', (tester) async {
+    for (final (size, text) in const [(Size(568, 320), 1.0), (Size(568, 320), 2.0), (Size(844, 390), 1.3)]) {
+      await show(tester, size: size, text: text);
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(SingleChildScrollView)).height, greaterThan(200), reason: '$size');
+      expect(tester.getSize(find.byType(DressedModel)).height, greaterThan(200), reason: '$size');
+      await press(tester, find.text('Woman'));
+      expect(shown(tester).figure, Figure.woman);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('fits a small phone with very large text', (tester) async {
     await db.saveModel({'figure': 'woman'});
     await show(tester, size: const Size(320, 568), text: 2);
