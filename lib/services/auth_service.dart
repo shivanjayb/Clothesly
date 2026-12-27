@@ -71,7 +71,7 @@ class AuthService {
     if (id != null) await Sync.forget(id);
     await WeatherService.forget();
     try {
-      await leaving.timeout(const Duration(seconds: 5));
+      await leaving.timeout(const Duration(seconds: 2));
     } catch (_) {
       if (client.auth.currentUser != null) rethrow; // offline this phone has forgotten it all the same
     }

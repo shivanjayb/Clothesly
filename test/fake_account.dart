@@ -51,7 +51,7 @@ class FakeAccount {
   /// An edit from another phone.
   void edit(Map<String, dynamic> row, Map<String, dynamic> set, {DateTime? at}) {
     row.addAll(set);
-    if (notesEdits) (row['edited_at'] as Map).addAll(<String, dynamic>{for (final k in set.keys) k: (at ?? DateTime.now()).toUtc().toIso8601String()});
+    if (notesEdits) ((row['edited_at'] ??= <String, dynamic>{}) as Map).addAll(<String, dynamic>{for (final k in set.keys) k: (at ?? DateTime.now()).toUtc().toIso8601String()});
   }
 
   Future<http.Response> answer(http.Request request) async {
@@ -139,7 +139,6 @@ class FakeAccount {
         for (final row in found) {
           final set = (jsonDecode(request.body) as Map).cast<String, dynamic>();
           final changed = {for (final MapEntry(:key, :value) in set.entries) if (jsonEncode(row[key]) != jsonEncode(value)) key: value};
-          if (notesEdits) row['edited_at'] ??= <String, dynamic>{};
           edit(row, changed);
         }
       case 'POST':

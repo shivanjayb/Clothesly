@@ -582,6 +582,30 @@ void main() {
       expect((await db.getClothes()).single['name'], 'Coat');
     });
 
+    test('real files: kept through a restart, with a half-written one lying about', () async {
+      final folder = Directory.systemTemp.createTempSync('phone');
+      final before = disk.storeFolder;
+      disk.storeFolder = () async => folder;
+      addTearDown(() {
+        disk.storeFolder = before;
+        folder.deleteSync(recursive: true);
+      });
+      Sync.restart();
+      await add('Navy Tee', photo: jpg);
+      final path = (await piece('Navy Tee'))['image_url'] as String;
+      await Future.wait([for (var i = 0; i < 20; i++) add('Tee $i')]);
+      Sync.restart();
+      File('${folder.path}/store/account/guest.json.part').writeAsStringSync('{"ba');
+      expect((await names()).length, 21);
+      expect(await OwnPhotos.onPhone(path), jpg);
+      File('${folder.path}/store/account/guest.json').writeAsStringSync('{"ba');
+      Sync.restart();
+      expect((await names()).length, 21); // from the copy
+      await Sync.forgetAll();
+      expect(folder.listSync(recursive: true).whereType<File>(), isEmpty);
+      expect(await names(), isEmpty);
+    });
+
     test('a phone with no room left says so and shows nothing as saved', () async {
       final full = Directory.systemTemp.createTempSync('full');
       File('${full.path}/store').writeAsStringSync('in the way'); // so no folder can be made
