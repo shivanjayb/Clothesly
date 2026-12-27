@@ -68,13 +68,16 @@ PhotoProblem _didNotOpen(PlatformException e, bool fromCamera, String otherwise)
 const _longest = 1600.0; // plenty to read clothes by, and quick to keep
 
 /// Photos of clothes to read: one from the camera, or many from the library.
-/// Empty when the person changes their mind.
-Future<List<Uint8List>> photosToScan({required bool camera}) => _noted(PhotoUse.scan, null, () async {
+/// Empty when the person changes their mind. [missed] of several couldn't be
+/// opened, such as one that is only in the cloud.
+Future<({List<Uint8List> photos, int missed})> photosToScan({required bool camera}) => _noted(PhotoUse.scan, null, () async {
       try {
         final picker = ImagePicker();
-        return await _taken(camera
+        final files = camera
             ? [?await picker.pickImage(source: ImageSource.camera, maxWidth: _longest, maxHeight: _longest, imageQuality: 88, requestFullMetadata: false)]
-            : await picker.pickMultiImage(maxWidth: _longest, maxHeight: _longest, imageQuality: 88, requestFullMetadata: false));
+            : await picker.pickMultiImage(maxWidth: _longest, maxHeight: _longest, imageQuality: 88, requestFullMetadata: false);
+        final photos = await _taken(files);
+        return (photos: photos, missed: files.length - photos.length);
       } on PlatformException catch (e) {
         throw _didNotOpen(e, camera, '');
       }

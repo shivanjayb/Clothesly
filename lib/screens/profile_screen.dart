@@ -21,7 +21,7 @@ import '../widgets/style_card.dart';
 import '../widgets/sync_line.dart';
 import '../widgets/ui.dart';
 import 'about_you_screen.dart';
-import 'scan_screen.dart' show forgetScans;
+import 'scan_screen.dart' show forgetScans, scansWaiting;
 import 'signin_screen.dart';
 import 'style_setup_screen.dart';
 import 'your_model_screen.dart';
@@ -55,6 +55,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _cityStatus;
   String? _prefsError;
   bool _deleting = false;
+  int _cleared = 0; // times everything on the phone was deleted
   bool _signingOut = false;
   String? _accountError; // beside the button, which is far below _prefsError
 
@@ -198,7 +199,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _editStyle() async {
     final saved = await Navigator.of(context)
-        .push<bool>(CupertinoPageRoute(builder: (_) => StyleSetupScreen(initial: _style)));
+        .push<bool>(CupertinoPageRoute(builder: (_) => StyleSetupScreen(initial: styleToStart(_row))));
     if (saved != true) return;
     _stale = true;
     if (mounted) _loadProfile();
@@ -229,16 +230,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (_signingOut) return;
     setState(() => _signingOut = true);
     final left = await Sync.finish();
+    final scan = await scansWaiting() > 0;
     if (!mounted) return;
     setState(() => _signingOut = false);
     final unsent = left.waiting + left.refused;
     final confirmed = await showAppAlert<bool>(
       context,
-      title: unsent == 0 ? null : 'Not everything is in your account',
-      message: unsent == 0
+      title: unsent == 0 && !scan ? null : 'Not everything is in your account',
+      message: unsent == 0 && !scan
           ? 'You can sign back in at any time.'
-          : '${unsent == 1 ? '1 change is' : '$unsent changes are'} only on this phone. If you sign out now, ${unsent == 1 ? 'it is' : 'they are'} lost.',
-      actions: [AlertAction(unsent == 0 ? 'Sign out' : 'Sign out anyway', true, destructive: true)],
+          : [
+              if (unsent > 0)
+                '${unsent == 1 ? '1 change is' : '$unsent changes are'} only on this phone. If you sign out now, ${unsent == 1 ? 'it is' : 'they are'} lost.',
+              if (scan) 'Your scan isn’t finished. Add its pieces in Wardrobe first, or they are ${unsent > 0 ? 'lost too' : 'lost'}.',
+            ].join(' '),
+      actions: [AlertAction(unsent == 0 && !scan ? 'Sign out' : 'Sign out anyway', true, destructive: true)],
     );
     if (confirmed != true || !mounted) return;
     try {
@@ -251,7 +257,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Back to sign in, with nothing of the account left behind it.
   void _leave() {
-    forgetScans();
+    forgetScans().ignore();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const SignInScreen()),
@@ -294,7 +300,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (sure != true) return;
     try {
       await Sync.forgetAll();
+      await forgetScans();
       await WeatherService.forget();
+      if (Reminder.available) await Reminder.turnOff().catchError((_) {});
+      _cleared++;
       _stale = true;
       if (mounted) await _loadProfile();
     } catch (_) {
@@ -529,7 +538,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
         if (Reminder.available) ...[
           const SliverToBoxAdapter(child: SectionHeader('Morning reminder')),
-          _section(const ReminderCard()),
+          _section(ReminderCard(key: ValueKey(_cleared))),
         ],
 
         // Account actions

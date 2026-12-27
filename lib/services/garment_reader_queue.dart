@@ -105,12 +105,28 @@ class ScanQueue extends ChangeNotifier {
   bool get isEmpty => pieces.isEmpty && photos.isEmpty;
   Iterable<ScanPhoto> get problems => photos.where((p) => p.problem != null);
 
-  static Future<void> _toWardrobe(ScanPiece p) => DatabaseService().addCloth(
+  static Future<void> _toWardrobe(ScanPiece p) async => DatabaseService().addCloth(
         name: p.name.trim(),
         category: '${p.type} - ${p.style}',
-        photo: p.photo,
+        photo: await compute(_forCard, p.photo),
         weatherTags: Catalog.weatherTagsFor(p.type),
+        wait: false, // Wardrobe says when something couldn't be sent
       );
+
+  /// A cut-out on white in the shape of a card. Cards show the middle of a
+  /// picture, which of a pair of jeans would only be the knees.
+  static Uint8List _forCard(Uint8List photo) {
+    final cut = img.decodeJpg(photo);
+    if (cut == null || !_isCutOut(cut)) return photo;
+    final height = max(cut.height * 1.2, cut.width * 1.12 / 0.8), scale = min(1.0, 900 / height);
+    final card = img.Image(width: (height * 0.8 * scale).round(), height: (height * scale).round());
+    img.fill(card, color: img.ColorRgb8(255, 255, 255));
+    final small = scale == 1
+        ? cut
+        : img.copyResize(cut, width: max(1, (cut.width * scale).round()), height: max(1, (cut.height * scale).round()), interpolation: img.Interpolation.average);
+    img.compositeImage(card, small, center: true);
+    return img.encodeJpg(card, quality: 85, chroma: img.JpegChroma.yuv420);
+  }
 
   @override
   void dispose() {
@@ -367,9 +383,7 @@ class ScanQueue extends ChangeNotifier {
     final whole = img.decodeJpg(job.$1);
     if (whole == null) return null;
     final y = (whole.height * job.$2).round().clamp(1, whole.height - 1);
-    // Only a cut-out says which points are cloth and which are the room.
-    final sides = [for (var y = 0; y < whole.height; y++) for (final x in [0, whole.width - 1]) whole.getPixel(x, y)];
-    final cutOut = sides.where(_empty).length > sides.length / 2;
+    final cutOut = _isCutOut(whole); // only then are the points cloth and not the room
     (Uint8List, String?) part(int from, int to) {
       final p = _trimmed(img.copyCrop(whole, x: 0, y: from, width: whole.width, height: to - from));
       final every = max(1, p.width * p.height ~/ 6000);
@@ -382,6 +396,11 @@ class ScanQueue extends ChangeNotifier {
     }
 
     return (part(0, y), part(y, whole.height));
+  }
+
+  static bool _isCutOut(img.Image p) {
+    final sides = [for (var y = 0; y < p.height; y++) for (final x in [0, p.width - 1]) p.getPixel(x, y)];
+    return sides.where(_empty).length > sides.length / 2;
   }
 
   static bool _empty(img.Pixel c) => c.r > 243 && c.g > 243 && c.b > 243;

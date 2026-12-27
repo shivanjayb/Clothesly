@@ -16,14 +16,20 @@ import '../widgets/ui.dart';
 import 'piece_screen.dart';
 
 /// Opens the scan. Resolves to how many pieces were added.
-Future<int> openScan(BuildContext context, {List<Uint8List> photos = const []}) async =>
-    await Navigator.of(context).push<int>(CupertinoPageRoute(builder: (_) => ScanScreen(photos: photos))) ?? 0;
+Future<int> openScan(BuildContext context, {List<Uint8List> photos = const []}) async {
+  final added = await Navigator.of(context).push<int>(CupertinoPageRoute(builder: (_) => ScanScreen(photos: photos)));
+  scansLeft.value++;
+  return added ?? 0;
+}
+
+/// Goes up each time a scan was left, when something else may be waiting.
+final scansLeft = ValueNotifier(0);
 
 /// How many pieces and photos wait from an earlier scan.
 Future<int> scansWaiting() => ScanQueue.waiting();
 
 /// Forgets them, when someone signs out or deletes their account.
-void forgetScans() => ScanQueue.throwAway().ignore();
+Future<void> forgetScans() => ScanQueue.throwAway();
 
 /// Photographs clothes, one photo after another or many from the library, and
 /// lays out every piece found in them to check before they are added.
@@ -71,8 +77,14 @@ class _ScanScreenState extends State<ScanScreen> {
     });
     try {
       while (mounted) {
-        final photos = await photosToScan(camera: camera);
-        if (!mounted || photos.isEmpty) break;
+        final (:photos, :missed) = await photosToScan(camera: camera);
+        if (!mounted) break;
+        if (missed > 0) {
+          _problem = missed == 1
+              ? '1 photo couldn’t be opened. Try choosing it again.'
+              : '$missed photos couldn’t be opened. Try choosing them again.';
+        }
+        if (photos.isEmpty) break;
         await _queue.add(photos);
         if (!camera || kIsWeb) break; // a browser only opens it for a tap
       }

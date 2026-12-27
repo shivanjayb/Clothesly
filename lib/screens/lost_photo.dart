@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../services/database_service.dart';
+import '../widgets/controls.dart';
 import '../widgets/photo_picker.dart';
 import 'piece_screen.dart';
 import 'scan_screen.dart';
@@ -20,7 +21,20 @@ Future<void> bringBackPhoto(BuildContext context) async {
     case PhotoUse.piece:
       Map<String, dynamic>? item;
       if (lost.piece case final id?) {
-        final all = await DatabaseService().getClothes().onError((_, _) => const []);
+        List<Map<String, dynamic>>? all;
+        while (true) {
+          all = await DatabaseService().getClothes().then<List<Map<String, dynamic>>?>((all) => all).onError((_, _) => null);
+          if (all != null) break;
+          // As a new piece, it would be in the wardrobe twice.
+          if (!context.mounted) return;
+          final again = await showAppAlert<bool>(
+            context,
+            title: 'Your wardrobe didn’t load',
+            message: 'Your new photo is for a piece in it. Check your connection, then try again.',
+            actions: const [AlertAction('Try again', true)],
+          );
+          if (again != true) return;
+        }
         item = all.where((p) => p['id'] == id).firstOrNull;
       }
       if (!context.mounted) return;
@@ -29,10 +43,10 @@ Future<void> bringBackPhoto(BuildContext context) async {
         toast(messenger, item == null ? 'Added to your wardrobe' : 'Changes saved');
       }
     case PhotoUse.face || PhotoUse.body:
-      final style = await DatabaseService().getStyle().onError((_, _) => null);
+      final profile = await DatabaseService().getProfile().onError((_, _) => null);
       if (!context.mounted) return;
       await Navigator.of(context).push<bool>(CupertinoPageRoute(
-        builder: (_) => StyleSetupScreen(initial: style, lost: (use: lost.use, photo: lost.photos.first)),
+        builder: (_) => StyleSetupScreen(initial: styleToStart(profile), lost: (use: lost.use, photo: lost.photos.first)),
       ));
   }
 }
