@@ -27,7 +27,7 @@ final _usual = [
   (RegExp(r'tartan|chechia|tsarouchi|shemagh|gamcha'), const Color(0xFFA63A36)),
   (RegExp(r'\bloden'), const Color(0xFF55694F)),
   (RegExp(r'kasavu|dho?ti\b|panch[ae]\b|garad|mekhela|barong|dishdasha|jalabiya|kanzu|foustanella|vyshyvanka|\bie blouse|romanian shirt|guayabera|huipil'
-      r'|panamanian|kemis|gabi|netela|kofia|kumma|ghutra|keffiyeh|marama|churidar|pajama|gamosa|gomusin|kkotsin'), const Color(0xFFF0E8D8)),
+      r'|panamanian|kemis|gabi|netela|kofia|kumma|ghutra|keffiyeh|marama|churidar|pajama|gamosa|gomusin|kkotsin|djellaba|gandoura|jebba|burnous'), const Color(0xFFF0E8D8)),
   (RegExp(r'straw|leaf hat|sombrero|chupalla|pintado|espadrille|zori|\bgeta\b|\bmat\b|kiekie|woven clutch'), const Color(0xFFCDB37E)),
   (RegExp(r'lederhosen|pakol|chappal|jutti|mojari|khussa|opinci|boots|brogue|haferl|ahenema|tweed|gaucho|mdamma|fedora'), const Color(0xFF7C5A40)),
 ];
