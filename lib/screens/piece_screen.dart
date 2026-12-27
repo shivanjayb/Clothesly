@@ -51,7 +51,8 @@ class Closet extends ChangeNotifier {
   }
 
   Future<void> _follow() async {
-    if (loading || loadError != null) return; // [load] shows them
+    if (loading) return; // [load] shows them
+    if (loadError != null) return load(); // it may be there now
     final now = await _db.clothesOnPhone();
     if (!_gone) _show(now);
   }

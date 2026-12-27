@@ -67,6 +67,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Shows what came from the account, or was refused by it.
   Future<void> _follow() async {
+    if (!_loaded && _prefsError != null) return _loadProfile(); // it may be there now
     if (!_loaded || _checkingCity || _cityFocus.hasFocus) return;
     final now = await _db.profileOnPhone();
     if (mounted && !_checkingCity && !_cityFocus.hasFocus && !mapEquals({...?now}, {...?_row})) _showProfile(now);

@@ -100,6 +100,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       _noPlace = false;
     });
     try {
+      if (refresh) await _db.refresh();
       final profile = await _db.getProfile();
       if (!mounted) return;
       setState(() {

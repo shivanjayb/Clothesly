@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'local_store.dart';
 import 'own_photos.dart';
+import 'weather_service.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -33,6 +34,7 @@ typedef SyncState = ({int waiting, int refused, bool failing, bool signedOut});
 /// - Changes are per field. A new name here and a heart there are both kept.
 /// - For one field the later edit wins. The database notes when each field
 ///   changed (`edited_at`); without that column, the edit that arrives last wins.
+///   A piece's picture and its credit count as one field.
 /// - Deleting wins over editing.
 ///
 /// Without an account the id is [guest], and the phone's copy is all there is.
@@ -65,13 +67,14 @@ class Sync {
   final _base = <String, List<Json>>{}; // a table is missing until it was loaded once
   final _queue = <Json>[];
   final _bin = <String>{}; // photos of deleted pieces, while Undo can still need them
+  final _unsaved = Set<Json>.identity(); // on the list, but not stored on the phone yet, so not to be sent
   final _asked = <String, Completer<void>>{}; // who waits for a group of changes
   final _reading = <String, Completer<void>>{};
   final _photosSeen = <String>{};
   bool _closed = false, _paused = false, _lost = false, _renewed = false;
   int _failures = 0;
   Json? _sending;
-  Future<void>? _running;
+  Future<void>? _running, _storing;
   Timer? _timer;
 
   bool get _isGuest => id == guest;
@@ -161,9 +164,17 @@ class Sync {
         ..['g'] ??= group
         ..['at'] = at;
     }
-    if (_isGuest) return _changeHere(ops);
+    if (_isGuest) {
+      // One after the other, or taking one back would bring back another.
+      while (_storing != null) {
+        await _storing!.catchError((_) {});
+      }
+      if (_closed) throw StateError('someone else is signed in');
+      return _storing = _changeHere(ops).whenComplete(() => _storing = null);
+    }
 
     _queue.addAll(ops);
+    _unsaved.addAll(ops);
     ops.forEach(_keepBin);
     _changed();
     try {
@@ -172,6 +183,8 @@ class Sync {
       _queue.removeWhere((c) => ops.any((op) => identical(op, c)));
       _changed();
       rethrow;
+    } finally {
+      _unsaved.removeAll(ops);
     }
     ops.forEach(_replaceOlder);
     if (!wait || _failures > 0 || _paused) {
@@ -208,8 +221,9 @@ class Sync {
     if (change['in'] != table) return;
     switch (change['do']) {
       case 'add':
-        final known = {for (final r in rows) r['id']};
-        rows.insertAll(0, [for (final r in change['rows'] as List) if (!known.contains(r['id'])) {...r as Map}.cast<String, dynamic>()]);
+        final added = change['rows'] as List, ids = {for (final r in added) r['id']};
+        final known = {for (final r in rows) if (ids.contains(r['id'])) r['id']};
+        rows.insertAll(0, [for (final r in added) if (!known.contains(r['id'])) {...r as Map}.cast<String, dynamic>()]);
       case 'edit':
         for (final r in rows) {
           if (r['id'] == change['id']) r.addAll((change['set'] as Map).cast());
@@ -221,6 +235,7 @@ class Sync {
 
   /// Takes back older unsent changes that [op] makes pointless.
   void _replaceOlder(Json op) {
+    if (!_queue.any((c) => identical(c, op))) return; // dropped meanwhile: what is left may be newer
     final older = _queue.takeWhile((c) => !identical(c, op)).where((c) => !identical(c, _sending) && c['in'] == op['in']).toList();
     for (final c in older) {
       final same = c['id'] == op['id'];
@@ -264,6 +279,7 @@ class Sync {
     if (_isGuest) {
       _lost = last != null;
     } else if (last != id) {
+      if (last != null) await WeatherService.forget(); // it says where the other person was
       await LocalStore.write('account/last', id).catchError((_) {});
     }
     for (final change in _queue.where((c) => c['held'] == 'busy')) {
@@ -350,10 +366,16 @@ class Sync {
   /// Deletes everything [id] has on this phone.
   static Future<void> forget(String id) async {
     if (_now?.id == id) _now!._close();
+    if (id != guest) await LocalStore.delete('account/last');
     await LocalStore.delete('account/$id');
     await LocalStore.delete('account/$id-copy');
-    if (id != guest) await LocalStore.delete('account/last');
     await OwnPhotos.forgetFolder(id);
+    if (_now case final me? when me._isGuest && id != guest) {
+      // It may have looked before that was gone, and nobody's session just ended by itself.
+      if (!me._isOpen) await me._opened;
+      me._lost = false;
+      me._tell();
+    }
     changes.value++;
   }
 
@@ -386,6 +408,7 @@ class Sync {
     _life ??= AppLifecycleListener(onResume: now, onPause: () => _now?._timer?.cancel());
     _auth ??= _client.auth.onAuthStateChange.listen((change) {
       if (change.event == AuthChangeEvent.tokenRefreshed) return;
+      if (change.event == AuthChangeEvent.signedOut) WeatherService.forget().ignore();
       changes.value++;
       now();
     }, onError: (_) {});
@@ -425,9 +448,8 @@ class Sync {
     final me = await current();
     final stuck = <Object?>{}, gone = <Json>[];
     for (final c in me._queue) {
-      final keys = _keysOf(c);
-      if (c['held'] == null && !keys.any(stuck.contains)) continue;
-      stuck.addAll(keys);
+      if (c['held'] == null && !_keysOf(c).any(stuck.contains)) continue;
+      stuck.addAll(_heldBy(c));
       gone.add(c);
     }
     me._drop(gone);
@@ -469,6 +491,7 @@ class Sync {
   }
 
   Future<void> _load(String table) {
+    if (_closed) return Future<void>.error(StateError('someone else is signed in'))..ignore();
     final asked = _reading.putIfAbsent(table, Completer<void>.new).future..ignore();
     unawaited(_work());
     return asked;
@@ -540,12 +563,15 @@ class Sync {
   Json? _next() {
     final stuck = <Object?>{};
     for (final c in _queue) {
-      final keys = _keysOf(c);
-      if (c['held'] == null && !keys.any(stuck.contains)) return c;
-      stuck.addAll(keys);
+      if (c['held'] == null && !_unsaved.contains(c) && !_keysOf(c).any(stuck.contains)) return c;
+      stuck.addAll(_heldBy(c));
     }
     return null;
   }
+
+  /// What has to wait while [c] can't be sent. Later edits of the same thing
+  /// don't: they are about other fields, or they would have replaced it.
+  static Set<Object?> _heldBy(Json c) => c['do'] == 'edit' ? {c['g'], ..._photosOf(c)} : _keysOf(c);
 
   static Set<Object?> _keysOf(Json c) => {
         c['g'],
@@ -640,22 +666,34 @@ class Sync {
       case 'edit':
         final set = <String, dynamic>{...change['set'] as Map};
         final made = DateTime.parse(change['at'] as String);
+        Map? edited; // when each field was, as the account knows it
+        String? lost; // our picture, when theirs is the later one
         if (DateTime.now().difference(made).inSeconds.abs() > 60) {
           final now = await _client.from(table).select().eq('id', row).retry(enabled: false).maybeSingle().timeout(rowLimit);
           if (now == null) throw const _Gone();
-          final edited = now['edited_at'], rows = _base[table] ?? const <Json>[];
+          if (now['edited_at'] case final Map times) edited = times;
+          final rows = _base[table] ?? const <Json>[];
           final at = rows.indexWhere((r) => r['id'] == row);
           // Changed since, and not by this phone: that edit is the later one.
-          if (edited is Map && at >= 0) {
+          if (edited != null && at >= 0) {
             set.removeWhere((field, _) =>
-                (DateTime.tryParse('${edited[field]}')?.isAfter(made) ?? false) && jsonEncode(now[field]) != jsonEncode(rows[at][field]));
+                (DateTime.tryParse('${edited![field]}')?.isAfter(made) ?? false) && jsonEncode(now[field]) != jsonEncode(rows[at][field]));
+            if (change['set']['image_url'] case final String mine when !set.containsKey('image_url')) {
+              set
+                ..remove('image_credit')
+                ..remove('image_source');
+              lost = mine;
+            }
           }
           if (at >= 0) rows[at] = now;
           change['set'] = set;
+          if (lost != null && OwnPhotos.isOwn(lost)) _dropPhotos({lost});
           if (set.isEmpty) return;
         }
         final done = await _client.from(table).update({
           ...set,
+          // When it was made, not when it got here, so an even later one still wins.
+          if (edited != null) 'edited_at': {...edited, for (final field in set.keys) field: change['at']},
           if (table == 'profiles') 'updated_at': DateTime.now().toUtc().toIso8601String(),
         }).eq('id', row).select('id').timeout(rowLimit);
         if (done.isEmpty) throw const _Gone();
@@ -667,14 +705,18 @@ class Sync {
   /// Takes [changes] off the list, with the photos only they needed.
   void _drop(List<Json> changes) {
     _queue.removeWhere((c) => changes.any((gone) => identical(gone, c)));
+    _dropPhotos({for (final c in changes) if (c['do'] != 'unphoto') ..._photosOf(c)});
+  }
+
+  /// Deletes those of [photos] that nothing uses any more.
+  void _dropPhotos(Set<String> photos) {
     final used = {
       for (final r in rows('clothes')) r['image_url'],
       for (final r in _base['clothes'] ?? const <Json>[]) r['image_url'],
       for (final c in _queue) if (c['do'] == 'unphoto') c['id'],
     };
-    final photos = {for (final c in changes) if (c['do'] != 'unphoto') ..._photosOf(c)}.difference(used);
     final at = DateTime.now().toUtc().toIso8601String();
-    _queue.addAll([for (final p in photos) removePhoto(p)..['g'] = newId()..['at'] = at]);
+    _queue.addAll([for (final p in photos.difference(used)) removePhoto(p)..['g'] = newId()..['at'] = at]);
   }
 
   Future<void> _fetch(String table) async {
@@ -721,7 +763,7 @@ class Sync {
   static bool _aboutToken(Object e) => switch (e) {
         PostgrestException(:final code) => const {'PGRST301', 'PGRST302', 'PGRST303', '401'}.contains(code),
         StorageException(:final statusCode, :final message) =>
-          statusCode == '401' || RegExp('jwt|token', caseSensitive: false).hasMatch(message),
+          statusCode == '401' || RegExp('jwt|token|"exp"', caseSensitive: false).hasMatch(message),
         _ => false,
       };
 

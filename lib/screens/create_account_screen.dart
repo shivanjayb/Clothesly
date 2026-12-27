@@ -141,7 +141,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FormMessage(
-          'We sent a confirmation link to ${_emailCtrl.text.trim()}. Open it, then sign in to start saving your wardrobe.',
+          'We sent a confirmation link to ${_emailCtrl.text.trim()}. Open it, then sign in. Anything you kept on this phone moves into your account.',
           isError: false,
         ),
         const SizedBox(height: Space.xxl),

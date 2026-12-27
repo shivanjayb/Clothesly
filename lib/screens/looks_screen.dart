@@ -41,6 +41,7 @@ class _LooksScreenState extends State<LooksScreen> {
   }
 
   Future<void> _follow() async {
+    if (_failed) return _load(); // they may be there now
     if (_looks == null) return; // [_load] shows them
     final looks = await _db.looksOnPhone();
     if (mounted) setState(() => _looks = looks);

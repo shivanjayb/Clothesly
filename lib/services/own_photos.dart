@@ -86,6 +86,8 @@ class OwnPhotos {
   static Future<Uint8List> bring(String path) async {
     final jpg = await _client.storage.from(_bucket).download(path);
     if (!_isJpeg(jpg)) throw StorageException('not a photo', statusCode: '404');
+    // They signed out while it was on its way, and their photos left the phone.
+    if (!path.startsWith('${_client.auth.currentUser?.id}/')) throw StorageException('signed out', statusCode: '404');
     if (!kIsWeb) LocalStore.writeBytes(_file(path), jpg).ignore(); // it is shown either way
     return jpg;
   }

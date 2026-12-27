@@ -138,12 +138,23 @@ class FakeAccount {
       case 'PATCH':
         for (final row in found) {
           final set = (jsonDecode(request.body) as Map).cast<String, dynamic>();
+          final times = set.remove('edited_at') as Map?, before = {...?row['edited_at'] as Map?};
+          if (times != null && !notesEdits) return json({'code': 'PGRST204', 'message': 'no such column'}, 400);
           final changed = {for (final MapEntry(:key, :value) in set.entries) if (jsonEncode(row[key]) != jsonEncode(value)) key: value};
           edit(row, changed);
+          for (final field in changed.keys) {
+            final said = times?[field];
+            if (said != null && said != before[field] && DateTime.parse(said as String).isBefore(DateTime.now())) (row['edited_at'] as Map)[field] = said;
+          }
         }
       case 'POST':
         final sent = jsonDecode(request.body);
         final rows = [for (final r in sent is List ? sent : [sent]) (r as Map).cast<String, dynamic>()];
+        // Many rows name their columns once; what one of them leaves out is null.
+        final columns = request.url.queryParameters['columns']?.replaceAll('"', '').split(',') ?? const <String>[];
+        if (columns.contains('favorite') && rows.any((r) => r['favorite'] == null)) {
+          return json({'code': '23502', 'message': 'null value in column "favorite"'}, 400);
+        }
         if (rows.any((r) => r[owner] != me)) return json({'code': '42501', 'message': 'row-level security'}, 403);
         if (rows.any((r) => table.any((t) => t['id'] == r['id']))) {
           return json({'code': '23505', 'message': 'duplicate key value'}, 409);

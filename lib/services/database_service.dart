@@ -38,6 +38,15 @@ class DatabaseService {
         (it.rows('clothes').isNotEmpty || it.rows('saved_looks').isNotEmpty || it.rows('profiles').first.length > 1);
   }
 
+  /// Fetches what other phones changed. Offline, or when that takes too long,
+  /// the phone's copy simply stays as it is.
+  Future<void> refresh() async {
+    final me = await Sync.current();
+    try {
+      await Future.wait([for (final table in Sync.tables) me.read(table, fresh: true)]).timeout(const Duration(seconds: 5));
+    } catch (_) {}
+  }
+
   // ─── Profile Logic ─────────────────────────────────────────────────────────
 
   /// The user's profile. [fresh] waits for the account's own copy when online.
@@ -102,58 +111,67 @@ class DatabaseService {
     final paths = <String, String>{};
     String? moved(Object? url) => url is String ? paths[url] ?? url : null;
 
-    final ops = <Map<String, dynamic>>[], plain = <Map<String, dynamic>>[];
-    for (final piece in clothes) {
-      final id = piece['id'] as String;
-      if (ids.containsKey(id)) continue; // moved the last time
-      if (known[same(piece)] case final twin?) {
-        ids[id] = twin; // such as a sample piece both have
-        continue;
+    try {
+      final ops = <Map<String, dynamic>>[], plain = <Map<String, dynamic>>[];
+      for (final piece in clothes) {
+        final id = piece['id'] as String;
+        if (ids.containsKey(id)) continue; // moved the last time
+        if (known[same(piece)] case final twin?) {
+          ids[id] = twin; // such as a sample piece both have
+          continue;
+        }
+        ids[id] = id;
+        final url = piece['image_url'] as String?;
+        // Sent together, a heart that only some of them mention would be null for the rest.
+        final row = {...piece, 'user_id': me.id, 'favorite': piece['favorite'] == true};
+        if (!OwnPhotos.isOwn(url)) {
+          plain.add(row);
+          continue;
+        }
+        final photo = await OwnPhotos.onPhone(url!);
+        final path = photo == null ? null : await OwnPhotos.save(me.id, photo);
+        if (path != null) paths[url] = path;
+        final group = Sync.newId();
+        ops.addAll([
+          if (path != null) Sync.addPhoto(path)..['g'] = group,
+          Sync.add('clothes', [{...row, 'image_url': path}])..['g'] = group,
+        ]);
       }
-      ids[id] = id;
-      final url = piece['image_url'] as String?;
-      final row = {...piece, 'user_id': me.id};
-      if (!OwnPhotos.isOwn(url)) {
-        plain.add(row);
-        continue;
+      if (plain.isNotEmpty) ops.add(Sync.add('clothes', plain)..['g'] = Sync.newId());
+      for (final look in looks) {
+        if (hasLooks.contains(look['id'])) continue;
+        ops.add(Sync.add('saved_looks', [
+          {
+            ...look,
+            'user_id': me.id,
+            'pieces': [
+              for (final p in look['pieces'] as List) {...p as Map, 'id': ids[p['id']] ?? p['id'], 'image_url': moved(p['image_url'])},
+            ],
+          },
+        ])
+          ..['g'] = Sync.newId());
       }
-      final photo = await OwnPhotos.onPhone(url!);
-      final path = photo == null ? null : await OwnPhotos.save(me.id, photo);
-      if (path != null) paths[url] = path;
-      final group = Sync.newId();
-      ops.addAll([
-        if (path != null) Sync.addPhoto(path)..['g'] = group,
-        Sync.add('clothes', [{...row, 'image_url': path}])..['g'] = group,
-      ]);
-    }
-    if (plain.isNotEmpty) ops.add(Sync.add('clothes', plain)..['g'] = Sync.newId());
-    for (final look in looks) {
-      if (hasLooks.contains(look['id'])) continue;
-      ops.add(Sync.add('saved_looks', [
-        {
-          ...look,
-          'user_id': me.id,
-          'pieces': [
-            for (final p in look['pieces'] as List) {...p as Map, 'id': ids[p['id']] ?? p['id'], 'image_url': moved(p['image_url'])},
-          ],
-        },
-      ])
-        ..['g'] = Sync.newId());
-    }
 
-    final style = StyleProfile.fromRow(about);
-    bool blank(String column) => '${account?[column] ?? ''}'.trim().isEmpty;
-    // Units and warmth always have a value, so only a new account takes them over.
-    final isNew = has.isEmpty && StyleProfile.fromRow(account) == null && AboutYou.fromRow({...?account, 'full_name': null}).isEmpty;
-    final bring = {
-      if (StyleProfile.fromRow(account) == null) ...?style?.toRow(),
-      for (final MapEntry(:key, :value) in AboutYou.fromRow(about).toRow().entries)
-        if (value != null && blank(key)) key: value,
-      if (about['location'] != null && (blank('location') || account!['location'] == 'Seattle, WA')) 'location': about['location'],
-      if (isNew) ...{'temp_unit': ?about['temp_unit'], 'temp_sensitivity': ?about['temp_sensitivity']},
-    };
-    if (bring.isNotEmpty) ops.add(Sync.edit('profiles', me.id, bring)..['g'] = Sync.newId());
-    await me.change(ops, wait: false);
+      final style = StyleProfile.fromRow(about);
+      bool blank(String column) => '${account?[column] ?? ''}'.trim().isEmpty;
+      // Units and warmth always have a value, so only a new account takes them over.
+      final isNew = has.isEmpty && StyleProfile.fromRow(account) == null && AboutYou.fromRow({...?account, 'full_name': null}).isEmpty;
+      final bring = {
+        if (StyleProfile.fromRow(account) == null) ...?style?.toRow(),
+        for (final MapEntry(:key, :value) in AboutYou.fromRow(about).toRow().entries)
+          if (value != null && blank(key)) key: value,
+        if (about['location'] != null && (blank('location') || account!['location'] == 'Seattle, WA')) 'location': about['location'],
+        if (isNew) ...{'temp_unit': ?about['temp_unit'], 'temp_sensitivity': ?about['temp_sensitivity']},
+      };
+      if (bring.isNotEmpty) ops.add(Sync.edit('profiles', me.id, bring)..['g'] = Sync.newId());
+      await me.change(ops, wait: false);
+    } catch (_) {
+      // It is all tried again later; until then no second copy of each photo.
+      for (final path in paths.values) {
+        await OwnPhotos.forgetFile(path).catchError((_) {});
+      }
+      rethrow;
+    }
     await Sync.forget(Sync.guest); // so it can't follow the next person who signs in here
   }
 
@@ -266,6 +284,12 @@ class DatabaseService {
         for (final MapEntry(:key, :value) in wanted.entries)
           if ('$value' != '${item[key] ?? (key == 'weather_tags' ? const [] : null)}') key: value,
       };
+      // A picture and its credit go together, also when another phone changed them.
+      if (set.containsKey('image_url')) {
+        for (final key in const ['image_credit', 'image_source']) {
+          set[key] = wanted[key];
+        }
+      }
       return [
         if (set.isNotEmpty) Sync.edit('clothes', id, set),
         if (set.containsKey('image_url') && OwnPhotos.isOwn(before)) Sync.removePhoto(before!),

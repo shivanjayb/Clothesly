@@ -7,7 +7,8 @@ alter table public.clothes
 alter table public.profiles
   add column if not exists edited_at jsonb not null default '{}';
 
--- The database writes it, so a phone can't get it wrong.
+-- An edit counts from when it arrives, unless the phone says it was made before
+-- that. A time still to come is not believed.
 create or replace function public.note_edits()
 returns trigger
 language plpgsql
@@ -15,7 +16,11 @@ set search_path = ''
 as $$
 begin
   new.edited_at := old.edited_at || coalesce(
-    (select jsonb_object_agg(field.key, now())
+    (select jsonb_object_agg(field.key, case
+       when new.edited_at -> field.key is distinct from old.edited_at -> field.key
+         then least((new.edited_at ->> field.key)::timestamptz, now())
+       else now()
+     end)
      from jsonb_each(to_jsonb(new)) as field
      where field.key not in ('edited_at', 'updated_at')
        and field.value is distinct from to_jsonb(old) -> field.key),

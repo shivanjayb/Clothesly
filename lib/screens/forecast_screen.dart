@@ -44,6 +44,7 @@ class _ForecastScreenState extends State<ForecastScreen> {
       _error = null;
     });
     try {
+      if (refresh) await _db.refresh();
       final profile = await _db.getProfile();
       final weather = await _weatherService.getLocalWeather(profile?['location'] as String?, refresh: refresh);
       if (!mounted) return;
