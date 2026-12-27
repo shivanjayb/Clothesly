@@ -954,11 +954,14 @@ extension Cutting on PixelPhoto {
 /// The name of the color most of these are; null when no name fits.
 String? colourName(List<Lab> all) {
   if (all.isEmpty) return null;
-  final main = mainColour(all);
+  final seen = mainColour(all);
+  // Cloth in a photo is darker and duller than the swatch of its color, by
+  // this much on the library's photos.
+  final main = (min(100.0, seen.$1 + 5), seen.$2 * 1.35, seen.$3 * 1.35);
   String? best;
   var least = 26.0;
   for (final (name, lab) in _named) {
-    final d = labGap(main, lab, light: 0.75);
+    final d = labGap(main, lab);
     if (d < least) (best, least) = (name, d);
   }
   return best;
