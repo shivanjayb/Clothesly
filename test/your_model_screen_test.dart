@@ -96,6 +96,19 @@ void main() {
     expect((style.depth, style.undertone, style.body), (SkinDepth.deep, Undertone.warm, BodyShape.triangle));
   });
 
+  testWidgets('a shape picked by hand is saved as it was shown, also when it is the one from the photo', (tester) async {
+    await db.saveStyle(const StyleProfile(body: BodyShape.oval));
+    await db.saveModel({'shoulders': 1.1, 'waist': 1.2, 'hips': 1.0});
+    await show(tester);
+    expect(shown(tester).measured, const Proportions(1.1, 1.2, 1.0));
+    await press(tester, find.bySemanticsLabel(RegExp('^Triangle')));
+    await press(tester, find.bySemanticsLabel(RegExp('^Oval')));
+    final chosen = shown(tester);
+    expect(chosen.proportions, Proportions.of(BodyShape.oval));
+    await press(tester, find.text('Save my model'));
+    expect(BodyModel.current.value, chosen);
+  });
+
   testWidgets('starts from the answers, without calling anyone anything', (tester) async {
     await db.saveAbout(const AboutYou(gender: Gender.man, heightCm: 170, weightKg: 100));
     await show(tester);

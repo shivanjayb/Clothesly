@@ -116,7 +116,9 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
           },
         });
       }
-      if (mounted) _finish(true);
+      if (!mounted) return;
+      setState(() => _saving = false); // they can come back from the next question
+      _finish(true);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -211,10 +213,13 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
                                 help: 'Look at the veins on your wrist: blue is cool, green is warm, a mix is neutral.'),
                             const SizedBox(height: Space.xxl),
                             _label('Body shape'),
-                            BodyShapePicker(value: _body, onChanged: (v) => setState(() {
-              _body = v;
-              _measured = null;
-            })),
+                            BodyShapePicker(
+                              value: _body,
+                              onChanged: (v) => setState(() {
+                                _body = v;
+                                _measured = null;
+                              }),
+                            ),
                           ],
                           if (_style.knowsColour || _body != null || _face != null) ...[
                             const SizedBox(height: Space.xxxl),

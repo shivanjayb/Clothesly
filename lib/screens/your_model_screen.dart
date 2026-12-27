@@ -122,6 +122,7 @@ class _YourModelScreenState extends State<YourModelScreen> with SingleTickerProv
         'figure': ?_figure?.name,
         if (_size != null) 'size': double.parse(_size!.toStringAsFixed(2)),
         if (_skin != null) 'skin': BodyModel.hex(_skin!),
+        if (_shape != null) ...{'shoulders': null, 'waist': null, 'hips': null}, // the shape's own, as shown
         'hair': ?_hair?.name,
         if (_hairColor != null) 'hair_color': BodyModel.hex(_hairColor!),
       });

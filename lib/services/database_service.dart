@@ -33,33 +33,43 @@ class DatabaseService {
     final user = client.auth.currentUser;
     if (user == null) {
       await null; // a screen may be asking while it is being built
-      return _show({..._guest});
+      return _show({..._guest}, null);
+    }
+    if (_seen.$1 != user.id) {
+      await null;
+      _show(null, user.id); // not the last person's model, however long this takes
     }
 
+    final saves = _saves;
     final response = await client
         .from('profiles')
         .select()
         .eq('id', user.id)
         .maybeSingle();
     final model = response == null ? null : response['model'] ?? await LocalStore.read('model/${user.id}');
-    return _show(response == null
+    final row = response == null
         ? null
         : {
             ...response,
             // The database fills this in for new accounts; nobody chose it.
             if (response['location'] == 'Seattle, WA') 'location': null,
             if (model is Map) 'model': model,
-          });
+          };
+    // Something saved in the meantime is newer than this answer.
+    return saves == _saves ? _show(row, user.id) : row;
   }
 
   static (String?, Map<String, dynamic>?) _seen = (null, null);
+  static int _saves = 0;
 
   /// The profile as last read or saved, if that was this person's.
   static Map<String, dynamic>? get _row => _seen.$1 == client.auth.currentUser?.id ? _seen.$2 : null;
 
-  /// Every screen's 3D model follows the profile.
-  static Map<String, dynamic>? _show(Map<String, dynamic>? row) {
-    _seen = (client.auth.currentUser?.id, row);
+  /// Every screen's 3D model follows the profile of [user], unless they have
+  /// left by the time it is here.
+  static Map<String, dynamic>? _show(Map<String, dynamic>? row, String? user) {
+    if (user != client.auth.currentUser?.id) return row;
+    _seen = (user, row);
     BodyModel.current.value = BodyModel.fromRow(row);
     return row;
   }
@@ -107,9 +117,14 @@ class DatabaseService {
     final account = await getProfile();
     final style = StyleProfile.fromRow(_guest);
     final hasStyle = StyleProfile.fromRow(account) != null;
+    // What an account says of skin and shape stands; the guest's own would hide it.
+    final model = {
+      for (final MapEntry(:key, :value) in ((_guest['model'] as Map?) ?? const {}).entries)
+        if (!hasStyle || !const {'skin', 'shoulders', 'waist', 'hips'}.contains(key)) key: value,
+    };
     final bring = {
       if (!hasStyle) ...?style?.toRow(),
-      if (account?['model'] == null && _guest['model'] != null) 'model': _guest['model'],
+      if (account?['model'] == null && model.isNotEmpty) 'model': model,
       for (final MapEntry(:key, :value) in AboutYou.fromRow(_guest).toRow().entries)
         if (value != null && '${account?[key] ?? ''}'.trim().isEmpty) key: value,
     };
@@ -139,7 +154,7 @@ class DatabaseService {
     final user = client.auth.currentUser;
     if (user == null) {
       _guest.addAll(columns);
-      _show({..._guest});
+      _show({..._guest}, null);
       return;
     }
     Future<void> send(Map<String, dynamic> columns) async {
@@ -160,7 +175,8 @@ class DatabaseService {
       await LocalStore.write('model/${user.id}', columns['model']);
       if (columns.length > 1) await send({...columns}..remove('model'));
     }
-    _show({...?_row, ...columns});
+    _saves++;
+    _show({...?_row, ...columns}, user.id);
   }
 
   // ─── Clothes Logic ─────────────────────────────────────────────────────────

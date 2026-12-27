@@ -181,6 +181,23 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('going back from the model, the page before it can be saved again', (tester) async {
+    await show(tester, AboutYouScreen(onDone: (_) {}));
+    for (var i = 0; i < 6; i++) {
+      await press(tester, 'Skip');
+    }
+    await press(tester, Wears.both.label);
+    final save = find.descendant(of: find.byType(StyleSetupScreen), matching: find.byType(AppButton));
+    await tester.ensureVisible(save.last);
+    await tester.tap(save.last);
+    await settle(tester);
+    expect(find.byType(YourModelScreen), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back').last);
+    await settle(tester);
+    expect(find.byType(YourModelScreen), findsNothing);
+    expect(tester.widget<AppButton>(save.last).loading, isFalse);
+  });
+
   testWidgets('the button stays reachable above a keyboard', (tester) async {
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
     await show(tester, const AboutYouScreen(), size: const Size(320, 568), text: 2);
