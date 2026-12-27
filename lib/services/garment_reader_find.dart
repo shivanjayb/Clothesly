@@ -144,9 +144,11 @@ class GarmentFinder {
       taps.add(m);
     }
 
-    // A print or a pocket can be tapped by itself: it belongs to what is all around it.
+    // A print or a pocket can be tapped by itself: it belongs to what is all
+    // around it, unless that is the bed everything lies on.
+    final rim = _rim(pixels);
     for (final m in [...taps]) {
-      final around = taps.indexWhere((o) => o != m && o.share() > m.share() && m.within(o.holes()) > 0.8);
+      final around = taps.indexWhere((o) => o != m && o.share() > m.share() && m.within(o.holes()) > 0.8 && !_floor(o, pixels, rim));
       if (around < 0) continue;
       taps[around] = taps[around].plus(m);
       taps.remove(m);
@@ -155,7 +157,7 @@ class GarmentFinder {
     // A tap beside a piece can bring it along with a bit of floor, so the
     // clearest outlines go first and the others only add what is left.
     taps.sort((a, b) => b.crisp().compareTo(a.crisp()));
-    final rim = _rim(pixels), things = <Mask>[];
+    final things = <Mask>[];
     for (final m in taps) {
       final left = things.fold(m, (left, t) => left.without(t));
       final whole = left.share() > m.share() * 0.98;
@@ -958,13 +960,17 @@ String? colourName(List<Lab> all) {
   // Cloth in a photo is darker and duller than the swatch of its color, by
   // this much on the library's photos.
   final main = (min(100.0, seen.$1 + 5), seen.$2 * 1.35, seen.$3 * 1.35);
-  String? best;
-  var least = 26.0;
-  for (final (name, lab) in _named) {
-    final d = labGap(main, lab);
-    if (d < least) (best, least) = (name, d);
+  String? near(Lab c) {
+    String? best;
+    var least = 26.0;
+    for (final (name, lab) in _named) {
+      final d = labGap(c, lab);
+      if (d < least) (best, least) = (name, d);
+    }
+    return best;
   }
-  return best;
+
+  return near(main) ?? near(seen); // already as bright as its swatch
 }
 
 final _named = [

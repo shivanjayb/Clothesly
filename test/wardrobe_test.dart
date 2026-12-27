@@ -314,6 +314,9 @@ void main() {
     await wait(tester);
     await tester.tap(find.bySemanticsLabel('Add a piece'));
     await wait(tester);
+    expect(find.text('Scan with photos'), findsOneWidget);
+    await tester.tap(find.text('Add one by hand'));
+    await wait(tester);
     expect(find.text('Add a photo'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Olive Jacket');
     await reveal(tester, find.text('Add to wardrobe'));

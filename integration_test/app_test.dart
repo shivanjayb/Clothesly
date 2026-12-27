@@ -194,6 +194,8 @@ void main() {
     }
 
     await tester.tap(find.bySemanticsLabel('Add a piece').first);
+    await waitFor(tester, find.text('Add one by hand'));
+    await press('Add one by hand');
     await waitFor(tester, find.text('Add a photo'));
     await press('Add a photo');
     await waitFor(tester, find.text('Take a photo'));

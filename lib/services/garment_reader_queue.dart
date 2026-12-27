@@ -87,7 +87,7 @@ class ScanQueue extends ChangeNotifier {
 
   final pieces = <ScanPiece>[];
   final photos = <ScanPhoto>[];
-  int read = 0, asked = 0; // photos in this go, for "2 of 5"
+  int read = 0; // photos done in this go, for "2 of 5"
   bool saving = false;
   bool full = false; // the phone has no room to keep them safe
   bool _working = false, _gone = false;
@@ -95,6 +95,7 @@ class ScanQueue extends ChangeNotifier {
   Future<void> _last = Future.value();
 
   bool get reading => _working;
+  int get asked => read + photos.where((p) => p.problem == null).length;
   bool get isEmpty => pieces.isEmpty && photos.isEmpty;
   Iterable<ScanPhoto> get problems => photos.where((p) => p.problem != null);
 
@@ -215,11 +216,10 @@ class ScanQueue extends ChangeNotifier {
   Future<void> _work() async {
     if (_working) return;
     _working = true;
-    read = asked = 0;
+    read = 0;
     while (!_gone) {
       final next = photos.where((p) => p.problem == null).firstOrNull;
       if (next == null) break;
-      asked = read + photos.where((p) => p.problem == null).length;
       _trying = next.id;
       await _keep();
       try {
@@ -234,9 +234,9 @@ class ScanQueue extends ChangeNotifier {
             : [await _whole(next)]; // the person says what it is
         _trying = null;
         if (_gone) return;
-        if (!photos.contains(next)) {
-          // Thrown away while it was being read.
-        } else if (found.isEmpty) {
+        if (!photos.contains(next)) continue; // thrown away while it was being read
+        read++;
+        if (found.isEmpty) {
           next.problem = 'We found no clothes in this photo.';
           await _keep();
         } else {
@@ -245,16 +245,12 @@ class ScanQueue extends ChangeNotifier {
           await _keep(files: {for (final p in found) p.id: p.photo});
           _forget(next.id);
         }
-      } on PhotoProblem catch (e) {
+      } catch (e) {
         _trying = null;
-        next.problem = e.message;
-        await _keep();
-      } catch (_) {
-        _trying = null;
-        next.problem = 'This photo couldn’t be read.';
+        next.problem = e is PhotoProblem ? e.message : 'This photo couldn’t be read.';
+        read++;
         await _keep();
       }
-      read++;
     }
     _working = false;
     _changed();
