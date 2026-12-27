@@ -370,6 +370,14 @@ void main() {
     // Clear of the tab bar, which floats over the end of the page.
     await tester.dragFrom(tester.view.physicalSize.center(Offset.zero) / tester.view.devicePixelRatio, const Offset(0, -400));
     await shot(tester, 'account');
+    await tester.tap(find.text('Licenses'));
+    await waitFor(tester, find.byType(LicensePage));
+    await tester.pump(const Duration(seconds: 2)); // the page slides in and its list is read
+    await scrollTo(find.text('Clothes models'));
+    await shot(tester, 'licenses');
+    await tester.binding.handlePopRoute();
+    await waitGone(tester, find.byType(LicensePage));
+    await tester.pump(const Duration(seconds: 1));
     await tester.tap(delete);
     await waitFor(tester, find.text('Delete my account'));
     await shot(tester, 'deletion');
