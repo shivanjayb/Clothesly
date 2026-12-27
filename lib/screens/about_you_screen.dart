@@ -332,7 +332,7 @@ class _AboutYouScreenState extends State<AboutYouScreen> {
             'Used only to suggest traditional dress for weddings and festivals.',
           ),
         AboutStep.job => ('What do you do?', 'So your work outfits suit the place you work.'),
-        AboutStep.size => ('How tall are you, and what do you weigh?', 'They help choose lengths and fits, and stay private to your account.'),
+        AboutStep.size => ('How tall are you, and what do you weigh?', 'They help choose lengths and fits. Only you can see them.'),
         AboutStep.shape => (
             'Which shape is closest to yours?',
             PhotoAnalysis.supported

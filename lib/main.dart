@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'services/auth_service.dart';
+import 'services/database_service.dart';
 import 'services/reminder.dart';
 import 'theme/app_theme.dart';
 import 'screens/signin_screen.dart';
@@ -38,13 +39,17 @@ Future<void> _open() async {
   } catch (_) {
     return runApp(BrokenStart(onRetry: _open));
   }
-  runApp(ClotheslyApp(fromReminder: await Reminder.wasTapped()));
+  DatabaseService.start();
+  runApp(ClotheslyApp(guest: await DatabaseService.guestIsHere(), fromReminder: await Reminder.wasTapped()));
 }
 
 class ClotheslyApp extends StatelessWidget {
   /// The morning reminder opened the app, so a guest goes to Today too.
   final bool fromReminder;
-  const ClotheslyApp({super.key, this.fromReminder = false});
+
+  /// A guest who kept something on this phone goes straight back to it.
+  final bool guest;
+  const ClotheslyApp({super.key, this.guest = false, this.fromReminder = false});
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +60,7 @@ class ClotheslyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
       restorationScopeId: 'app',
-      home: session != null || fromReminder ? MainShell(fromReminder: fromReminder) : const SignInScreen(),
+      home: session != null || guest || fromReminder ? MainShell(fromReminder: fromReminder) : const SignInScreen(),
     );
   }
 }

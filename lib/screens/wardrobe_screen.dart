@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../services/database_service.dart';
+import '../services/sync.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/garment.dart';
@@ -11,6 +12,7 @@ import '../widgets/garment3d.dart';
 import '../widgets/motion.dart';
 import '../widgets/rail.dart';
 import '../widgets/showroom.dart';
+import '../widgets/sync_line.dart';
 import '../widgets/ui.dart';
 import 'looks_screen.dart';
 import 'piece_screen.dart';
@@ -111,12 +113,11 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final signedIn = DatabaseService.isSignedIn;
-    final ready = signedIn && !_closet.loading && _closet.loadError == null && _closet.pieces.isNotEmpty;
+    final ready = !_closet.loading && _closet.loadError == null && _closet.pieces.isNotEmpty;
 
     return LargeTitlePage(
       title: 'Wardrobe',
-      onRefresh: _closet.load,
+      onRefresh: () => _closet.load(fresh: true),
       bleedHeader: true,
       header: _Stage(
         types: ready ? _closet.types : const [],
@@ -127,16 +128,12 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         bar: PageBar(
           leading: const SizedBox(width: 44),
           title: 'Wardrobe',
-          subtitle: !signedIn
-              ? 'Guest'
-              : _closet.loading
-                  ? ' '
-                  : '${_closet.pieces.length} ${_closet.pieces.length == 1 ? 'piece' : 'pieces'}',
+          subtitle: _closet.loading || _closet.loadError != null ? ' ' : '${_closet.pieces.length} ${_closet.pieces.length == 1 ? 'piece' : 'pieces'}',
           trailing: IconCircleButton(
             icon: CupertinoIcons.plus,
             semanticLabel: 'Add a piece',
             filled: true,
-            onPressed: signedIn ? _add : _signIn,
+            onPressed: _add,
           ),
         ),
       ),
@@ -148,15 +145,15 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               child: FormMessage(_actionError!),
             ),
           ),
-        if (!signedIn)
-          _note(EmptyState(
-            icon: CupertinoIcons.person_crop_circle,
-            title: 'Sign in to build your wardrobe',
-            message: 'Your pieces are saved to your account so outfit picks come from your own closet.',
-            actionLabel: 'Sign in',
-            onAction: _signIn,
-          ))
-        else if (_closet.loading)
+        if (!_closet.loading && _closet.loadError == null && (_closet.pieces.isNotEmpty || DatabaseService.isSignedIn || Sync.state.value.signedOut))
+          SliverToBoxAdapter(
+            child: SyncLine(
+              wardrobe: true,
+              onSignIn: _signIn,
+              padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.md),
+            ),
+          ),
+        if (_closet.loading)
           _cards(4, (_, i) => Semantics(
                 label: i == 0 ? 'Loading your wardrobe' : null,
                 child: const SkeletonBox(height: double.infinity, radius: Radii.lg),

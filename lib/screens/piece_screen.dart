@@ -10,6 +10,7 @@ import '../services/database_service.dart';
 import '../services/outfit_photos.dart';
 import '../services/own_photos.dart';
 import '../services/photo_analysis.dart' show PhotoProblem;
+import '../services/sync.dart';
 import '../theme/app_theme.dart';
 import '../widgets/controls.dart';
 import '../widgets/garment.dart';
@@ -24,8 +25,13 @@ import 'signin_screen.dart';
 // ─── The wardrobe's pieces ────────────────────────────────────────────────────
 
 /// The pieces someone owns, shared by the walls, a rail and a piece's own page,
-/// so a change on one shows on all.
+/// so a change on one shows on all. Follows the phone's copy, which also changes
+/// when the account had something else, or refused something.
 class Closet extends ChangeNotifier {
+  Closet() {
+    Sync.changes.addListener(_follow);
+  }
+
   final _db = DatabaseService();
   final _hearts = <String, bool>{}; // tapped, not saved yet
   List<Map<String, dynamic>> pieces = [];
@@ -36,6 +42,7 @@ class Closet extends ChangeNotifier {
   @override
   void dispose() {
     _gone = true;
+    Sync.changes.removeListener(_follow);
     super.dispose();
   }
 
@@ -43,13 +50,28 @@ class Closet extends ChangeNotifier {
     if (!_gone) notifyListeners();
   }
 
-  Future<void> load() async {
+  Future<void> _follow() async {
+    if (loading) return; // [load] shows them
+    if (loadError != null) return load(); // it may be there now
+    final now = await _db.clothesOnPhone();
+    if (!_gone) _show(now);
+  }
+
+  void _show(List<Map<String, dynamic>> now) {
+    pieces = now;
+    for (final p in pieces) {
+      if (_hearts[p['id']] case final heart?) p['favorite'] = heart;
+    }
+    _changed();
+  }
+
+  /// Shows the phone's copy at once; [fresh] waits for the account's.
+  Future<void> load({bool fresh = false}) async {
     try {
-      pieces = await _db.getClothes();
+      final now = await _db.getClothes(fresh: fresh);
       loadError = null;
-      for (final p in pieces) {
-        if (_hearts[p['id']] case final heart?) p['favorite'] = heart;
-      }
+      loading = false;
+      return _show(now);
     } catch (_) {
       loadError = "Couldn't load your wardrobe. Check your connection.";
     }
@@ -80,7 +102,7 @@ class Closet extends ChangeNotifier {
       _changed();
     }
 
-    var saved = isFavorite(item);
+    var saved = isFavorite(byId(id) ?? item); // the page may still show an older copy
     final busy = _hearts.containsKey(id);
     _hearts[id] = !saved;
     show(!saved);
@@ -154,9 +176,9 @@ Future<SnackBarClosedReason> toast(ScaffoldMessengerState messenger, String mess
       .closed;
 }
 
-String saveProblem(Object e, String what) => e is NotSignedInException
-    ? 'Sign in to save changes to your wardrobe.'
-    : '$what Check your connection and try again.';
+/// Saving works offline, so this is never about the connection.
+String saveProblem(Object e, String what) =>
+    e is NotSignedInException ? 'Sign in to save changes to your wardrobe.' : '$what Please try again.';
 
 void openSignIn(NavigatorState navigator) =>
     navigator.push(CupertinoPageRoute<void>(builder: (_) => const SignInScreen()));
@@ -170,17 +192,8 @@ class HeartButton extends StatelessWidget {
 
   Future<void> _toggle(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
-    void askToSignIn() => toast(
-          messenger,
-          'Sign in to keep favorites.',
-          action: SnackBarAction(label: 'Sign in', onPressed: () => openSignIn(navigator)),
-        );
-    if (!DatabaseService.isSignedIn) return askToSignIn();
     try {
       await closet.toggleFavorite(item);
-    } on NotSignedInException {
-      askToSignIn();
     } catch (e) {
       toast(messenger, saveProblem(e, "Couldn't save your favorite."));
     }
@@ -862,9 +875,7 @@ class _PieceSheetState extends State<_PieceSheet> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _formError = e is NotSignedInException
-            ? 'Sign in to save pieces to your wardrobe.'
-            : "Couldn't save. Check your connection and try again.";
+        _formError = saveProblem(e, "Couldn't save this piece.");
       });
     }
   }

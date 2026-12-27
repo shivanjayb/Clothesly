@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import '../services/database_service.dart';
 import '../services/location_service.dart';
 import '../services/reminder.dart';
 import '../services/style_profile.dart';
+import '../services/sync.dart';
 import '../services/weather_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
@@ -16,6 +18,7 @@ import '../widgets/controls.dart';
 import '../widgets/links.dart';
 import '../widgets/reminder_card.dart';
 import '../widgets/style_card.dart';
+import '../widgets/sync_line.dart';
 import '../widgets/ui.dart';
 import 'about_you_screen.dart';
 import 'signin_screen.dart';
@@ -50,48 +53,62 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _cityStatus;
   String? _prefsError;
   bool _deleting = false;
+  bool _signingOut = false;
   String? _accountError; // beside the button, which is far below _prefsError
 
   @override
   void initState() {
     super.initState();
     _loadProfile();
+    Sync.changes.addListener(_follow);
     // Save a typed city when the field loses focus, not only on "Done".
     _cityFocus.addListener(() {
       if (!_cityFocus.hasFocus) _saveCity();
     });
   }
 
-  Future<void> _loadProfile() async {
+  /// Shows what came from the account, or was refused by it.
+  Future<void> _follow() async {
+    if (!_loaded && _prefsError != null) return _loadProfile(); // it may be there now
+    if (!_loaded || _checkingCity || _cityFocus.hasFocus) return;
+    final now = await _db.profileOnPhone();
+    if (mounted && !_checkingCity && !_cityFocus.hasFocus && !mapEquals({...?now}, {...?_row})) _showProfile(now);
+  }
+
+  Future<void> _loadProfile({bool fresh = false}) async {
     try {
-      final data = await _db.getProfile();
-      if (!mounted) return;
-      if (data == null) {
-        return setState(() {
-          _loaded = true;
-          _stale = false;
-          _prefsError = null;
-        });
-      }
-      setState(() {
-        _loaded = true;
-        _prefsError = null;
-        _stale = false;
-        _row = data;
-        _about = AboutYou.fromRow(data);
-        _style = StyleProfile.fromRow(data);
-        _tempSensitivity = (data['temp_sensitivity'] as num?)?.toDouble() ?? 0.5;
-        _celsius = data['temp_unit'] != 'Fahrenheit';
-        _savedCity = (data['location'] as String?) ?? '';
-        _locationCtrl.text = _savedCity;
-      });
+      final data = await _db.getProfile(fresh: fresh);
+      if (mounted) _showProfile(data);
     } catch (_) {
       if (mounted) setState(() => _prefsError = "Couldn't load your settings. Pull down to try again.");
     }
   }
 
+  void _showProfile(Map<String, dynamic>? data) {
+    if (data == null) {
+      return setState(() {
+        _loaded = true;
+        _stale = false;
+        _prefsError = null;
+      });
+    }
+    setState(() {
+      _loaded = true;
+      _prefsError = null;
+      _stale = false;
+      _row = data;
+      _about = AboutYou.fromRow(data);
+      _style = StyleProfile.fromRow(data);
+      _tempSensitivity = (data['temp_sensitivity'] as num?)?.toDouble() ?? 0.5;
+      _celsius = data['temp_unit'] != 'Fahrenheit';
+      final typed = _locationCtrl.text.trim() != _savedCity;
+      _savedCity = (data['location'] as String?) ?? '';
+      if (!typed) _locationCtrl.text = _savedCity;
+    });
+  }
+
   String _saveFailure(Object e) =>
-      e is NotSignedInException ? 'Sign in to save your settings.' : "Couldn't save. Check your connection.";
+      e is NotSignedInException ? 'Sign in to save your settings.' : "Couldn't save. Please try again.";
 
   Future<void> _savePrefs({double? sensitivity, bool? celsius}) async {
     final previous = (_tempSensitivity, _celsius);
@@ -134,6 +151,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _cityStatus = 'Saved. Used whenever location is off.';
       });
       SemanticsService.sendAnnouncement(View.of(context), 'Location saved', TextDirection.ltr);
+    } on UnreachableException {
+      if (mounted) setState(() => _cityError = "Couldn't check “$value”. Try again when you're online.");
     } on WeatherException {
       if (mounted) setState(() => _cityError = "Couldn't find weather for “$value”. Check the spelling.");
     } catch (e) {
@@ -188,7 +207,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final sure = await showAppAlert<bool>(
       context,
       title: 'Forget your style?',
-      message: 'Your face shape, skin tone and body shape are deleted from your account.',
+      message: 'Your face shape, skin tone and body shape are deleted.',
       actions: const [AlertAction('Forget my style', true, destructive: true)],
     );
     if (sure != true) return;
@@ -201,10 +220,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    final left = await Sync.finish();
+    if (!mounted) return;
+    setState(() => _signingOut = false);
+    final unsent = left.waiting + left.refused;
     final confirmed = await showAppAlert<bool>(
       context,
-      message: 'You can sign back in at any time.',
-      actions: const [AlertAction('Sign out', true, destructive: true)],
+      title: unsent == 0 ? null : 'Not everything is in your account',
+      message: unsent == 0
+          ? 'You can sign back in at any time.'
+          : '${unsent == 1 ? '1 change is' : '$unsent changes are'} only on this phone. If you sign out now, ${unsent == 1 ? 'it is' : 'they are'} lost.',
+      actions: [AlertAction(unsent == 0 ? 'Sign out' : 'Sign out anyway', true, destructive: true)],
     );
     if (confirmed != true || !mounted) return;
     try {
@@ -248,10 +276,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  /// A guest's way to delete everything; an account has its own.
+  Future<void> _clearPhone() async {
+    final sure = await showAppAlert<bool>(
+      context,
+      title: 'Delete everything on this phone?',
+      message: 'Your wardrobe, its photos, your saved looks, your answers and your settings are deleted for good. This can’t be undone.',
+      actions: const [AlertAction('Delete everything', true, destructive: true)],
+    );
+    if (sure != true) return;
+    try {
+      await Sync.forgetAll();
+      await WeatherService.forget();
+      _stale = true;
+      if (mounted) await _loadProfile();
+    } catch (_) {
+      if (mounted) setState(() => _accountError = "Couldn't delete everything. Please try again.");
+    }
+  }
+
   void _openSignIn() => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const SignInScreen()));
 
   @override
   void dispose() {
+    Sync.changes.removeListener(_follow);
     _locationCtrl.dispose();
     _cityFocus.dispose();
     super.dispose();
@@ -277,7 +325,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return LargeTitlePage(
       title: 'Profile',
-      onRefresh: _loadProfile,
+      onRefresh: () => _loadProfile(fresh: true),
       slivers: [
         // Account
         _section(
@@ -296,7 +344,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         children: [
                           Text(displayName, style: AppText.title2(), maxLines: 2, overflow: TextOverflow.ellipsis),
                           const SizedBox(height: Space.xxs),
-                          Text(user?.email ?? 'Not signed in: changes last until you close the app',
+                          Text(user?.email ?? 'Not signed in. Everything is kept on this phone.',
                               style: AppText.subhead()),
                         ],
                       ),
@@ -311,6 +359,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           top: Space.md,
+        ),
+        SliverToBoxAdapter(
+          child: SyncLine(
+            onSignIn: _openSignIn,
+            padding: const EdgeInsets.fromLTRB(Space.gutter, Space.lg, Space.gutter, 0),
+          ),
         ),
         if (_prefsError != null) _section(FormMessage(_prefsError!), top: Space.md),
 
@@ -472,14 +526,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onTap: () => launchUrl(Uri.parse(privacyPolicyUrl), mode: LaunchMode.externalApplication),
               ),
               if (signedIn) ...[
-                ListRow(title: 'Sign out', titleColor: AppColors.danger, onTap: _signOut),
+                ListRow(title: _signingOut ? 'Signing out…' : 'Sign out', titleColor: AppColors.danger, onTap: _signOut),
                 ListRow(
                   title: _deleting ? 'Deleting your account…' : 'Delete account',
                   titleColor: AppColors.danger,
                   onTap: _deleting ? null : _deleteAccount,
                 ),
-              ] else
+              ] else ...[
                 ListRow(title: 'Sign in or create account', titleColor: AppColors.accent, onTap: _openSignIn),
+                ListRow(title: 'Delete everything on this phone', titleColor: AppColors.danger, onTap: _clearPhone),
+              ],
             ],
           ),
         ),

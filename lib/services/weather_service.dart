@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' show max;
 import 'package:http/http.dart' as http;
 
+import 'local_store.dart';
 import 'location_service.dart';
 
 typedef Place = ({String city, String? region, String? country});
@@ -38,6 +39,11 @@ class WeatherData {
   final List<HourlyForecast> hourly;
   final List<DailyForecast> daily;
 
+  /// When this forecast was fetched, if it is an old one shown because a new
+  /// one couldn't be had; null when it is fresh. "Now" is then what was
+  /// forecast for this hour, not measured.
+  final DateTime? savedAt;
+
   WeatherData({
     required this.temp,
     required this.condition,
@@ -54,6 +60,7 @@ class WeatherData {
     this.region,
     this.hourly = const [],
     this.daily = const [],
+    this.savedAt,
   });
 
   /// The temperature to dress for: what it feels like, when that's known.
@@ -84,24 +91,68 @@ class WeatherData {
 
 class WeatherService {
   static ({String key, DateTime at, WeatherData weather})? _latest;
+  static int _forgotten = 0; // an answer asked for before that isn't kept
 
   /// Weather where the phone is, or in the person's saved city when location
-  /// is off. Kept for ten minutes so tabs agree and load at once.
+  /// is off. Kept for ten minutes so tabs agree and load at once. Offline it is
+  /// the last forecast this phone had, with `savedAt` set.
   Future<WeatherData> getLocalWeather(String? savedCity, {bool refresh = false}) async {
-    final here = await LocationService.whereAmI();
+    final forgotten = _forgotten;
     final city = (savedCity ?? '').trim();
-    if (here == null && city.isEmpty) throw const NoPlaceException();
-    final key = here == null ? city : '${here.lat},${here.lon}';
+    final saved = await _Saved.read();
+    final asked = LocationService.whereAmI();
+    var offline = false;
+    final here = await asked.timeout(const Duration(seconds: 2), onTimeout: () async {
+      // Without internet a position takes up to a quarter of a minute, and would be no use.
+      offline = saved != null && await _unreachable(saved.key);
+      return offline ? null : asked;
+    });
+    if (offline) {
+      if (_read(saved!.data, saved.place, savedAt: saved.at) case final old?) return old;
+      throw const UnreachableException();
+    }
+    if (here == null && city.isEmpty && (saved == null || LocationService.refused)) throw const NoPlaceException();
+    final key = here != null
+        ? '${here.lat},${here.lon}'
+        : city.isNotEmpty
+            ? city
+            : saved!.key; // no position just now, so where the phone was last
     final latest = _latest;
     if (!refresh && latest != null && latest.key == key && DateTime.now().difference(latest.at).inMinutes < 10) {
       return latest.weather;
     }
     // The map service knows city and state names better than weather stations.
-    final place = here == null ? null : await placeAt(here.lat, here.lon).then<Place?>((p) => p, onError: (_) => null);
-    final weather = await getWeather(key, place: place);
-    _latest = (key: key, at: DateTime.now(), weather: weather);
-    return weather;
+    final place = here != null
+        ? await placeAt(here.lat, here.lon).then<Place?>((p) => p, onError: (_) => null)
+        : city.isEmpty
+            ? saved?.place
+            : null;
+    try {
+      final data = await _fetch(key);
+      final weather = await _fresh(data, key, place);
+      final now = DateTime.now();
+      if (forgotten == _forgotten) {
+        _latest = (key: key, at: now, weather: weather);
+        _Saved(key, now, place, data).write().ignore();
+      }
+      return weather;
+    } on WeatherException catch (e) {
+      if (saved != null && (e is _NoAnswer || saved.key == key)) {
+        final old = _read(saved.data, saved.place, savedAt: saved.at);
+        if (old != null) return old;
+      }
+      rethrow;
+    }
   }
+
+  /// Forgets the last forecast, which says where someone was.
+  static Future<void> forget() {
+    _forgotten++;
+    _latest = null;
+    return LocalStore.delete(_Saved._name);
+  }
+
+  Future<bool> _unreachable(String key) => _fetch(key).then((_) => false, onError: (e) => e is UnreachableException);
 
   /// Names the place at a position. Throws if none is found.
   Future<Place> placeAt(double lat, double lon) async {
@@ -134,7 +185,10 @@ class WeatherService {
 
   /// Fetches current conditions and a 3-day forecast. Throws [WeatherException]
   /// on any failure: never returns made-up weather.
-  Future<WeatherData> getWeather(String location, {Place? place}) async {
+  Future<WeatherData> getWeather(String location, {Place? place}) async =>
+      _fresh(await _fetch(location), location, place);
+
+  Future<Map<String, dynamic>> _fetch(String location) async {
     final query = location.trim().replaceAll(' ', '+');
     if (query.isEmpty) throw const WeatherException('Set a city in Profile to see your weather.');
 
@@ -142,23 +196,48 @@ class WeatherService {
     try {
       response = await http.get(Uri.parse('https://wttr.in/$query?format=j1')).timeout(const Duration(seconds: 12));
     } catch (_) {
-      throw const WeatherException("Couldn't reach the weather service. Check your connection.");
+      throw const UnreachableException();
+    }
+    if (response.statusCode >= 500) {
+      throw _NoAnswer("The weather service has no answer for “$location” right now. Try again, or check the city in Profile.");
     }
     if (response.statusCode != 200) {
       throw WeatherException("Couldn't find weather for “$location”. Check the city in Profile.");
     }
-
     try {
-      final data = json.decode(response.body);
-      final current = data['current_condition'][0];
+      return json.decode(response.body) as Map<String, dynamic>;
+    } catch (_) {
+      throw _NoAnswer("Couldn't read the forecast for “$location”. Try again.");
+    }
+  }
+
+  Future<WeatherData> _fresh(Map<String, dynamic> data, String location, Place? place) async {
+    final area = (data['nearest_area'] as List?)?.firstOrNull;
+    return _read(data, place, aqi: await _airQuality(area?['latitude'], area?['longitude'])) ??
+        (throw WeatherException("Couldn't read the forecast for “$location”. Try again."));
+  }
+
+  /// Turns the service's answer into a forecast from this hour on; null when it
+  /// can't, or when an old answer doesn't reach today.
+  static WeatherData? _read(Map<String, dynamic> data, Place? place, {int? aqi, DateTime? savedAt}) {
+    try {
       final area = data['nearest_area'][0];
+      final now = DateTime.now();
+      final nowSlot = (now.hour ~/ 3) * 3;
+      var days = data['weather'] as List;
+      dynamic current = data['current_condition'][0];
+      if (savedAt != null) {
+        final today = now.toIso8601String().substring(0, 10);
+        days = days.skipWhile((d) => d['date'] != today).toList();
+        if (days.isEmpty) return null;
+        final hour = (days.first['hourly'] as List).firstWhere((h) => int.parse(h['time']) ~/ 100 == nowSlot);
+        current = {...hour as Map, 'temp_C': hour['tempC']};
+      }
 
       // Hourly: the next 24 hours from the current 3-hour slot (rolls into tomorrow).
       // Rain chance = today's remaining peak, so the evening doesn't hide a wet morning.
-      final nowSlot = (DateTime.now().hour ~/ 3) * 3;
       final hourly = <HourlyForecast>[];
       var rainChance = 0.0, snowChance = 0.0;
-      final days = data['weather'] as List;
       for (var day = 0; day < days.length && hourly.length < 8; day++) {
         for (final h in days[day]['hourly'] as List) {
           final hour24 = int.parse(h['time']) ~/ 100;
@@ -217,14 +296,15 @@ class WeatherService {
         humidity: double.tryParse('${current['humidity']}'),
         // Today's peak, because the sun at breakfast says little about noon.
         uv: double.tryParse('${days[0]['uvIndex'] ?? current['uvIndex']}'),
-        aqi: await _airQuality(area['latitude'], area['longitude']),
+        aqi: aqi,
         country: place?.country ?? named('country'),
         region: place?.region ?? named('region'),
         hourly: hourly,
         daily: daily,
+        savedAt: savedAt,
       );
     } catch (_) {
-      throw WeatherException("Couldn't read the forecast for “$location”. Try again.");
+      return null;
     }
   }
 }
@@ -234,6 +314,51 @@ class WeatherException implements Exception {
   const WeatherException(this.message);
   @override
   String toString() => message;
+}
+
+/// The service couldn't be reached or had nothing to say, which is no reason to
+/// doubt the city.
+class _NoAnswer extends WeatherException {
+  const _NoAnswer(super.message);
+}
+
+class UnreachableException extends _NoAnswer {
+  const UnreachableException() : super("Couldn't reach the weather service. Check your connection.");
+}
+
+/// The last answer of the weather service, for opening the app offline.
+class _Saved {
+  static const _name = 'forecast';
+
+  final String key;
+  final DateTime at;
+  final Place? place;
+  final Map<String, dynamic> data;
+  const _Saved(this.key, this.at, this.place, this.data);
+
+  Future<void> write() => LocalStore.write(_name, {
+        'key': key,
+        'at': at.toIso8601String(),
+        if (place case final p?) 'place': {'city': p.city, 'region': p.region, 'country': p.country},
+        'data': data,
+      });
+
+  static Future<_Saved?> read() async {
+    try {
+      final doc = await LocalStore.read(_name) as Map;
+      final place = doc['place'] as Map?;
+      return _Saved(
+        doc['key'] as String,
+        DateTime.parse(doc['at'] as String),
+        place == null
+            ? null
+            : (city: place['city'] as String, region: place['region'] as String?, country: place['country'] as String?),
+        (doc['data'] as Map).cast(),
+      );
+    } catch (_) {
+      return null; // none, or damaged
+    }
+  }
 }
 
 /// Location is off and no city was saved, so there is nowhere to look up.

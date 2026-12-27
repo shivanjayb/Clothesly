@@ -1,0 +1,331 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:image/image.dart' as img;
+import 'package:shivanjay/screens/piece_screen.dart' show Closet;
+import 'package:shivanjay/services/auth_service.dart';
+import 'package:shivanjay/services/database_service.dart';
+import 'package:shivanjay/services/local_store.dart';
+import 'package:shivanjay/services/local_store_io.dart' as disk;
+import 'package:shivanjay/services/own_photos.dart';
+import 'package:shivanjay/services/sync.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'fake_account.dart';
+
+void main() {
+  late FakeAccount server;
+  final db = DatabaseService();
+  final jpg = img.encodeJpg(img.Image(width: 8, height: 8));
+  setUpAll(() => FakeAccount.connect(() => server));
+  setUp(() {
+    server = FakeAccount();
+    Sync.patience = const Duration(milliseconds: 250);
+  });
+  tearDown(() async {
+    server.online = true;
+    server.gate = null;
+    await Supabase.instance.client.auth.signOut().onError((_, _) {});
+  });
+  Future<List<String>> names() async => [for (final c in await db.clothesOnPhone()) c['name'] as String];
+  Future<Map<String, dynamic>> piece(String name) async => (await db.clothesOnPhone()).singleWhere((c) => c['name'] == name);
+  Future<void> add(String name, {Uint8List? photo}) => db.addCloth(name: name, category: 'Top - Casual', photo: photo);
+  Future<void> rename(Map<String, dynamic> item, String name) =>
+      db.updateCloth(item, name: name, category: item['category'] as String, weatherTags: const [], imageUrl: item['image_url'] as String?);
+  Future<void> signedIn() async {
+    await FakeAccount.signIn();
+    await db.getClothes();
+    await db.getLooks();
+    await db.getProfile();
+  }
+
+  Future<void> until(bool Function() done) async {
+    for (var i = 0; i < 200 && !done(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(done(), isTrue);
+  }
+
+  /// Puts the store on a real folder, each step [slow]er than the network.
+  Directory realPhone({Duration slow = Duration.zero}) {
+    final folder = Directory.systemTemp.createTempSync('phone');
+    final before = disk.storeFolder;
+    disk.storeFolder = () async {
+      if (slow > Duration.zero) await Future<void>.delayed(slow);
+      return folder;
+    };
+    addTearDown(() {
+      disk.storeFolder = before;
+      folder.deleteSync(recursive: true);
+    });
+    Sync.restart();
+    return folder;
+  }
+
+  Future<void> offlineEdit(Duration ago, Future<void> Function() edits) async {
+    server.online = false;
+    await edits();
+    final me = await Sync.current();
+    final doc = (await LocalStore.read('account/${me.id}') as Map).cast<String, dynamic>();
+    for (final change in doc['queue'] as List) {
+      (change as Map)['at'] = DateTime.now().subtract(ago).toUtc().toIso8601String();
+    }
+    Sync.restart();
+    await LocalStore.write('account/${me.id}', doc);
+    server.online = true;
+  }
+
+  test('signing out on purpose is not being signed out', () async {
+    realPhone();
+    await signedIn();
+    DatabaseService.start();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await AuthService().signOut();
+    await Sync.current();
+    expect(Sync.state.value.signedOut, isFalse);
+  });
+
+  test('a later edit survives when the phone stores slowly', () async {
+    server.add('Coat', id: 'c');
+    realPhone(slow: const Duration(milliseconds: 60));
+    await signedIn();
+    server.log.clear();
+    unawaited(db.getClothes()); // something is under way
+    final first = rename(await piece('Coat'), 'One');
+    await until(() => server.changes.isNotEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    final second = rename({...await piece('One')}, 'Two');
+    await Future.wait([first, second]);
+    await Sync.tryAgain();
+    expect(await names(), ['Two']);
+    expect(server.clothes.single['name'], 'Two');
+  });
+
+  test('two saves on a full phone: neither shows', () async {
+    final full = Directory.systemTemp.createTempSync('full');
+    File('${full.path}/store').writeAsStringSync('in the way');
+    final before = disk.storeFolder;
+    disk.storeFolder = () async => full;
+    addTearDown(() => disk.storeFolder = before);
+    Sync.restart();
+    await Future.wait([for (final n in ['a', 'b', 'c']) expectLater(add(n), throwsA(anything))]);
+    expect(await names(), isEmpty);
+  });
+
+  test('reading for someone who just left ends', () async {
+    await FakeAccount.signIn();
+    final me = await Sync.current();
+    await FakeAccount.signIn(ben);
+    await Sync.current();
+    await expectLater(me.read('clothes').timeout(const Duration(seconds: 1)), throwsA(isA<StateError>()));
+  });
+
+  test('both phones offline: the later edit wins, not the later to connect', () async {
+    final row = server.add('Coat', id: 'c');
+    await signedIn();
+    await offlineEdit(const Duration(hours: 1), () => rename({...row}, 'Mine, newer'));
+    // The other phone made its edit before that, but was offline too and only connects now.
+    final mine = (await LocalStore.read('account/$ann'))!;
+    await _asAnotherPhone(() async {
+      await signedIn();
+      await offlineEdit(const Duration(hours: 3), () => rename({...row}, 'Theirs, older'));
+      await Sync.tryAgain();
+    });
+    expect(row['name'], 'Theirs, older');
+    await LocalStore.write('account/$ann', mine);
+    await Sync.tryAgain();
+    expect(row['name'], 'Mine, newer');
+  });
+
+  test('a refused edit does not hold back or take along other fields', () async {
+    await signedIn();
+    server.online = false;
+    await db.updateProfile(fullName: 'Bad');
+    server
+      ..online = true
+      ..refuse = (request, what) =>
+          what == 'PATCH profiles' && request.body.contains('Bad') ? http.Response('{"code":"23514","message":"no"}', 400, request: request) : null;
+    await Sync.tryAgain();
+    expect(Sync.state.value.refused, 1);
+    await db.updateProfile(location: 'Oslo');
+    await Sync.finish();
+    expect(server.profile()['location'], 'Oslo');
+    await Sync.discardRefused();
+    expect((await db.getProfile())!['location'], 'Oslo');
+  });
+
+  test('a photo that lost to a later one is not left behind', () async {
+    final row = server.add('Coat', id: 'c');
+    await signedIn();
+    await offlineEdit(const Duration(hours: 2),
+        () => db.updateCloth({...row}, name: 'Coat', category: 'Top - Casual', weatherTags: const [], photo: jpg));
+    server.edit(row, {'image_url': 'https://x/1.jpg'}, at: DateTime.now().subtract(const Duration(hours: 1)));
+    await Sync.tryAgain();
+    expect(row['image_url'], 'https://x/1.jpg');
+    expect(server.photos, isEmpty);
+    expect(disk.memory!.keys.where((k) => k.startsWith('photos/')), isEmpty);
+  });
+
+  test('an own photo never keeps the credit of a library photo', () async {
+    final row = server.add('Coat', id: 'c');
+    await signedIn();
+    server.online = false;
+    await db.updateCloth({...row}, name: 'Coat', category: 'Top - Casual', weatherTags: const [], photo: jpg);
+    server.edit(row, {'image_url': 'https://x/1.jpg', 'image_credit': 'Joe', 'image_source': 'https://x'});
+    server.online = true;
+    await Sync.tryAgain();
+    expect(row['image_url'], startsWith(ann));
+    expect((row['image_credit'], row['image_source']), (null, null));
+  });
+
+  test('a wardrobe that failed to load shows once the account is reached', () async {
+    server.add('Coat', id: 'c');
+    await FakeAccount.signIn();
+    server.online = false;
+    final closet = Closet();
+    addTearDown(closet.dispose);
+    await closet.load();
+    expect(closet.loadError, isNotNull);
+    server.online = true;
+    await Sync.now();
+    await until(() => closet.pieces.isNotEmpty);
+    expect(closet.loadError, isNull);
+  });
+
+  test('a picture still loading at sign-out does not land on the phone', () async {
+    final path = '$ann/x.jpg';
+    server
+      ..photos[path] = jpg
+      ..add('Coat', id: 'c', photo: path);
+    await signedIn();
+    server.delay = const Duration(milliseconds: 80);
+    final it = OwnPhotos.source(path);
+    final shown = it.files!.getSingleFile(it.url).then<Object?>((f) => f, onError: (e) => e);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    server.online = false;
+    await AuthService().signOut();
+    await shown;
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(disk.memory!.keys.where((k) => k.contains(ann)), isEmpty);
+  });
+
+  test('moving in that fails leaves no copies of photos', () async {
+    await add('Navy Tee', photo: jpg);
+    await signedIn();
+    final me = await Sync.current();
+    await me.pause();
+    final keys = disk.memory!.keys.toSet();
+    final broken = _Full(disk.memory!);
+    disk.memory = broken;
+    await expectLater(db.bringGuestStyle(), throwsA(anything));
+    expect(disk.memory!.keys.toSet().difference(keys), isEmpty);
+    broken.full = false;
+    me.resume();
+    await db.bringGuestStyle();
+    await Sync.tryAgain();
+    expect(server.photos.length, 1);
+  });
+
+  test('a guest with one favorite brings the whole wardrobe', () async {
+    await add('Navy Tee');
+    await add('Coat');
+    await db.setFavorite((await piece('Coat'))['id'] as String, true);
+    await FakeAccount.signIn();
+    await db.bringGuestStyle();
+    await Sync.finish();
+    expect(Sync.state.value.refused, 0);
+    expect(server.clothes.length, 2);
+  });
+
+  test('the forecast of where one person was is not for the next', () async {
+    await FakeAccount.signIn();
+    await Sync.current();
+    await LocalStore.write('forecast', {'key': 'Oslo'});
+    await FakeAccount.signIn(ben); // her session ended by itself
+    await Sync.current();
+    expect(await LocalStore.read('forecast'), isNull);
+  });
+
+  test('a photo another phone took of a piece deleted here goes too', () async {
+    final row = server.add('Coat', id: 'c');
+    await signedIn();
+    server.photos['$ann/theirs.jpg'] = jpg;
+    server.edit(row, {'image_url': '$ann/theirs.jpg'});
+    await db.deleteCloth('c');
+    await Sync.finish();
+    expect(server.photos, isEmpty);
+  });
+
+  test('a photo another phone took goes when this phone takes a later one', () async {
+    final row = server.add('Coat', id: 'c');
+    await signedIn();
+    final seen = {...row};
+    server.photos['$ann/theirs.jpg'] = jpg;
+    server.edit(row, {'image_url': '$ann/theirs.jpg'});
+    await db.updateCloth(seen, name: 'Coat', category: 'Top - Casual', weatherTags: const [], photo: jpg);
+    await Sync.finish();
+    expect(server.photos.keys, [row['image_url']]);
+  });
+
+  test('a photo deleted on another phone leaves this one too', () async {
+    final path = '$ann/x.jpg';
+    server
+      ..photos[path] = jpg
+      ..add('Coat', id: 'c', photo: path);
+    await signedIn();
+    await OwnPhotos.bring(path);
+    await until(() => disk.memory!.containsKey('photos/$path'));
+    server
+      ..clothes.clear()
+      ..photos.clear();
+    await db.refresh();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(disk.memory!.keys.where((k) => k.startsWith('photos/')), isEmpty);
+  });
+
+  test('an expired token said in storage words', () async {
+    await signedIn();
+    var refused = 0;
+    server.refuse = (request, what) => what == 'POST photo' && refused++ == 0
+        ? http.Response('{"statusCode":"403","error":"Unauthorized","message":"\\"exp\\" claim timestamp check failed"}', 400, request: request)
+        : null;
+    await add('Navy Tee', photo: jpg);
+    await Sync.finish();
+    expect(server.clothes.length, 1);
+  });
+}
+
+/// Runs [body] on a phone of its own, and leaves an empty one.
+Future<void> _asAnotherPhone(Future<void> Function() body) async {
+  Sync.restart();
+  disk.memory = {};
+  await body();
+  Sync.restart();
+  disk.memory = {};
+}
+
+/// The phone's files, with no room for the account's own.
+class _Full extends MapBase<String, Uint8List> {
+  final Map<String, Uint8List> files;
+  bool full = true;
+  _Full(this.files);
+
+  @override
+  Uint8List? operator [](Object? key) => files[key];
+  @override
+  void operator []=(String key, Uint8List value) {
+    if (full && key == 'account/$ann.json') throw const FileSystemException('no room');
+    files[key] = value;
+  }
+
+  @override
+  void clear() => files.clear();
+  @override
+  Iterable<String> get keys => files.keys;
+  @override
+  Uint8List? remove(Object? key) => files.remove(key);
+}

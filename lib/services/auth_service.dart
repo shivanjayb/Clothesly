@@ -6,6 +6,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'own_photos.dart';
+import 'sync.dart';
+import 'weather_service.dart';
 
 const supabaseUrl = 'https://cmfllxmnkyepzgvzwuub.supabase.co';
 const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNtZmxseG1ua3llcHpndnp3dXViIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcxOTA0NTcsImV4cCI6MjA5Mjc2NjQ1N30.sWd8Q5m_-u4976ypHkTEILtDAS1GM61-55QG7_9qGXM'; // public by design: the database's own rules guard the data
@@ -60,17 +62,33 @@ class AuthService {
     } catch (_) {}
   }
 
-  /// Sign out
+  /// Signs out and clears the account's things from this phone, also what
+  /// wasn't sent yet: ask first when `Sync.finish` says something waits.
   Future<void> signOut() async {
-    await client.auth.signOut();
-    OwnPhotos.forget().ignore();
+    final id = client.auth.currentUser?.id;
+    final leaving = client.auth.signOut(); // forgets the session at once, then tells the server
+    leaving.ignore();
+    if (id != null) await Sync.forget(id);
+    await WeatherService.forget();
+    try {
+      await leaving.timeout(const Duration(seconds: 2));
+    } catch (_) {
+      if (client.auth.currentUser != null) rethrow; // offline this phone has forgotten it all the same
+    }
   }
 
   /// Deletes the account with everything saved in it, then signs out. Photos go
   /// first: the database refuses to delete an account that still has some.
   Future<void> deleteAccount() async {
-    await OwnPhotos.deleteAll(client.auth.currentUser!.id);
-    await client.rpc('delete_my_account');
+    final me = await Sync.current();
+    await me.pause(); // or a waiting photo could still go up
+    try {
+      await OwnPhotos.deleteAll(client.auth.currentUser!.id);
+      await client.rpc('delete_my_account');
+    } catch (_) {
+      me.resume();
+      rethrow;
+    }
     try {
       await signOut();
     } catch (_) {
