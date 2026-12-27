@@ -39,4 +39,27 @@ void main() {
     expect(gradle, contains('isMinifyEnabled = false'));
     expect(gradle, contains('isShrinkResources = false'));
   });
+
+  test('the store page fits what Google Play allows', () {
+    const longest = {'title': 30, 'short-description': 80, 'full-description': 4000, 'whats-new': 500};
+    for (final MapEntry(key: name, value: most) in longest.entries) {
+      final text = File('store/play/$name.txt').readAsStringSync().trim();
+      expect(text.length, inInclusiveRange(1, most), reason: name);
+      expect(text, isNot(matches(RegExp(r'\b(AI|best|free|#1)\b', caseSensitive: false))), reason: name);
+    }
+    (int, int, int) png(String path) {
+      final d = File('store/play/$path').readAsBytesSync().buffer.asByteData();
+      return (d.getUint32(16), d.getUint32(20), d.getUint8(25)); // width, height, kind of color
+    }
+
+    const noAlpha = 2;
+    expect(png('feature-graphic.png'), (1024, 500, noAlpha));
+    expect(png('icon-512.png').$1, 512);
+    final phone = Directory('store/play/phone').listSync().whereType<File>().toList();
+    expect(phone.length, inInclusiveRange(2, 8));
+    for (final file in phone) {
+      expect(png('phone/${file.uri.pathSegments.last}'), (1080, 2400, noAlpha));
+      expect(file.lengthSync(), lessThan(8 * 1024 * 1024));
+    }
+  });
 }

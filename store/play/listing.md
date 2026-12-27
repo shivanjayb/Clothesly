@@ -1,0 +1,75 @@
+# Google Play: what to type where
+
+Copy each answer as it is. The names in bold are the ones in Play Console.
+
+## Store presence > Main store listing
+
+| Field | What goes in |
+|---|---|
+| **App name** (30) | `title.txt` |
+| **Short description** (80) | `short-description.txt` |
+| **Full description** (4000) | `full-description.txt` |
+| **App icon** | `icon-512.png` |
+| **Feature graphic** | `feature-graphic.png` |
+| **Phone screenshots** | everything in `phone/`, in order |
+| **Tablet screenshots** | none. Play may show a note that they are missing; it does not stop a release |
+
+`whats-new.txt` goes into **Release notes** when you make a release.
+
+The pictures come from the real app on sample data: `node tool/store/pictures.mjs` makes them again after a change to the app. The descriptions for people who can't see them:
+
+| Picture | Alt text |
+|---|---|
+| Feature graphic | Clothesly: three models dressed for a mild, a rainy and a hot day |
+| 1-today | Today: the weather and an outfit for it on a 3D model |
+| 2-pieces | One piece of the outfit hanging from a rail |
+| 3-rain | Today on a rainy morning, with an outfit for rain |
+| 4-wardrobe | The wardrobe: your clothes hanging on rails, by type |
+| 5-why | Why this outfit: temperature, rain, wind, humidity, UV and air quality |
+| 6-forecast | The forecast by the hour and for the next days |
+| 7-style | The colors and fits that suit you, in Profile |
+
+## Store presence > Store settings
+
+- **App or game**: App. **Category**: Lifestyle. **Tags**: pick the ones about fashion, outfits and weather that Play offers.
+- **Email address**: one you read. Everybody can see it. **Website**: https://shivanjayb.github.io/Clothesly/
+- **Free or paid**: Free. A free app can never become a paid one.
+
+## Policy > App content
+
+**Privacy policy**: https://shivanjayb.github.io/Clothesly/privacy.html
+
+**App access**: choose *All or some functionality is restricted*, then add one set of instructions:
+
+> Name: Test account. Username and password: a test account you made in the app for this, with a few clothes in it.
+> Any other instructions: "The app opens on a sign-in page. 'Browse as a guest' opens it without an account. The test account shows saved clothes and looks. Location is optional: refuse it and type a city in Profile."
+
+**Ads**: No, my app does not contain ads.
+
+**Content ratings**: category *All other app types*. Your own email address, then:
+
+| Question | Answer |
+|---|---|
+| Violence, blood, fear, horror | No |
+| Sexuality or nudity | No |
+| Bad language | No |
+| Drugs, alcohol or tobacco | No |
+| Gambling, simulated or real | No |
+| Can people talk to each other or share what they make inside the app? | No: a wardrobe can be seen only by its owner |
+| Does the app share someone's current location with other users? | No |
+| Can people buy digital goods? | No |
+| Is it a web browser, a search engine, a news or an education app? | No |
+
+It should come out as Everyone, PEGI 3 or the same in other countries.
+
+**Target audience and content**: tick 13-15, 16-17 and 18 and over. Leave every younger group empty: the privacy policy says the app is not for children under 13, and ticking one brings in the Families rules. *Could your store listing appeal to children by accident?* No.
+
+**Data safety**: `data-safety.md`.
+
+**Health apps**: *My app does not have any health features*. Height, weight and body shape only change cuts and layers, and the app gives no health advice.
+
+**News**, **Financial features**, **Government apps**: No to each.
+
+**Advertising ID**: No, the app does not use it.
+
+**Permissions**: nothing to declare. The app asks for the approximate location only, while it is open; it has no exact alarm, no background location, and reads photos through the phone's own picker.

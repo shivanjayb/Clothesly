@@ -74,6 +74,7 @@ const _sizes = <(String, Size, double)>[
   ('a small phone', Size(320, 568), 1),
   ('a short phone', Size(360, 640), 1),
   ('a small phone with the largest text', Size(320, 568), 2),
+  ('a phone with larger text', Size(360, 800), 1.25),
   ('a phone with the largest text', Size(360, 800), 2),
   ('a phone on its side', Size(800, 360), 1),
   ('a small phone on its side with large text', Size(568, 320), 1.5),
