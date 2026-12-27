@@ -473,9 +473,10 @@ def dressed(kind, over):
     low = g['hem']
     if t := g.get('trim'): dye.append(cord('neck', relax(resample(neck, 120)[0], 5), t, rib))
     if h := g.get('stand'):
-        ring, at, c = resample(relax(neck, 6), 96); gap = np.abs(at) > .10; rows = []
+        ring, at, c = resample(relax(neck, 6), 96); k = np.abs(at) > .10; ring, at = ring[k], at[k]
+        ring = ring[np.argsort(np.where(at < 0, at + 2 * math.pi, at))]; rows = []                 # open in front, whole at the back
         for t in np.linspace(0, 1, 5):
-            r = ring.copy(); r[:, 2] += h * t; r[:, :2] = c[:2] + (ring[:, :2] - c[:2]) * (1 - .10 * t); rows.append(r[gap])
+            r = ring.copy(); r[:, 2] += h * t; r[:, :2] = c[:2] + (ring[:, :2] - c[:2]) * (1 - .10 * t); rows.append(r)
         p = ring_surface('stand', rows, closed=False); finish(p, fabric, .012 if g.get('quilt') else .003, 2); dye.append(p)
     if g.get('collar'):
         ring, at, c = resample(relax(neck, 6), 120); k = np.abs(at) > .07; ring, at = ring[k], at[k]
