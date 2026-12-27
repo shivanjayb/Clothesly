@@ -649,6 +649,7 @@ void main() {
         ('Button-down Shirt', 'Top', GarmentModel.shirt), // down
         ('White button down', 'Top', GarmentModel.shirt),
         ('Baggy Jeans', 'Pants', GarmentModel.trousers), // bag
+        ('Paperbag Trousers', 'Pants', GarmentModel.trousers),
         ('Bootcut Jeans', 'Pants', GarmentModel.trousers), // boot
         ('Tie-dye T-shirt', 'T-shirt', GarmentModel.tee), // tie
         ('Belted Coat', 'Outerwear', GarmentModel.coat), // belt
