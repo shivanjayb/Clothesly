@@ -158,20 +158,23 @@ class _YourModelScreenState extends State<YourModelScreen> with SingleTickerProv
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: AppTheme.systemBars,
         child: Showroom(
-          child: SafeArea(
-            bottom: false,
-            child: ContentWidth(
-              child: Column(
-                children: [
-                  if (back || widget.step != null)
-                    StepBar(
+          child: ContentWidth(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _body(context),
+                if (back || widget.step != null)
+                  Positioned(
+                    top: MediaQuery.paddingOf(context).top,
+                    left: 0,
+                    right: 0,
+                    child: StepBar(
                       step: widget.step,
                       onBack: back ? () => Navigator.of(context).maybePop() : null,
                       onSkip: widget.step == null || _saving ? null : () => _finish(false),
                     ),
-                  Expanded(child: _body(context)),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -194,6 +197,8 @@ class _YourModelScreenState extends State<YourModelScreen> with SingleTickerProv
       );
     }
     final model = _model, large = MediaQuery.textScalerOf(context).scale(10) > 14;
+    // The wall runs on behind the bar at the top.
+    final bar = MediaQuery.paddingOf(context).top + Space.md + 48;
     final tones = [
       // One read from a photo, unless it is one of the swatches.
       if (_saved.skin case final own? when _wordsFor(own) == null) (own, 'From your photo'),
@@ -204,7 +209,7 @@ class _YourModelScreenState extends State<YourModelScreen> with SingleTickerProv
     return Column(
       children: [
         // The model stays in sight while the choices below it scroll.
-        _stage(model, (MediaQuery.sizeOf(context).height * (large ? .34 : .44)).clamp(210.0, 460.0)),
+        _stage(model, (MediaQuery.sizeOf(context).height * (large ? .34 : .44)).clamp(210.0, 460.0), bar),
         Expanded(
           child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(Space.gutter, Space.xl, Space.gutter, MediaQuery.paddingOf(context).bottom + Space.xxl),
@@ -284,13 +289,13 @@ class _YourModelScreenState extends State<YourModelScreen> with SingleTickerProv
     );
   }
 
-  Widget _stage(BodyModel model, double height) => RoomStage(
-        height: height,
+  Widget _stage(BodyModel model, double height, double bar) => RoomStage(
+        height: bar + height,
         child: Stack(
           alignment: Alignment.bottomCenter,
           children: [
             Positioned.fill(
-              top: Space.sm,
+              top: bar,
               bottom: Space.xl,
               child: Semantics(
                 label: 'Your model: ${model.figure.label.toLowerCase()}'
