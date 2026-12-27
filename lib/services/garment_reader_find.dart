@@ -35,8 +35,15 @@ class GarmentFinder {
     final whole = Box(0, 0, photo.width.toDouble(), photo.height.toDouble());
     final worn = await _wear(whole);
     final person = await _person(whole, worn);
-    final found = person == null ? await _lying(whole, worn) : await _onBody(person);
+    var found = person == null ? await _lying(whole, worn) : await _onBody(person);
+    double most(List<_Piece> all) => all.fold(0.0, (m, p) => max(m, p.sure));
+    if (person != null && most(found) < 0.35) {
+      // Nothing on them makes sense: perhaps it was no person.
+      final again = await _lying(whole, worn);
+      if (most(again) > most(found)) found = again;
+    }
     found.sort((a, b) => b.sure.compareTo(a.sure));
+    if (found.length > 1) found.removeWhere((p) => p.sure < 0.06 && p != found.first);
     return [for (final p in found.take(_most)) p.done(photo)];
   }
 
@@ -126,7 +133,7 @@ class GarmentFinder {
     var tries = 0;
     for (final (x, y) in _seeds) {
       final at = (y * 512).floor() * 512 + (x * 512).floor();
-      if (seen[at] != 0 || tries >= 12 || (tries >= 2 && plain[at] != 0)) continue;
+      if (seen[at] != 0 || tries >= 12 || (tries >= 4 && plain[at] != 0)) continue;
       tries++;
       final m = await _touch(whole, x, y, pixels: pixels);
       final share = m.share();
@@ -135,6 +142,14 @@ class GarmentFinder {
         if (m.v[i] > 0.5) seen[i] = 1;
       }
       taps.add(m);
+    }
+
+    // A print or a pocket can be tapped by itself: it belongs to what is all around it.
+    for (final m in [...taps]) {
+      final around = taps.indexWhere((o) => o != m && o.share() > m.share() && m.within(o.holes()) > 0.8);
+      if (around < 0) continue;
+      taps[around] = taps[around].plus(m);
+      taps.remove(m);
     }
 
     // A tap beside a piece can bring it along with a bit of floor, so the
@@ -159,7 +174,14 @@ class GarmentFinder {
       final best = _best(p, (k) => k.isClothing);
       found.add(_Piece(fine, best.kind, best.sure * (1 - other)));
     }
-    return _pairs(found);
+    if (found.isEmpty) return found;
+    // Small and cut off by the edge of the photo: mostly rug, or the next pair of shoes.
+    final largest = found.map((f) => f.mask.area()).reduce(max);
+    bool scrap(_Piece f) =>
+        f.mask.area() < largest * 0.5 &&
+        (f.kind.type == 'Accessory' || f.sure < 0.6) &&
+        f.mask.onEdge(photo) > 0.3 * sqrt(f.mask.area());
+    return _pairs([for (final f in found) if (!scrap(f)) f]);
   }
 
   /// Which points look like the edge of the photo and have nothing on them:
@@ -296,7 +318,9 @@ class GarmentFinder {
     if (pose != null) pose = await _pose(pose.around) ?? pose;
     final sees = face > worn.length * 0.0015 || skin > worn.length * 0.03;
     if (pose == null || pose.sure < (sees ? 0.3 : 0.8)) return null;
-    if (!sees && !pose.looksReal(photo)) return null;
+    // A shirt laid out flat can pass for a body, so without any skin it must
+    // also look like someone dressed.
+    if (!sees && (!pose.looksReal(photo) || _sum(await _kinds(body), (k) => k.name == 'outfit') < 0.4)) return null;
     return _Person(body, frame, await _wear(frame), pose);
   }
 
@@ -413,6 +437,14 @@ class GarmentFinder {
     bool full(GarmentKind k) => k.type == 'Dress' || k.type == 'Traditional';
     bool top(GarmentKind k) =>
         const {'Top', 'T-shirt', 'Hoodie', 'Outerwear'}.contains(k.type) || const {'kurta', 'sherwani', 'kimono', 'agbada'}.contains(k.name);
+    // How likely it is one of the kinds that may hang there at all counts too:
+    // a guess between the wrong ones is not a sure one.
+    _Piece piece(Mask m, Float64List p, bool Function(GarmentKind k) where) {
+      final best = _best(p, where), rest = 1 - _sum(p, (k) => k.name == 'outfit');
+      return _Piece(m, best.kind, best.sure * sqrt((_sum(p, where) / max(1e-6, rest)).clamp(0.0, 1.0)));
+    }
+
+    bool legs(GarmentKind k) => k.type == 'Pants' || k.name == 'dhoti';
     var one = false;
     if (seesTop && lower.share() > 0.01) {
       final p = await _kinds(all);
@@ -427,14 +459,19 @@ class GarmentFinder {
       }
     }
     if (!one) {
-      if (seesTop) {
-        final best = _best(await _kinds(upper), top);
-        found.add(_Piece(upper, best.kind, best.sure));
+      final low = seesLegs ? await _kinds(lower) : null;
+      // A long sweater without a seam: its lower half is no trousers.
+      final knees = inside(pose.at[25]) || inside(pose.at[26]);
+      final long = low != null && seesTop && !twoColours && _sum(low, legs) < (knees ? 0.05 : 0.5) * (1 - _sum(low, (k) => k.name == 'outfit'));
+      if (long) upper = all.tidy();
+      final alone = low == null || long;
+      if (seesTop || alone && upper.share() > 0.02) {
+        final p = await _kinds(upper);
+        // Photographed from the waist down, or close by: it need not be a top.
+        final where = !alone || _sum(p, top) > 0.15 ? top : (_sum(p, legs) > _sum(p, full) ? legs : full);
+        found.add(piece(upper, p, where));
       }
-      if (seesLegs) {
-        final best = _best(await _kinds(lower), (k) => k.type == 'Pants' || k.name == 'dhoti');
-        found.add(_Piece(lower, best.kind, best.sure));
-      }
+      if (low != null && !long) found.add(piece(lower, low, legs));
     }
 
     // Shoes: what is on the feet and is neither skin nor trousers.
@@ -456,8 +493,9 @@ class GarmentFinder {
         return labGap(c, onToes) < labGap(c, hem) + 4;
       }).tidy();
       if (shoes.share() > 0.0015) {
-        final best = _best(await _kinds(shoes), (k) => k.type == 'Shoes');
-        found.add(_Piece(shoes, best.kind, best.sure * 0.8));
+        final p = await _kinds(shoes);
+        bool worn(GarmentKind k) => k.type == 'Shoes';
+        if (_sum(p, worn) > 0.25) found.add(piece(shoes, p, worn));
       }
     }
 
@@ -659,6 +697,58 @@ class Mask {
       if (e > 0.8) sure++;
     }
     return maybe == 0 ? 0 : sure / maybe;
+  }
+
+  double area() => share() * box.area;
+
+  /// How much of the photo's edge it lies along, in photo pixels.
+  double onEdge(PixelPhoto photo) {
+    final (dx, dy) = (box.width / w, box.height / h);
+    var along = 0.0;
+    each((i, x, y) {
+      if (x < 2.5 * dx || x > photo.width - 2.5 * dx) along += dy / 2.5;
+      if (y < 2.5 * dy || y > photo.height - 2.5 * dy) along += dx / 2.5;
+    });
+    return along;
+  }
+
+  Mask plus(Mask o) {
+    final out = Float32List.fromList(v);
+    for (var i = 0; i < out.length; i++) {
+      out[i] = max(out[i], o.v[i]);
+    }
+    return Mask(out, w, h, box, soft: soft);
+  }
+
+  /// What it goes all the way around.
+  Mask holes() {
+    final out = Float32List(v.length)..fillRange(0, v.length, 1);
+    final queue = <int>[];
+    void open(int i) {
+      if (out[i] == 0 || v[i] > 0.5) return;
+      out[i] = 0;
+      queue.add(i);
+    }
+
+    for (var x = 0; x < w; x++) {
+      open(x);
+      open((h - 1) * w + x);
+    }
+    for (var y = 0; y < h; y++) {
+      open(y * w);
+      open(y * w + w - 1);
+    }
+    while (queue.isNotEmpty) {
+      final i = queue.removeLast(), x = i % w;
+      if (x > 0) open(i - 1);
+      if (x < w - 1) open(i + 1);
+      if (i >= w) open(i - w);
+      if (i < v.length - w) open(i + w);
+    }
+    for (var i = 0; i < out.length; i++) {
+      if (v[i] > 0.5) out[i] = 0;
+    }
+    return Mask(out, w, h, box);
   }
 
   Mask without(Mask o) {
