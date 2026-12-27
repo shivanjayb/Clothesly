@@ -37,6 +37,7 @@ flutter:
   assets:
     - assets/fonts/OFL.txt
     - assets/photos.json
+    - assets/catalog.json
     - assets/showroom/
   fonts:
     - family: Hanken Grotesk

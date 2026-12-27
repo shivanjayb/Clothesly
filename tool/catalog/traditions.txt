@@ -1,0 +1,644 @@
+# Traditional dress, by place. The places themselves (which country, which
+# region, what their people call themselves) are in lib/services/traditions.dart.
+#
+# Pieces, one to a line: name | type | who | from..to | material | colors | flags
+#   type   T worn on the body, S shoes, X everything else
+#   colors - when the color is part of the tradition
+#   A name that starts with a place or a people keeps its capital.
+#
+# Looks, one to a line: = place | who | pieces, in the order they are told
+#   The first look of a place is its best known one. Weddings and festivals both,
+#   unless a third field says w or v.
+
+[Pieces]
+# South Asia
+kasavu mundu | T | M | 20..60 | handloom cotton | - | photo=kasavu mundu
+cream cotton shirt | T | M | 18..60 | cotton | - |
+cream silk jubba | T | M | 18..36 | silk | - |
+kasavu saree | T | W | 18..60 | handloom cotton | - | photo=kasavu saree
+kasavu set mundu | T | W | 20..60 | handloom cotton | - |
+white silk veshti | T | M | 18..60 | silk | - | photo=silk veshti
+white cotton veshti | T | M | 22..60 | cotton | - |
+silk shirt | T | M | 16..36 | silk | CR RU EM CO BU MU TE |
+white cotton shirt | T | M | 20..60 | cotton | - |
+Kanjivaram silk saree | T | W | 14..34 | silk | BU EM PL MU TE RO NA RU |
+Chettinad cotton saree | T | W | 22..60 | cotton | MU RU EM BU TE |
+silk half saree | T | W | 18..36 | silk | RO EM MU PL TE |
+silk kurta | T | M | 14..34 | silk | CR BU MU TE RU NA EM |
+dhoti | T | M | 18..60 | cotton | - | photo=dhoti
+Paithani silk saree | T | W | 14..34 | silk | PL EM MU RO TE BU |
+Nauvari saree | T | W | 18..36 | cotton silk | EM MU RO PL RU |
+embroidered kediyu | T | M | 20..60 | cotton | - |
+churidar | T | A | -10..60 | cotton | - |
+chaniya choli | T | W | 18..60 | cotton | RU MU EM RO TE CO |
+Patola silk saree | T | W | 14..34 | silk | BU EM PL RU |
+Jodhpuri bandhgala | T | M | 4..24 | wool blend | NA CR BU BK EM | photo=jodhpuri bandhgala
+bandhani saree | T | W | 18..60 | georgette | RU MU RO EM CO |
+leheriya saree | T | W | 20..60 | chiffon | MU CL TE RO EM |
+Rajputi poshak | T | W | 14..36 | silk | BU RO EM MU |
+kurta | T | M | 18..60 | cotton | WH CO SA BU BK CR RO | photo=kurta
+Punjabi salwar | T | M | -10..60 | cotton | - |
+Punjabi tehmat | T | M | 20..60 | cotton | - |
+wool kurta | T | M | 2..16 | wool | CH OL NA BR CA |
+Patiala salwar suit | T | W | 16..60 | cotton silk | MU RO EM CO CL TE |
+velvet salwar suit | T | W | 4..18 | velvet | BU EM NA PL |
+tussar silk punjabi kurta | T | M | 16..34 | tussar silk | - |
+Baluchari silk saree | T | W | 14..34 | silk | PL BU NA EM |
+Garad silk saree | T | W | 16..36 | silk | - |
+Tant cotton saree | T | W | 24..60 | cotton | MU EM RU TE CL |
+muga silk kurta | T | M | 14..34 | muga silk | - |
+mekhela chador | T | W | 18..60 | cotton silk | - |
+muga silk mekhela chador | T | W | 14..34 | muga silk | - |
+Chikankari kurta | T | M | 22..60 | cotton | WH PB SA CR LA |
+Chikankari anarkali | T | W | 22..60 | cotton | WH RO SA PB LA |
+sherwani | T | M | 4..28 | brocade | CR NA BU EM |
+Banarasi silk saree | T | W | 10..32 | silk | BU EM PL NA RO MU |
+gharara suit | T | W | 14..34 | silk | EM RO MU TE |
+wool pheran | T | M | -8..14 | wool | CH BR NA OL |
+cotton pheran | T | A | 16..34 | cotton | CR SA NA RO |
+embroidered pheran | T | W | -8..14 | wool | BU EM NA PL |
+pancha dhoti | T | M | 18..60 | cotton | - |
+Pochampally ikat saree | T | W | 18..36 | silk cotton | BU TE MU RU NA |
+Gadwal saree | T | W | 20..60 | cotton with silk border | MU EM CR RO |
+Hyderabadi sherwani | T | M | 4..28 | brocade | CR BU EM BK |
+khada dupatta suit | T | W | 10..32 | silk | EM BU MU RO |
+panche dhoti | T | M | 18..60 | cotton | - |
+Mysore silk saree | T | W | 14..34 | silk | EM BU MU RO CO | photo=silk saree
+Ilkal saree | T | W | 22..60 | cotton with silk edge | BU EM NA RU |
+Sambalpuri ikat saree | T | W | 18..60 | cotton | BU EM MU RU |
+Chanderi saree | T | W | 20..60 | silk cotton | CR SA RO PB MU |
+Maheshwari saree | T | W | 20..60 | silk cotton | TE MU PL EM |
+Bhagalpuri silk saree | T | W | 16..34 | tussar silk | MU RU TE CR |
+Manipuri phanek and innaphi | T | W | 18..36 | cotton silk | - |
+Himachali wool pattu | T | W | -6..14 | wool | - |
+embroidered kurta | T | M | 14..34 | cotton silk | CR NA BU EM MU RO |
+cotton kurta | T | M | 24..60 | cotton | WH PB SA CR CL | photo=kurta
+lehenga choli | T | W | 14..36 | silk | RO BU MU EM LA CR | photo=lehenga choli
+velvet lehenga choli | T | W | 2..18 | velvet | BU EM PL NA |
+anarkali suit | T | W | 14..34 | georgette | EM RO TE PL MU |
+sharara suit | T | W | 16..36 | georgette | CL MU EM LA |
+shalwar kameez | T | M | 18..60 | cotton | WH CO CH SA NA CR | photo=shalwar kameez
+karandi shalwar kameez | T | M | 4..18 | karandi wool blend | CH OL BR NA |
+embroidered shalwar kameez | T | W | 16..60 | cotton silk | CO EM RO MU TE | photo=shalwar kameez
+Panjabi kurta | T | M | 16..60 | cotton | WH CR BU NA EM |
+pajama trousers | T | M | 12..60 | cotton | - |
+Jamdani saree | T | W | 20..60 | muslin | CR TE RO MU EM |
+Katan silk saree | T | W | 14..34 | silk | BU EM PL NA |
+daura suruwal | T | M | 12..30 | cotton | - |
+gunyu cholo | T | W | 14..30 | cotton | - |
+Dhaka weave saree | T | W | 16..32 | cotton | - |
+sarong | T | M | 22..60 | cotton | - |
+cotton shirt | T | M | 20..60 | cotton | WH CR PB SA |
+Kandyan saree | T | W | 18..60 | silk cotton | CR EM RO MU BU |
+batik saree | T | W | 22..60 | cotton | TE RU MU PL |
+gho | T | M | 2..20 | handwoven cotton and wool | - |
+kira | T | W | 4..22 | handwoven cotton and silk | - |
+perahan tunban | T | M | 16..60 | cotton | WH CR SA CH |
+Afghan firaq partug | T | W | 14..32 | velvet and cotton | - |
+
+# East and Southeast Asia
+kimono with hakama | T | M | 6..26 | silk | - |
+kimono | T | W | 8..26 | silk | PL RO WH BK | photo=kimono
+homongi kimono | T | W | 8..26 | silk | RO SA PB LA |
+cotton yukata | T | A | 24..60 | cotton | NA WH PB |
+hanbok jeogori and baji | T | M | 6..26 | silk | - |
+hanbok jeogori and chima | T | W | 6..26 | silk | - | photo=hanbok jeogori and chima
+ramie hanbok | T | A | 24..60 | ramie | WH PB SA RO |
+ao dai tunic | T | M | 16..34 | silk | - | photo=ao dai tunic
+ao dai | T | W | 18..60 | silk | WH RO BK | photo=ao dai
+velvet ao dai | T | W | 10..22 | velvet | BU EM PL NA |
+Raj pattern jacket | T | M | 18..60 | cotton | - |
+chong kraben | T | M | 20..60 | silk | - |
+chut thai dress | T | W | 18..60 | silk | - |
+pha sin skirt | T | W | 18..60 | silk | - |
+batik shirt | T | M | 20..60 | cotton | - |
+dark trousers | T | M | 5..60 | cotton blend | - |
+kebaya | T | W | 20..60 | cotton lace | - |
+batik sarong skirt | T | W | 20..60 | cotton | - |
+beskap with batik jarik | T | M | 18..34 | cotton | - |
+baju melayu | T | M | 20..60 | cotton satin | EM CO CR PL TE |
+baju kurung | T | W | 20..60 | cotton | EM RO LA TE PB |
+baju kebaya | T | W | 20..60 | lace | RO PB SA |
+barong tagalog | T | M | 20..60 | pineapple fiber | - |
+black trousers | T | M | -10..60 | wool blend | - | photo=black trousers
+Filipiniana dress | T | W | 20..60 | pineapple fiber | - |
+Maria Clara gown | T | W | 18..60 | cotton and lace | - |
+Tang jacket | T | M | 12..26 | silk brocade | BU NA BK EM |
+padded silk Tang jacket | T | A | -6..12 | padded silk | BU NA BK |
+changshan robe | T | M | 8..26 | silk | NA BK CH |
+qipao | T | W | 18..34 | silk | BU EM NA RO BK |
+velvet qipao | T | W | 6..20 | velvet | BU EM NA PL |
+hanfu ruqun | T | W | 16..32 | silk gauze | - |
+sampot chang kben | T | M | 20..60 | silk | - |
+sampot hol skirt | T | W | 20..60 | ikat silk | - |
+salong wrap trousers | T | M | 20..60 | silk | - |
+sinh silk skirt | T | W | 18..60 | silk | - |
+paso longyi | T | M | 20..60 | cotton | - |
+htamein longyi | T | W | 20..60 | silk | - |
+eingyi blouse | T | W | 20..60 | cotton | - |
+white collarless shirt | T | M | 14..60 | cotton | - |
+white silk blouse | T | W | 18..60 | silk | - |
+silk deel | T | A | 4..22 | silk | NA BU EM |
+wool-lined deel | T | A | -30..6 | silk lined with wool | NA BU EM BR |
+nyonya kebaya | T | W | 22..60 | embroidered voile | - |
+
+# Middle East, North Africa and Central Asia
+white kandura | T | M | 20..60 | cotton | - |
+winter kandura | T | M | 8..22 | wool blend | CH NA BR CA |
+embroidered abaya | T | W | 14..60 | crepe | - |
+embroidered jalabiya | T | W | 20..60 | cotton | EM TE RO BU |
+white thobe | T | M | 20..60 | cotton | - |
+winter thobe | T | M | 6..22 | wool blend | CH NA BR |
+Najdi embroidered thobe | T | W | 18..60 | silk tulle | - |
+djellaba | T | M | 16..34 | cotton | - |
+wool djellaba | T | M | -2..18 | wool | - |
+jabador set | T | M | 18..60 | cotton | CR SA NA |
+Moroccan kaftan | T | W | 14..36 | silk | EM RO CO MU PL |
+takchita | T | W | 12..34 | silk and lace | EM BU RO TE |
+salvar trousers | T | M | 12..34 | wool blend | - |
+bindalli dress | T | W | 6..24 | velvet | BU PL NA |
+uc etek robe | T | W | 14..32 | striped silk cotton | - |
+galabeya | T | M | 20..60 | cotton | WH PB SA CH |
+embroidered galabeya | T | W | 20..60 | cotton | TE RU NA EM |
+Omani dishdasha | T | M | 20..60 | cotton | - |
+Omani embroidered dress | T | W | 18..60 | cotton silk | EM RU PL TE |
+Kuwaiti dishdasha | T | M | 18..60 | cotton | - |
+embroidered daraa | T | W | 18..60 | chiffon | TE RO EM PL |
+Jordanian embroidered thobe | T | W | 14..34 | cotton | - |
+Palestinian tatreez thobe | T | W | 14..34 | embroidered cotton and linen | - |
+qumbaz robe | T | M | 14..34 | striped cotton silk | - |
+Tunisian jebba | T | M | 16..60 | silk and linen | - |
+fouta and blouza | T | W | 16..60 | silk | - |
+karakou and serouel | T | W | 6..26 | velvet | - |
+Algerian gandoura | T | M | 18..60 | cotton | - |
+chapan robe | T | M | -4..22 | quilted ikat silk | - |
+atlas ikat dress | T | W | 18..60 | ikat silk | - |
+shapan robe | T | M | -6..20 | velvet | - |
+koylek with kamzol | T | W | 6..26 | silk and velvet | - |
+
+# Africa
+agbada | T | M | 20..60 | cotton | WH TE NA EM | photo=agbada
+iro and buba in aso oke | T | W | 20..60 | aso oke | - |
+isiagu top | T | M | 18..60 | velvet | - |
+ankara dress | T | W | 20..60 | wax-print cotton | - |
+kente cloth wrap | T | M | 22..60 | kente | - |
+kente kaba and slit | T | W | 20..60 | kente | - |
+fugu smock | T | M | 18..60 | handwoven cotton | - |
+Ethiopian kemis suit | T | M | 14..34 | cotton | - |
+Habesha kemis | T | W | 14..34 | cotton | - |
+kanzu | T | M | 20..60 | cotton | - |
+kanga wrap dress | T | W | 22..60 | cotton | - |
+gomesi | T | W | 18..60 | silk cotton | EM RO CO MU |
+Madiba shirt | T | M | 16..60 | silk cotton | - |
+shweshwe dress | T | W | 16..60 | printed cotton | - |
+toghu robe | T | A | 14..32 | embroidered velvet cotton | - |
+grand boubou | T | A | 20..60 | damask cotton | WH PB EM MU TE |
+macawiis | T | M | 22..60 | cotton | - |
+dirac dress | T | W | 22..60 | silk voile | TE CL MU EM |
+Sudanese jalabiya | T | M | 22..60 | cotton | - |
+Sudanese toub | T | W | 20..60 | cotton voile | CL TE MU LA |
+
+# Europe
+tartan kilt | T | M | 2..24 | wool | - |
+Prince Charlie jacket | T | M | 0..30 | wool | - |
+tweed Argyll jacket | T | M | -4..16 | tweed | - |
+tartan sash dress | T | W | 6..26 | silk and wool | - |
+lederhosen | T | M | 8..30 | deerskin | - |
+checked shirt | T | M | 10..34 | cotton | - |
+loden Janker | T | M | -4..16 | boiled wool | - |
+dirndl | T | W | 12..34 | cotton | EM NA RO BU |
+Norwegian bunad with breeches | T | M | -4..22 | wool | - |
+Norwegian bunad | T | W | -4..22 | wool | - |
+embroidered vyshyvanka shirt | T | M | 14..34 | linen | - |
+wide sharovary trousers | T | M | 10..34 | cotton | - |
+embroidered vyshyvanka blouse | T | W | 14..34 | linen | - |
+plakhta skirt | T | W | 6..30 | handwoven wool | - |
+embroidered ie blouse | T | W | 14..34 | cotton | - |
+fota skirt | T | W | 6..30 | handwoven wool | - |
+embroidered Romanian shirt | T | M | 14..34 | cotton | - |
+white itari trousers | T | M | 8..34 | wool cotton | - |
+foustanella | T | M | 12..32 | cotton | - |
+Amalia dress | T | W | 10..28 | silk and velvet | - |
+Andalusian traje corto | T | M | 8..28 | wool blend | - |
+flamenca dress | T | W | 18..60 | cotton | BU EM NA RO |
+Georgian chokha | T | M | 0..24 | wool | - |
+Georgian kartuli dress | T | W | 6..26 | silk | - |
+Russian kosovorotka shirt | T | M | 14..32 | linen | - |
+sarafan with blouse | T | W | 12..30 | linen | BU EM NA |
+
+# The Americas and the Pacific
+guayabera shirt | T | M | 22..60 | linen cotton | - |
+charro suit | T | M | 6..28 | wool and suede | - |
+embroidered huipil | T | W | 18..60 | cotton | - |
+China Poblana dress | T | W | 18..60 | cotton | - |
+Andean wool poncho | T | M | -4..18 | alpaca wool | - |
+Andean pollera skirt and jacket | T | W | 2..22 | wool | - |
+Otavalo blue poncho | T | M | 4..24 | wool | - |
+Otavalo blouse and anaco | T | W | 10..26 | cotton and wool | - |
+white cotton trousers | T | M | 10..60 | cotton | - |
+white linen shirt | T | M | 22..60 | linen | - |
+pollera colora dress | T | W | 20..60 | cotton | - |
+liqui liqui suit | T | M | 18..60 | linen | CR WH ST |
+joropo dress | T | W | 20..60 | cotton | - |
+Panamanian montuno shirt | T | M | 22..60 | cotton | - |
+Panamanian pollera | T | W | 20..60 | fine cotton | - |
+bata cubana dress | T | W | 22..60 | cotton | - |
+huaso chamanto | T | M | 4..22 | silk and wool | - |
+huasa dress | T | W | 16..34 | cotton | - |
+bombachas de campo | T | M | 6..30 | cotton | - |
+paisana dress | T | W | 14..32 | cotton | - |
+aloha shirt | T | M | 22..60 | cotton | - |
+muumuu | T | W | 22..60 | cotton | - |
+holoku gown | T | W | 20..60 | cotton lace | - |
+elei print shirt | T | M | 22..60 | printed cotton | - |
+ie faitaga | T | M | 22..60 | cotton blend | - |
+puletasi | T | W | 22..60 | printed cotton | - |
+tupenu | T | M | 20..60 | cotton blend | - |
+puletaha | T | W | 20..60 | cotton | - |
+bula shirt | T | M | 22..60 | cotton | - |
+sulu vakataga | T | M | 22..60 | cotton blend | - |
+sulu jaba | T | W | 22..60 | printed cotton | - |
+
+# Shoes
+gold sandals | S | W | 14..60 | leather | - | open
+Kolhapuri chappals | S | A | 18..60 | leather | - | open
+mojari shoes | S | A | 4..60 | leather | - | photo=mojari shoes
+Punjabi jutti | S | A | 4..60 | leather | - | photo=punjabi jutti
+embroidered juttis | S | A | 4..60 | leather | - | photo=embroidered juttis
+Peshawari chappal | S | M | 10..60 | leather | - |
+khussa shoes | S | A | 4..60 | leather | - |
+zori sandals | S | A | 6..60 | woven straw | - | open
+geta sandals | S | A | 18..60 | wood | - | open
+kkotsin shoes | S | W | 2..60 | silk | - |
+gomusin shoes | S | M | 2..60 | rubber | - |
+heeled shoes | S | W | 0..60 | leather | - |
+leather shoes | S | A | -10..60 | leather | - | photo=leather shoes
+cloth shoes | S | A | 8..60 | cotton | - |
+Mongolian gutal boots | S | A | -40..24 | leather | - |
+tall leather boots | S | A | -40..24 | leather | - |
+velvet slippers | S | A | 16..60 | velvet | - |
+Omani leather sandals | S | M | 16..60 | leather | - | open
+babouche slippers | S | A | 10..60 | leather | - |
+yemeni leather shoes | S | M | 4..60 | leather | - |
+ahenema sandals | S | A | 18..60 | leather | - | open
+ghillie brogues | S | M | -10..60 | leather | - |
+Haferl shoes | S | M | -5..30 | leather | - |
+silver-buckle shoes | S | A | -10..60 | leather | - |
+opinci shoes | S | A | 0..60 | leather | - |
+tsarouchi shoes | S | M | 0..60 | leather | - |
+leather huaraches | S | A | 18..60 | leather | - | open
+charro boots | S | M | -10..34 | leather | - |
+fiber espadrilles | S | A | 14..60 | plant fiber | - |
+huaso boots | S | M | -10..34 | leather | - |
+
+# Everything else
+temple jewelry | X | W | -40..60 | gold tone | - | photo=temple jewelry
+kundan jewelry | X | W | -40..60 | gold tone and stones | - | photo=kundan jewelry
+gold jewelry | X | W | -40..60 | gold tone | - | photo=gold jewelry
+gold bangles | X | W | -40..60 | gold tone | - | photo=gold bangles
+nath nose ring | X | W | -40..60 | gold tone and pearl | - | photo=nath nose ring
+oxidized silver jewelry | X | W | -40..60 | silver tone | - |
+silver filigree jewelry | X | W | -40..60 | silver | - |
+Assamese gold jewelry | X | W | -40..60 | gold tone | - |
+pheta turban | X | M | -40..60 | cotton silk | - |
+safa turban | X | M | -40..60 | cotton | - |
+Mysore peta turban | X | M | -40..60 | silk | - |
+phulkari dupatta | X | W | 4..60 | embroidered cotton | - |
+dupatta | X | W | 4..60 | chiffon | - |
+gamosa | X | M | -40..60 | cotton | - |
+pashmina shawl | X | A | -40..24 | cashmere | - |
+Kullu shawl | X | A | -40..16 | wool | - |
+Kullu topi | X | M | -40..22 | wool | - |
+gamcha | X | M | 18..60 | cotton | - |
+Nehru vest | X | M | 4..28 | wool blend | - |
+embroidered waistcoat | X | M | 4..28 | wool blend | - |
+Dhaka topi | X | M | -40..60 | cotton | - |
+kera belt | X | A | -40..60 | handwoven cotton | - |
+toego and wonju | X | W | -40..24 | silk brocade | - |
+pakol | X | M | -40..22 | wool | - |
+haori | X | M | -5..18 | silk | - |
+obi sash | X | A | -40..60 | silk brocade | - |
+durumagi overcoat | X | M | -10..14 | silk | - |
+norigae pendant | X | W | -40..60 | silk and jade | - |
+khan dong turban | X | A | -40..60 | silk | - |
+non la leaf hat | X | W | 20..60 | palm leaf | - |
+sabai shawl | X | W | 18..60 | silk | - |
+blangkon | X | M | -40..60 | batik cotton | - |
+songket samping | X | M | -40..60 | songket silk | - |
+songkok | X | M | -40..60 | velvet | - |
+selendang shawl | X | W | 18..60 | silk | - |
+silk sash | X | A | -40..60 | silk | - |
+gaung baung | X | M | -40..60 | silk | - |
+jade bangle | X | W | -40..60 | jade | - |
+wool sash | X | A | -40..24 | wool | - |
+ghutra headscarf | X | M | 14..60 | cotton | - |
+shemagh headscarf | X | M | 6..60 | cotton | - |
+keffiyeh | X | M | 6..60 | cotton | - |
+bisht cloak | X | M | 4..40 | fine wool | - |
+shayla scarf | X | W | 10..60 | chiffon | - |
+silk headscarf | X | W | 8..60 | silk | - |
+mdamma belt | X | W | -40..60 | gold tone | - |
+burnous cloak | X | M | -10..14 | wool | - |
+embroidered cepken vest | X | M | 0..26 | wool | - |
+massar turban | X | M | 8..60 | cashmere wool | - |
+kumma | X | M | -40..60 | embroidered cotton | - |
+embroidered shawl | X | W | -10..26 | wool silk | - |
+chechia | X | M | -40..60 | wool felt | - |
+doppa | X | M | -40..60 | embroidered velvet | - |
+fila | X | M | -40..60 | aso oke | - |
+gele headwrap | X | W | -40..60 | aso oke | - |
+coral beads | X | A | -40..60 | coral | - |
+gold beads | X | W | -40..60 | gold tone | - |
+gabi shawl | X | M | -10..24 | cotton | - |
+netela shawl | X | W | 10..60 | cotton | - |
+kofia | X | M | -40..60 | embroidered cotton | - |
+beaded necklace | X | A | -40..60 | glass beads | - |
+moussor headwrap | X | W | -40..60 | cotton | - |
+garbasaar shawl | X | W | 14..60 | silk voile | - |
+white emma turban | X | M | 14..60 | cotton voile | - |
+sporran | X | M | -40..60 | leather | - |
+silver solje brooch | X | A | -40..60 | silver | - |
+woven krajka belt | X | A | -40..60 | wool | - |
+flower wreath | X | W | 8..60 | flowers | - |
+wide leather chimir belt | X | M | -40..60 | leather | - |
+marama veil | X | W | -40..60 | silk | - |
+fermeli vest | X | M | 0..28 | embroidered wool | - |
+Cordoba hat | X | A | -40..60 | felt | - |
+manton shawl | X | W | 10..60 | silk | - |
+kokoshnik | X | W | -40..60 | embroidered velvet | - |
+rebozo shawl | X | W | 4..60 | cotton | - |
+wide sombrero | X | M | -40..60 | felt | - |
+chullo | X | A | -40..14 | alpaca wool | - |
+lliclla shawl | X | W | -10..24 | wool | - |
+montera hat | X | W | -40..60 | felt | - |
+felt fedora | X | A | -40..26 | felt | - |
+sombrero vueltiao | X | M | 18..60 | palm fiber | - |
+ruana | X | M | -4..18 | wool | - |
+pintado hat | X | M | 18..60 | woven fiber | - |
+tembleques hair flowers | X | W | -40..60 | beads | - |
+chupalla hat | X | M | -40..60 | straw | - |
+gaucho belt | X | M | -40..60 | leather and silver | - |
+lei | X | A | 14..60 | flowers | - |
+taovala mat | X | M | -40..60 | woven pandanus | - |
+kiekie girdle | X | W | -40..60 | woven fiber | - |
+woven clutch | X | W | -40..60 | woven fiber | - |
+
+[Looks]
+= Kerala | M | kasavu mundu, cream cotton shirt, leather sandals
+= Kerala | M | kasavu mundu, cream silk jubba, leather sandals
+= Kerala | W | kasavu saree, temple jewelry, gold sandals
+= Kerala | W | kasavu set mundu, gold bangles, gold sandals
+= Tamil Nadu | M | white silk veshti, silk shirt, leather sandals
+= Tamil Nadu | M | white cotton veshti, white cotton shirt, leather sandals
+= Tamil Nadu | W | Kanjivaram silk saree, temple jewelry, gold sandals
+= Tamil Nadu | W | Chettinad cotton saree, gold bangles, leather sandals | v
+= Tamil Nadu | W | silk half saree, temple jewelry, gold sandals
+= Maharashtra | M | silk kurta, dhoti, Kolhapuri chappals
+= Maharashtra | M | cotton kurta, dhoti, pheta turban, Kolhapuri chappals
+= Maharashtra | W | Paithani silk saree, nath nose ring, Kolhapuri chappals
+= Maharashtra | W | Nauvari saree, nath nose ring, Kolhapuri chappals
+= Gujarat | M | embroidered kediyu, churidar, mojari shoes
+= Gujarat | M | silk kurta, churidar, mojari shoes
+= Gujarat | W | chaniya choli, oxidized silver jewelry, mojari shoes
+= Gujarat | W | Patola silk saree, gold bangles, gold sandals
+= Rajasthan | M | Jodhpuri bandhgala, churidar, mojari shoes
+= Rajasthan | M | cotton kurta, dhoti, safa turban, mojari shoes
+= Rajasthan | W | bandhani saree, kundan jewelry, mojari shoes
+= Rajasthan | W | Rajputi poshak, kundan jewelry, mojari shoes
+= Rajasthan | W | leheriya saree, gold bangles, mojari shoes | v
+= Punjab | M | kurta, Punjabi salwar, Punjabi jutti
+= Punjab | M | kurta, Punjabi tehmat, embroidered waistcoat, Punjabi jutti | v
+= Punjab | M | wool kurta, Punjabi salwar, embroidered waistcoat, Punjabi jutti
+= Punjab | W | Patiala salwar suit, phulkari dupatta, Punjabi jutti
+= Punjab | W | velvet salwar suit, phulkari dupatta, Punjabi jutti
+= West Bengal | M | tussar silk punjabi kurta, dhoti, leather sandals
+= West Bengal | M | cotton kurta, pajama trousers, leather sandals | v
+= West Bengal | W | Baluchari silk saree, gold bangles, gold sandals
+= West Bengal | W | Garad silk saree, gold bangles, gold sandals | v
+= West Bengal | W | Tant cotton saree, gold bangles, leather sandals | v
+= Assam | M | muga silk kurta, dhoti, gamosa
+= Assam | M | cotton kurta, dhoti, gamosa | v
+= Assam | W | mekhela chador, Assamese gold jewelry, gold sandals
+= Assam | W | muga silk mekhela chador, Assamese gold jewelry, gold sandals
+= Uttar Pradesh | M | Chikankari kurta, churidar, mojari shoes
+= Uttar Pradesh | M | sherwani, churidar, mojari shoes | w
+= Uttar Pradesh | W | Banarasi silk saree, kundan jewelry, gold sandals
+= Uttar Pradesh | W | Chikankari anarkali, churidar, embroidered juttis
+= Uttar Pradesh | W | gharara suit, kundan jewelry, embroidered juttis
+= Kashmir | M | wool pheran, Punjabi salwar, brown leather boots
+= Kashmir | M | cotton pheran, Punjabi salwar, Peshawari chappal
+= Kashmir | W | embroidered pheran, pashmina shawl, brown leather boots
+= Kashmir | W | cotton pheran, dupatta, embroidered juttis
+= Telangana and Andhra Pradesh | M | silk kurta, pancha dhoti, leather sandals
+= Telangana and Andhra Pradesh | M | Hyderabadi sherwani, churidar, khussa shoes | w
+= Telangana and Andhra Pradesh | W | Pochampally ikat saree, temple jewelry, gold sandals
+= Telangana and Andhra Pradesh | W | Gadwal saree, gold bangles, gold sandals
+= Telangana and Andhra Pradesh | W | khada dupatta suit, kundan jewelry, gold sandals | w
+= Karnataka | M | silk shirt, panche dhoti, leather sandals
+= Karnataka | M | silk kurta, panche dhoti, Mysore peta turban, leather sandals | w
+= Karnataka | W | Mysore silk saree, temple jewelry, gold sandals
+= Karnataka | W | Ilkal saree, gold bangles, gold sandals
+= Odisha | M | silk kurta, dhoti, leather sandals
+= Odisha | W | Sambalpuri ikat saree, silver filigree jewelry, gold sandals
+= Madhya Pradesh | M | embroidered kurta, churidar, mojari shoes
+= Madhya Pradesh | W | Chanderi saree, gold bangles, gold sandals
+= Madhya Pradesh | W | Maheshwari saree, oxidized silver jewelry, gold sandals
+= Bihar | M | cotton kurta, dhoti, gamcha, leather sandals
+= Bihar | W | Bhagalpuri silk saree, gold bangles, gold sandals
+= Manipur | M | white cotton shirt, dhoti, safa turban, leather sandals
+= Manipur | W | Manipuri phanek and innaphi, gold jewelry, gold sandals
+= Himachal Pradesh | M | wool kurta, churidar, Kullu topi, leather shoes
+= Himachal Pradesh | W | Himachali wool pattu, Kullu shawl, leather shoes
+= India | M | embroidered kurta, churidar, Nehru vest, mojari shoes
+= India | M | sherwani, churidar, mojari shoes | w
+= India | M | cotton kurta, pajama trousers, Kolhapuri chappals
+= India | M | Jodhpuri bandhgala, churidar, leather shoes
+= India | W | lehenga choli, kundan jewelry, embroidered juttis
+= India | W | velvet lehenga choli, kundan jewelry, embroidered juttis | w
+= India | W | anarkali suit, churidar, embroidered juttis
+= India | W | sharara suit, kundan jewelry, embroidered juttis
+= India | W | Chanderi saree, gold bangles, gold sandals
+= Pakistan | M | shalwar kameez, embroidered waistcoat, Peshawari chappal
+= Pakistan | M | karandi shalwar kameez, embroidered waistcoat, Peshawari chappal
+= Pakistan | M | sherwani, Punjabi salwar, khussa shoes | w
+= Pakistan | W | embroidered shalwar kameez, dupatta, khussa shoes
+= Pakistan | W | gharara suit, dupatta, khussa shoes
+= Pakistan | W | velvet salwar suit, dupatta, khussa shoes
+= Bangladesh | M | Panjabi kurta, pajama trousers, leather sandals
+= Bangladesh | M | sherwani, churidar, leather shoes | w
+= Bangladesh | W | Jamdani saree, gold bangles, gold sandals
+= Bangladesh | W | Katan silk saree, gold jewelry, gold sandals
+= Nepal | M | daura suruwal, Dhaka topi, leather shoes
+= Nepal | W | gunyu cholo, pashmina shawl, embroidered juttis
+= Nepal | W | Dhaka weave saree, pashmina shawl, embroidered juttis
+= Sri Lanka | M | sarong, cotton shirt, leather sandals
+= Sri Lanka | M | sarong, white collarless shirt, leather sandals
+= Sri Lanka | W | Kandyan saree, gold jewelry, gold sandals
+= Sri Lanka | W | batik saree, gold bangles, leather sandals
+= Bhutan | M | gho, kera belt, leather shoes
+= Bhutan | W | kira, toego and wonju, leather shoes
+= Afghanistan | M | perahan tunban, embroidered waistcoat, pakol, leather sandals
+= Afghanistan | W | Afghan firaq partug, silk headscarf, embroidered juttis
+= Japan | M | kimono with hakama, haori, zori sandals
+= Japan | M | cotton yukata, obi sash, geta sandals | v
+= Japan | W | kimono, obi sash, zori sandals
+= Japan | W | homongi kimono, obi sash, zori sandals
+= Japan | W | cotton yukata, obi sash, geta sandals | v
+= Korea | M | hanbok jeogori and baji, durumagi overcoat, gomusin shoes
+= Korea | M | ramie hanbok, gomusin shoes
+= Korea | W | hanbok jeogori and chima, norigae pendant, kkotsin shoes
+= Korea | W | ramie hanbok, norigae pendant, kkotsin shoes
+= China | M | Tang jacket, dark trousers, cloth shoes
+= China | M | padded silk Tang jacket, dark trousers, leather shoes
+= China | M | changshan robe, dark trousers, cloth shoes
+= China | W | qipao, jade bangle, heeled shoes
+= China | W | velvet qipao, embroidered shawl, heeled shoes
+= China | W | hanfu ruqun, jade bangle, cloth shoes | v
+= Mongolia | M | silk deel, silk sash, Mongolian gutal boots
+= Mongolia | M | wool-lined deel, silk sash, Mongolian gutal boots
+= Mongolia | W | silk deel, silver filigree jewelry, Mongolian gutal boots
+= Mongolia | W | wool-lined deel, silk sash, Mongolian gutal boots
+= Vietnam | M | ao dai tunic, khan dong turban, leather shoes
+= Vietnam | W | ao dai, non la leaf hat, heeled sandals
+= Vietnam | W | velvet ao dai, khan dong turban, heeled shoes
+= Thailand | M | Raj pattern jacket, chong kraben, leather shoes
+= Thailand | W | chut thai dress, sabai shawl, gold sandals
+= Thailand | W | pha sin skirt, white silk blouse, gold sandals
+= Cambodia | M | white collarless shirt, sampot chang kben, leather sandals
+= Cambodia | W | sampot hol skirt, white silk blouse, gold sandals
+= Laos | M | white collarless shirt, salong wrap trousers, silk sash, leather sandals
+= Laos | W | sinh silk skirt, white silk blouse, silk sash, gold sandals
+= Myanmar | M | paso longyi, white collarless shirt, gaung baung, velvet slippers
+= Myanmar | W | htamein longyi, eingyi blouse, gold jewelry, velvet slippers
+= Indonesia | M | batik shirt, dark trousers, leather shoes
+= Indonesia | M | beskap with batik jarik, blangkon, leather sandals | w
+= Indonesia | W | kebaya, batik sarong skirt, heeled sandals
+= Malaysia | M | baju melayu, songket samping, songkok, leather shoes
+= Malaysia | M | batik shirt, dark trousers, leather shoes
+= Malaysia | W | baju kurung, selendang shawl, heeled sandals
+= Malaysia | W | baju kebaya, batik sarong skirt, heeled sandals
+= Singapore | M | batik shirt, dark trousers, leather shoes
+= Singapore | W | nyonya kebaya, batik sarong skirt, heeled sandals
+= the Philippines | M | barong tagalog, black trousers, leather shoes
+= the Philippines | W | Filipiniana dress, pearl earrings, heeled sandals
+= the Philippines | W | Maria Clara gown, pearl earrings, heeled sandals
+= the UAE | M | white kandura, ghutra headscarf, leather sandals
+= the UAE | M | winter kandura, shemagh headscarf, leather shoes
+= the UAE | M | white kandura, bisht cloak, ghutra headscarf, leather sandals | w
+= the UAE | W | embroidered abaya, shayla scarf, heeled sandals
+= the UAE | W | embroidered jalabiya, gold jewelry, heeled sandals
+= Saudi Arabia | M | white thobe, shemagh headscarf, leather sandals
+= Saudi Arabia | M | winter thobe, shemagh headscarf, leather shoes
+= Saudi Arabia | M | white thobe, bisht cloak, ghutra headscarf, leather sandals | w
+= Saudi Arabia | W | embroidered abaya, silk headscarf, heeled sandals
+= Saudi Arabia | W | Najdi embroidered thobe, gold jewelry, heeled sandals
+= Oman | M | Omani dishdasha, massar turban, Omani leather sandals
+= Oman | M | Omani dishdasha, kumma, Omani leather sandals
+= Oman | W | Omani embroidered dress, silk headscarf, gold sandals
+= Kuwait | M | Kuwaiti dishdasha, ghutra headscarf, leather sandals
+= Kuwait | W | embroidered daraa, gold jewelry, heeled sandals
+= Qatar | M | white thobe, ghutra headscarf, leather sandals
+= Qatar | W | embroidered abaya, shayla scarf, heeled sandals
+= Qatar | W | embroidered jalabiya, gold jewelry, heeled sandals
+= Jordan | M | white thobe, shemagh headscarf, leather sandals
+= Jordan | W | Jordanian embroidered thobe, silk headscarf, leather sandals
+= Palestine | M | qumbaz robe, keffiyeh, leather shoes
+= Palestine | W | Palestinian tatreez thobe, embroidered shawl, leather shoes
+= Turkey | M | white collarless shirt, salvar trousers, embroidered cepken vest, yemeni leather shoes
+= Turkey | W | bindalli dress, silk headscarf, heeled shoes
+= Turkey | W | uc etek robe, silver filigree jewelry, heeled shoes
+= Egypt | M | galabeya, leather sandals
+= Egypt | W | embroidered galabeya, silk headscarf, leather sandals
+= Morocco | M | djellaba, babouche slippers
+= Morocco | M | jabador set, babouche slippers
+= Morocco | M | wool djellaba, burnous cloak, babouche slippers
+= Morocco | W | Moroccan kaftan, babouche slippers
+= Morocco | W | takchita, mdamma belt, heeled sandals | w
+= Tunisia | M | Tunisian jebba, chechia, babouche slippers
+= Tunisia | W | fouta and blouza, gold jewelry, babouche slippers
+= Algeria | M | Algerian gandoura, chechia, leather sandals
+= Algeria | M | wool djellaba, burnous cloak, leather shoes
+= Algeria | W | karakou and serouel, gold jewelry, heeled shoes
+= Uzbekistan | M | chapan robe, doppa, tall leather boots
+= Uzbekistan | W | atlas ikat dress, silver filigree jewelry, leather shoes
+= Kazakhstan | M | shapan robe, wool sash, tall leather boots
+= Kazakhstan | W | koylek with kamzol, silver filigree jewelry, tall leather boots
+= Nigeria | M | agbada, fila, leather shoes
+= Nigeria | M | isiagu top, black trousers, coral beads, leather shoes
+= Nigeria | W | iro and buba in aso oke, gele headwrap, heeled sandals
+= Nigeria | W | ankara dress, gele headwrap, coral beads, heeled sandals
+= Ghana | M | kente cloth wrap, ahenema sandals
+= Ghana | M | fugu smock, dark trousers, leather sandals
+= Ghana | W | kente kaba and slit, gold beads, ahenema sandals
+= Ghana | W | ankara dress, gold beads, heeled sandals
+= Senegal | M | grand boubou, babouche slippers
+= Senegal | W | grand boubou, moussor headwrap, heeled sandals
+= Cameroon | M | toghu robe, dark trousers, leather shoes
+= Cameroon | W | toghu robe, beaded necklace, heeled sandals
+= Ethiopia | M | Ethiopian kemis suit, gabi shawl, leather sandals
+= Ethiopia | W | Habesha kemis, netela shawl, leather sandals
+= Somalia | M | macawiis, white cotton shirt, kofia, leather sandals
+= Somalia | W | dirac dress, garbasaar shawl, gold sandals
+= Sudan | M | Sudanese jalabiya, white emma turban, leather shoes
+= Sudan | W | Sudanese toub, gold jewelry, heeled sandals
+= Kenya | M | kanzu, kofia, leather sandals
+= Kenya | W | kanga wrap dress, beaded necklace, leather sandals
+= Tanzania | M | kanzu, kofia, leather sandals
+= Tanzania | W | kanga wrap dress, gold jewelry, leather sandals
+= Uganda | M | kanzu, leather shoes
+= Uganda | W | gomesi, silk sash, heeled sandals
+= South Africa | M | Madiba shirt, dark trousers, leather shoes
+= South Africa | W | shweshwe dress, beaded necklace, leather sandals
+= Scotland | M | tartan kilt, Prince Charlie jacket, sporran, ghillie brogues
+= Scotland | M | tartan kilt, tweed Argyll jacket, sporran, ghillie brogues
+= Scotland | W | tartan sash dress, heeled shoes
+= Bavaria | M | lederhosen, checked shirt, Haferl shoes
+= Bavaria | M | lederhosen, checked shirt, loden Janker, Haferl shoes
+= Bavaria | W | dirndl, heeled shoes
+= Bavaria | W | dirndl, embroidered shawl, silver-buckle shoes
+= Austria | M | lederhosen, checked shirt, loden Janker, Haferl shoes
+= Austria | W | dirndl, silver-buckle shoes
+= Norway | M | Norwegian bunad with breeches, silver solje brooch, silver-buckle shoes
+= Norway | W | Norwegian bunad, silver solje brooch, silver-buckle shoes
+= Ukraine | M | embroidered vyshyvanka shirt, wide sharovary trousers, woven krajka belt, tall leather boots
+= Ukraine | W | embroidered vyshyvanka blouse, plakhta skirt, flower wreath, tall leather boots
+= Romania | M | embroidered Romanian shirt, white itari trousers, wide leather chimir belt, opinci shoes
+= Romania | W | embroidered ie blouse, fota skirt, marama veil, opinci shoes
+= Greece | M | foustanella, white collarless shirt, fermeli vest, tsarouchi shoes
+= Greece | W | Amalia dress, gold jewelry, heeled shoes
+= Andalusia | M | Andalusian traje corto, Cordoba hat, tall leather boots
+= Andalusia | W | flamenca dress, manton shawl, heeled shoes
+= Georgia | M | Georgian chokha, tall leather boots
+= Georgia | W | Georgian kartuli dress, silk sash, leather shoes
+= Russia | M | Russian kosovorotka shirt, dark trousers, woven krajka belt, tall leather boots
+= Russia | W | sarafan with blouse, kokoshnik, leather shoes
+= Mexico | M | guayabera shirt, linen trousers, leather huaraches
+= Mexico | M | charro suit, wide sombrero, charro boots
+= Mexico | W | embroidered huipil, rebozo shawl, leather huaraches
+= Mexico | W | China Poblana dress, rebozo shawl, leather shoes
+= Peru | M | Andean wool poncho, dark trousers, chullo, leather shoes
+= Peru | W | Andean pollera skirt and jacket, lliclla shawl, montera hat, leather shoes
+= Ecuador | M | Otavalo blue poncho, white collarless shirt, white cotton trousers, felt fedora, fiber espadrilles
+= Ecuador | W | Otavalo blouse and anaco, embroidered shawl, gold beads, fiber espadrilles
+= Colombia | M | white linen shirt, linen trousers, sombrero vueltiao, leather sandals
+= Colombia | M | white cotton shirt, dark trousers, ruana, leather shoes
+= Colombia | W | pollera colora dress, gold jewelry, leather sandals
+= Venezuela | M | liqui liqui suit, leather shoes
+= Venezuela | W | joropo dress, gold jewelry, fiber espadrilles
+= Panama | M | Panamanian montuno shirt, dark trousers, pintado hat, leather sandals
+= Panama | W | Panamanian pollera, tembleques hair flowers, velvet slippers
+= Cuba | M | guayabera shirt, linen trousers, leather shoes
+= Cuba | W | bata cubana dress, gold jewelry, heeled sandals
+= Chile | M | huaso chamanto, dark trousers, chupalla hat, huaso boots
+= Chile | W | huasa dress, leather shoes
+= Argentina | M | bombachas de campo, white cotton shirt, gaucho belt, fiber espadrilles
+= Argentina | W | paisana dress, embroidered shawl, leather shoes
+= Hawaii | M | aloha shirt, linen trousers, lei, leather sandals
+= Hawaii | W | muumuu, lei, leather sandals
+= Hawaii | W | holoku gown, lei, heeled sandals | w
+= Samoa | M | elei print shirt, ie faitaga, leather sandals
+= Samoa | W | puletasi, lei, leather sandals
+= Tonga | M | tupenu, white cotton shirt, taovala mat, leather sandals
+= Tonga | W | puletaha, kiekie girdle, leather sandals
+= Fiji | M | bula shirt, sulu vakataga, leather sandals
+= Fiji | W | sulu jaba, woven clutch, leather sandals
