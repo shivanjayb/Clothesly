@@ -2,6 +2,7 @@
 -- A phone that was offline looks here before it sends an old edit, so the later
 -- edit of a field wins. The app works without this column; then the edit that
 -- arrives last wins.
+
 -- Changing a table waits for whoever is reading it, and everyone after that
 -- waits too. After three seconds this gives up instead, and can be run again.
 set lock_timeout = '3s';
