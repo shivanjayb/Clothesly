@@ -222,8 +222,8 @@ void main() {
     for (final k in garmentKinds.where((k) => k.isClothing)) {
       for (final c in colourNames) {
         final name = '$c ${k.name}', read = swatchIn(name)?.name;
-        final denim = k.name.contains('denim') || k.name == 'jeans' || k.name.contains('leather');
-        if (!denim || colourNames.indexOf(c) < 21) expect(read, c.toLowerCase(), reason: name);
+        final denim = k.name.contains('denim') || k.name == 'jeans';
+        expect(read, denim && c == 'Blue' ? 'denim' : c.toLowerCase(), reason: name);
       }
       final model = GarmentModel.of(k.name, k.type);
       if (k.type == 'Shoes') expect(model, anyOf(isNull, GarmentModel.sneaker), reason: k.name);
