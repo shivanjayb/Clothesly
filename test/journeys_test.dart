@@ -17,6 +17,7 @@ import 'package:shivanjay/services/stylist.dart';
 import 'package:shivanjay/services/wear_tips.dart';
 import 'package:shivanjay/services/weather_service.dart';
 import 'package:shivanjay/theme/app_theme.dart';
+import 'package:shivanjay/widgets/garment.dart';
 import 'package:shivanjay/widgets/weather_tiles.dart';
 
 /// What the weather service says about a place whose clock is [ahead] of UTC:
@@ -205,6 +206,12 @@ void main() {
     expect(await tiles(8, 'Light drizzle'), containsAll(['Damp air', 'Rain today', 'There’s rain around right now']));
     expect(await tiles(-20, 'Light snow'), containsAll(['Frosty air', 'Snow today', 'There’s snow around right now']));
     expect(await tiles(8, 'Light drizzle', rain: 90), contains('Expect to get wet'));
+  });
+
+  test('sunglasses and a mask are drawn in the colors they are usually made in', () {
+    expect(garmentColor('Sunglasses', 'Accessory').computeLuminance(), lessThan(.05));
+    expect(garmentColor('N95 mask', 'Accessory').computeLuminance(), greaterThan(.7));
+    expect(garmentColor('Tortoiseshell sunglasses', 'Accessory'), garmentColor('Sunglasses', 'Accessory'));
   });
 
   group('a storm', () {

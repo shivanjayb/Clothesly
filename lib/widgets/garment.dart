@@ -23,13 +23,13 @@ final _usual = [
   (RegExp(r'silver|pearl|wristwatch|solje'), const Color(0xFFB9BDC4)),
   (RegExp(r'jade'), const Color(0xFF6E9C7C)),
   (RegExp(r'abaya|shayla|bisht|songkok|charro suit|prince charlie|traje corto|chokha|cordoba|montera|sporran|silver-buckle|khan dong'
-      r'|dark trousers|hakama|bunad|toghu|isiagu|karakou|najdi|tatreez|jordanian|tupenu|vakataga|faitaga|nehru vest|waistcoat|cepken|fermeli|haori|doppa|heeled shoes|cloth shoes'),
+      r'|dark trousers|hakama|bunad|toghu|isiagu|karakou|najdi|tatreez|jordanian|tupenu|vakataga|faitaga|nehru vest|waistcoat|cepken|fermeli|haori|doppa|heeled shoes|cloth shoes|glasses\b|umbrella'),
       const Color(0xFF2B2B2E)),
   (RegExp(r'tartan|chechia|tsarouchi|shemagh|gamcha|\bgho\b|plakhta|fota\b|obi sash|krajka|safa turban|phulkari|chullo|lliclla|uc etek|poblana'), const Color(0xFFA63A36)),
   (RegExp(r'\bloden'), const Color(0xFF55694F)),
   (RegExp(r'kasavu|dho?ti\b|panch[ae]\b|garad|mekhela|barong|dishdasha|jalabiya|kanzu|foustanella|vyshyvanka|\bie blouse|romanian shirt|guayabera|huipil'
       r'|panamanian|kemis|gabi|netela|kofia|kumma|ghutra|keffiyeh|marama|churidar|pajama|gamosa|gomusin|kkotsin|djellaba|gandoura|jebba|burnous'
-      r'|punjabi (salwar|tehmat)|daura|raj pattern|(?<!nyonya )kebaya|eingyi|filipiniana|maria clara|holoku|kosovorotka|kediyu|\blei\b|wreath|massar|bombachas'), const Color(0xFFF0E8D8)),
+      r'|punjabi (salwar|tehmat)|daura|raj pattern|(?<!nyonya )kebaya|eingyi|filipiniana|maria clara|holoku|kosovorotka|kediyu|\blei\b|wreath|massar|bombachas|\bmask\b'), const Color(0xFFF0E8D8)),
   (RegExp(r'straw|leaf hat|sombrero|chupalla|pintado|espadrille|zori|\bgeta\b|\bmat\b|kiekie|woven clutch|babouche'), const Color(0xFFCDB37E)),
   (RegExp(r'lederhosen|pakol|chappal|jutti|mojari|khussa|opinci|boots|brogue|haferl|ahenema|tweed|gaucho|mdamma|fedora|batik|blangkon|sarong|longyi|ruana'), const Color(0xFF7C5A40)),
 ];
