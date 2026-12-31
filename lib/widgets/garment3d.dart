@@ -151,7 +151,7 @@ class _Edge {
   }
 }
 
-typedef _Key = (String kind, int step, String layer, bool small);
+typedef _Key = (String kind, int step, String layer, int smaller); // drawn from 1/smaller of its size
 
 /// Every model's pictures: read when first asked for, decoded one at a time,
 /// and let go again when they haven't been looked at for a while.
@@ -231,7 +231,7 @@ class _Models extends ChangeNotifier {
   }
 
   Future<bool> _decode(_Key key) async {
-    final (kind, step, layer, small) = key;
+    final (kind, step, layer, smaller) = key;
     final turn = _kinds![kind]!;
     if (turn.bytes == null) {
       await (_files[kind] ??= rootBundle.load('assets/showroom/$kind.bin').then((d) => turn.bytes = Uint8List.sublistView(d)));
@@ -242,7 +242,7 @@ class _Models extends ChangeNotifier {
     // ImageDescriptor can't tell the size.
     final codec = await ui.instantiateImageCodecWithSize(
       buffer,
-      getTargetSize: (w, h) => ui.TargetImageSize(width: small ? max(1, w ~/ 2) : null),
+      getTargetSize: (w, h) => ui.TargetImageSize(width: smaller > 1 ? max(1, w ~/ smaller) : null),
     );
     final image = (await codec.getNextFrame()).image;
     codec.dispose();
@@ -321,11 +321,15 @@ class _ModelPainter extends CustomPainter {
     final stands = Rect.fromLTWH((size.width - whole.width * scale) / 2, top, whole.width * scale, whole.height * scale);
     final lift = !worn ? null : parts.map((p) => _heel[p.kind.split('_').last]).nonNulls.firstOrNull;
     final frame = stands.translate(0, -(lift ?? 0) * scale);
-    final small = scale * ratio < 420; // pixels to the metre; the pictures have 560 to 800
+    // Pixels to the metre; the pictures have 560 to 800. Never drawn at much less
+    // than half its size, a picture needs no smaller copies on the graphics chip:
+    // where Android draws with OpenGL, those left thin lines around every piece.
+    final density = scale * ratio;
+    final smaller = density >= 420 ? 1 : density >= 210 ? 2 : density >= 105 ? 4 : 8;
 
     final near = at.round() % _steps, low = at.floor() % _steps, high = (low + 1) % _steps, t = at - at.floorToDouble();
     final paint = Paint()
-      ..filterQuality = FilterQuality.medium
+      ..filterQuality = FilterQuality.low
       ..isAntiAlias = true;
 
     if (worn) {
@@ -336,7 +340,7 @@ class _ModelPainter extends CustomPainter {
     // Pictures of one angle belong together, or a zip leaves the gap cut for it.
     // The nearest angle that has them all stands in until the right one does.
     bool whollyReady(int step) => parts.every((part) =>
-        models.turn(part.kind)?.steps[step].keys.every((layer) => models.has((part.kind, step, layer, small))) ?? false);
+        models.turn(part.kind)?.steps[step].keys.every((layer) => models.has((part.kind, step, layer, smaller))) ?? false);
     final around = [for (var d = 0; d <= _steps ~/ 2; d++) ...{(near + d) % _steps, (near - d) % _steps}];
     final together = around.where(whollyReady).firstOrNull;
 
@@ -375,15 +379,15 @@ class _ModelPainter extends CustomPainter {
         ui.Image? image;
         var step = near;
         for (final s in together == null ? around : [together]) {
-          if ((image = models.image((part.kind, s, layer, small))) == null) continue;
+          if ((image = models.image((part.kind, s, layer, smaller))) == null) continue;
           step = s;
           break;
         }
-        models.want((part.kind, near, layer, small));
+        models.want((part.kind, near, layer, smaller));
         if (turn != null) {
           for (final d in const [1, -1, 2, -2]) {
             final s = (near + d) % _steps;
-            if (pictures.steps[s].containsKey(layer)) models.want((part.kind, s, layer, small), now: false);
+            if (pictures.steps[s].containsKey(layer)) models.want((part.kind, s, layer, smaller), now: false);
           }
         }
         if (image == null) continue;
@@ -434,7 +438,7 @@ class _ModelPainter extends CustomPainter {
             ..[12] = to.left
             ..[13] = to.top
             ..[15] = 1;
-          final shader = ui.ImageShader(image, TileMode.decal, TileMode.decal, placed, filterQuality: FilterQuality.medium);
+          final shader = ui.ImageShader(image, TileMode.decal, TileMode.decal, placed, filterQuality: FilterQuality.low);
           final room = bend.most * scale + 1; // nothing outside this is touched
           canvas.clipRect(Rect.fromLTRB(to.left - room, to.top, to.right + room, to.bottom));
           paint.shader = shader;

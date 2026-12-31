@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shivanjay/main.dart';
 import 'package:shivanjay/screens/profile_screen.dart';
 import 'package:shivanjay/screens/signin_screen.dart';
 import 'package:shivanjay/services/database_service.dart';
@@ -81,6 +82,7 @@ void main() {
     final tab = ValueNotifier(0);
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.theme,
+      onGenerateRoute: namedPage,
       home: Scaffold(
         body: ValueListenableBuilder(
           valueListenable: tab,
