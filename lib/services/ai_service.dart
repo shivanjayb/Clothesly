@@ -502,6 +502,7 @@ class AIService {
 
     final rain = rainy && feels < 26 && !(training && need == 0); // rain that a jacket is worn for
     final tights = pieces.any((p) => p.type == 'Accessory' && p.name.contains('tights'));
+    bool street(_Piece p) => RegExp('coat|trench|denim|leather|blazer').hasMatch(p.name); // not for training in
     final mixes = <_Look>[];
     for (final (:body, traditional: own) in bodies) {
       for (final layer in [null, ...layers]) {
@@ -534,6 +535,8 @@ class AIService {
           if (rain && layer == null && layers.any((l) => l.waterproof && !l.wrong)) wrong += 1;
           if (need > 1 && !training && layer == null && layers.any((l) => !l.wrong)) wrong += 1;
           if (training && feels >= -8 && (layer?.warmth ?? 0) > 1) wrong += 0.5;
+          if (training && layer != null && street(layer) && !layers.every(street)) wrong += 1;
+          if (feels < 12 && !training && body.any((p) => RegExp(r'\btank|\bcrop|camisole').hasMatch(p.name) && _isTop(p))) wrong += 0.5;
           if (feels < 8 && !tights && body.any((p) => p.bareLegs)) wrong += 1.5;
           if (feels < 0 && layer != null && layer.warmth < 2 && !training && layers.any((l) => l.warmth > 1 && !l.wrong)) wrong += 1;
           if (worn.where((p) => p.print).length > 1) wrong += 0.5;

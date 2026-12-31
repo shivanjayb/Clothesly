@@ -191,4 +191,48 @@ void main() {
     }
     tally.nothingWrong('wardrobes');
   });
+
+  test('odd names and missing categories are dressed as well as they can be', () async {
+    const own = [
+      {'id': '1', 'name': 'blue thing', 'category': 'Top - Casual'}, {'id': '2', 'name': 'H&M top', 'category': 'Top - '}, //
+      {'id': '3', 'name': 'नीली कमीज़', 'category': 'Top - Casual'}, {'id': '4', 'name': 'pantalón negro', 'category': 'Pants - Casual'},
+      {'id': '5', 'name': '👖', 'category': 'Pants'}, {'id': '6', 'name': '', 'category': 'Shoes - Casual'},
+      {'id': '7', 'name': null, 'category': null}, {'id': '8', 'name': 'zapatos', 'category': 'Shoes - Formal'},
+    ];
+    for (final w in [_day(-9, 'Light snow', snow: 80), _day(16, 'Moderate rain', rain: 85), _day(35, 'Sunny')]) {
+      for (final o in Occasion.values) {
+        for (final wardrobe in [own, for (final one in own) [one]]) {
+          final r = await AIService().predictClothes(weather: w, wardrobe: wardrobe, style: o.style, occasion: o, traditional: o.traditional, now: _today);
+          final words = '${r.reasoning} ${r.reasons.join(' ')}';
+          expect(words, isNot(contains('null')), reason: '${o.name} ${w.temp}: $words');
+          expect(r.reasons, hasLength(r.items.length));
+          if (wardrobe == own) expect(r.items.map(Catalog.typeOf).toSet(), containsAll({'Top', 'Pants', 'Shoes'}), reason: '${o.name} ${w.temp}');
+        }
+      }
+    }
+  });
+
+  test('Another outfit is another one, or says there is none', () async {
+    for (final w in [_day(-9, 'Clear'), _day(16, 'Moderate rain', rain: 85), _day(35, 'Sunny')]) {
+      for (final o in Occasion.values) {
+        for (final size in const [3, 8, 25]) {
+          Future<RecommendationResult> pick(int s) => AIService().predictClothes(
+              weather: w, wardrobe: menswear(size), style: o.style, occasion: o, traditional: o.traditional, shuffle: s, now: _today);
+          Set<Object?> all(RecommendationResult r) => {for (final i in r.items) i['name']};
+          final first = await pick(0), next = await nextOutfit(pick, 1, unlike: first);
+          final changed = !(all(next.result).length == all(first).length && all(next.result).containsAll(all(first)));
+          expect(changed, next.shuffle != null, reason: '$size ${o.name} ${w.temp}');
+          if (size > 8) expect(changed, isTrue, reason: '$size ${o.name} ${w.temp}: ${all(first)}');
+        }
+      }
+    }
+  });
+
+  test('a country typed as the background is found by its name', () {
+    for (final t in Tradition.all) {
+      if (t.place == 'Georgia') continue; // also a state of the US, so only "Georgian" counts
+      final found = Tradition.choices(ethnicity: t.place, country: 'Iceland').where((c) => c.theirs).map((c) => c.tradition.place);
+      expect(found, contains(t.place));
+    }
+  });
 }

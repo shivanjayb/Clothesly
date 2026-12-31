@@ -68,7 +68,7 @@ List<String> wrongWith(Item item, Occasion o, Air air, {bool traditional = false
   if (traditional) {
     return [
       if (shoes && _is(n, _open) && t < 8 && !onTheWay) 'open shoes in the cold: $n',
-      if (shoes && _is(cloth, 'straw|suede|velvet') && air.rain) 'shoes the rain spoils: $n',
+      if (shoes && _is(cloth, 'straw|suede|velvet') && air.rain && !onTheWay) 'shoes the rain spoils: $n',
     ];
   }
   return [
@@ -275,12 +275,12 @@ List<String> _contradicted(RecommendationResult r, Air air, {required bool train
     };
     if (against) out.add('skips what is worn: ${a.what}');
   }
+  final advised = r.reasons.any((w) => w.contains('closed shoes on the way'));
   if (air.weather.daily.isNotEmpty && r.look != null) {
     final tip = todayHeadline(air.weather);
-    if (_is(tip.toLowerCase(), 'closed shoes') && any(shoes, _open)) out.add('against the headline: open shoes');
+    if (_is(tip.toLowerCase(), 'closed shoes') && any(shoes, _open) && !advised) out.add('against the headline: open shoes');
     if (_is(tip.toLowerCase(), 'waterproof layer') && air.feels < 24 &&
         !r.items.any((i) => Catalog.typeOf(i) == 'Outerwear' && garmentOf(i)?.rain == 2) && !training && // a rainy day's training is indoors, or in a light shell
-       
         !any(of(const {'Outerwear', 'Accessory'}), 'rain|waterproof|trench|wax|mac coat|parka|umbrella')) {
       out.add('against the headline: nothing for the rain');
     }

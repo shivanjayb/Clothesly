@@ -101,7 +101,7 @@ class AvoidRules {
       if (feels >= 27 && humidity >= 65 && occasion != Occasion.workout)
         AvoidRule._words('Polyester and nylon', 'They trap sweat, and humidity is ${humidity.round()}%.', 'polyester|nylon|leather jacket'),
       if (feels >= kCold && feels < 24 && (weather.laterToday?.coldest.temp ?? feels) >= 12)
-        AvoidRule._words('A thick coat', '$feel, so you would be too warm.', r'\bcoat|parka|puffer'),
+        AvoidRule._words('A thick coat', '$feel, so you would be too warm.', r'\b(over|top|pea)?coat|parka|puffer'),
       if (wind >= 35)
         wind >= kTooWindy
             ? AvoidRule._words('Umbrellas and wide-brimmed hats', blows, r'umbrella|\bhat\b|brim|sombrero|fedora')
