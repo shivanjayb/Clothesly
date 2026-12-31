@@ -109,7 +109,7 @@ class _LooksScreenState extends State<LooksScreen> {
                     onRetry: _load,
                   ))
                 else if (looks == null)
-                  _grid(2, (_, _) => const SkeletonBox(height: double.infinity, radius: Radii.lg))
+                  _grid(2, (_, i) => Semantics(label: i == 0 ? 'Loading your looks' : null, child: const SkeletonBox(height: double.infinity, radius: Radii.lg)))
                 else if (looks.isEmpty)
                   _note(EmptyState(
                     icon: CupertinoIcons.bookmark,

@@ -1,5 +1,5 @@
-import 'dart:io';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +27,8 @@ import 'package:shivanjay/services/photo_analysis.dart' show PhotoProblem;
 import 'package:shivanjay/services/style_profile.dart';
 import 'package:shivanjay/services/weather_service.dart';
 import 'package:shivanjay/theme/app_theme.dart';
+import 'package:shivanjay/widgets/bottom_nav.dart';
+import 'package:shivanjay/widgets/hour_timeline.dart';
 
 import 'whole_app.dart';
 
@@ -88,7 +90,7 @@ Future<void> _tap(WidgetTester tester, String label) async {
   if (it.evaluate().isEmpty) {
     await tester.scrollUntilVisible(it, 200, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last, maxScrolls: 80);
   }
-  await tester.ensureVisible(it.last);
+  await Scrollable.ensureVisible(it.evaluate().last, alignment: 0.5);
   await _wait(tester, 2);
   await tester.tap(it.last);
   await _settle(tester);
@@ -118,6 +120,10 @@ final _places = <String, _Open>{
   'Today': _app,
   'Today, later': (t) async {
     await _app(t);
+    await t.scrollUntilVisible(find.byType(HourTimeline), 200,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last);
+    await t.ensureVisible(find.byType(HourTimeline));
+    await _wait(t, 2);
     t.semantics.increase(find.semantics.byLabel('Hour'));
     await _settle(t);
   },
@@ -184,6 +190,8 @@ final _places = <String, _Open>{
   'Looks to try': (t) => _page(t, IdeasScreen(weather: _rain)),
   'A look to try': (t) async {
     await _page(t, IdeasScreen(weather: _rain));
+    await t.ensureVisible(find.byType(LookPicture).first);
+    await _wait(t, 2);
     await t.tap(find.byType(LookPicture).first);
     await _settle(t);
   },
@@ -236,22 +244,155 @@ void _phone(WidgetTester tester, Size size, double text) {
   LocationService.forget();
 }
 
-/// Down the page or sheet in front, stopping on the way.
+/// Down the page or sheet in front, stopping on the way, once all has arrived.
 Future<void> _down(WidgetTester tester, Future<void> Function() stop) async {
   final down = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down);
   final positions = [
     for (final e in down.evaluate())
       if (ModalRoute.of(e)?.isCurrent ?? true) ((e as StatefulElement).state as ScrollableState).position,
   ].where((p) => p.maxScrollExtent > 0).toList();
+  final p = positions.firstOrNull?..jumpTo(0);
+  await _wait(tester);
   await stop();
-  if (positions.isEmpty) return;
-  final p = positions.first;
+  if (p == null) return;
   final by = max(120.0, p.viewportDimension * 0.6);
-  for (var i = 0; i < 40 && p.pixels < p.maxScrollExtent; i++) {
+  for (var i = 0; i < 60 && p.pixels < p.maxScrollExtent; i++) {
     p.jumpTo(min(p.pixels + by, p.maxScrollExtent));
-    await _wait(tester, 4);
+    await _wait(tester, 10);
     await stop();
   }
+}
+
+Rect _onScreen(SemanticsNode node) {
+  var rect = node.rect;
+  for (SemanticsNode? n = node; n != null; n = n.parent) {
+    if (n.transform case final t?) rect = MatrixUtils.transformRect(t, rect);
+  }
+  return rect; // the tests' screens have one pixel to a point
+}
+
+/// What one page or sheet gets wrong, in words.
+class _Audit {
+  final WidgetTester tester;
+  _Audit(this.tester);
+
+  final wrong = <String>{};
+  final _reached = <String>{}, _met = <String>{};
+  final _read = <String>{}, _faint = <String>{};
+  final _targets = <String, Size>{}; // as large as they get: at an edge they are cut
+
+  Future<void> look({required bool colors}) async {
+    final screen = Offset.zero & tester.view.physicalSize;
+    final nodes = tester.semantics.simulatedAccessibilityTraversal().toList();
+    for (final node in nodes) {
+      final d = node.getSemanticsData(), said = _said(node);
+      if (d.label.trim().isEmpty && d.value.trim().isEmpty && d.hint.trim().isEmpty && d.tooltip.trim().isEmpty) wrong.add('says nothing: $said');
+      if (d.label.contains(RegExp('drag|swipe|pull', caseSensitive: false))) wrong.add('needs a finger to drag: $said');
+      if (d.hasAction(SemanticsAction.scrollLeft) && d.flagsCollection.isImage) wrong.add('drags without saying how: $said');
+      if ((d.hasAction(SemanticsAction.increase) || d.hasAction(SemanticsAction.decrease)) && d.value.isEmpty) wrong.add('changes without a value: $said');
+      if (!d.hasAction(SemanticsAction.tap)) continue;
+      // Can a finger get to it, somewhere down the page?
+      final at = _onScreen(node).center;
+      if (!screen.contains(at)) continue;
+      final hit = HitTestResult();
+      WidgetsBinding.instance.hitTestInView(hit, at, tester.view.viewId);
+      final key = '${d.label}|${d.value}';
+      if (d.label == 'Close' || _cutByItsRow(node)) continue; // the rest of the page behind a sheet
+      if (d.flagsCollection.isImage) continue; // on a rail, behind the one in front: it shows beside it
+      final size = _onScreen(node).size, was = _targets[key] ?? Size.zero;
+      _targets[key] = Size(max(size.width, was.width), max(size.height, was.height));
+      _met.add(key);
+      if (hit.path.any((e) => e.target is RenderObject && (e.target as RenderObject).debugSemantics?.id == node.id)) _reached.add(key);
+    }
+    final unnamed = await labeledTapTargetGuideline.evaluate(tester);
+    if (!unnamed.passed) wrong.add('no label: ${unnamed.reason}');
+    if (colors) await _contrast();
+    _words();
+  }
+
+  /// Flutter's own rule guesses the color of the words from the picture. Where
+  /// it finds them faint, the color they were given decides.
+  Future<void> _contrast() async {
+    final rule = await textContrastGuideline.evaluate(tester);
+    final faint = {if (!rule.passed) for (final m in RegExp('label: "([^"]*)"').allMatches(rule.reason!)) m[1]!};
+    final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+    final (image, data) = (await tester.runAsync(() async {
+      final image = await layer.toImage(Offset.zero & tester.view.physicalSize);
+      return (image, (await image.toByteData())!);
+    }))!;
+    for (final (words, box, p) in _texts()) {
+      final seen = <int, int>{};
+      for (var y = max(0, box.top.floor()); y < min(image.height, box.bottom); y++) {
+        for (var x = max(0, box.left.floor()); x < min(image.width, box.right); x++) {
+          final c = data.getUint32((y * image.width + x) * 4);
+          seen[c] = (seen[c] ?? 0) + 1;
+        }
+      }
+      final rgba = seen.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+      final behind = Color.fromARGB(255, rgba >> 24, rgba >> 16 & 255, rgba >> 8 & 255);
+      var ink = p.text.style!.color!;
+      for (RenderObject? o = p; o != null; o = o.parent) {
+        if (o is RenderOpacity) ink = ink.withValues(alpha: ink.a * o.opacity);
+        if (o is RenderAnimatedOpacity) ink = ink.withValues(alpha: ink.a * o.opacity.value);
+      }
+      final a = Color.alphaBlend(ink, behind).computeLuminance(), b = behind.computeLuminance();
+      final contrast = (max(a, b) + 0.05) / (min(a, b) + 0.05);
+      final large = p.text.style!.fontSize! >= 18 || p.text.style!.fontSize! >= 14 && p.text.style!.fontWeight!.value >= 700;
+      if (contrast >= (large ? 3 : 4.5)) {
+        _read.add(words);
+      } else if (faint.any((f) => f.contains(words.split('\n').first))) {
+        _faint.add('$words" ${contrast.toStringAsFixed(2)}');
+      }
+    }
+    image.dispose();
+  }
+
+  /// At the end of a row that slides sideways, only part of a choice shows.
+  static bool _cutByItsRow(SemanticsNode node) {
+    final row = node.parent;
+    if (row == null || !(row.getSemanticsData().hasAction(SemanticsAction.scrollLeft) || row.getSemanticsData().hasAction(SemanticsAction.scrollRight))) return false;
+    final a = _onScreen(node), b = _onScreen(row);
+    return a.left <= b.left + 1 || a.right >= b.right - 1;
+  }
+
+  /// The words on the screen, without what floats over them on frosted glass.
+  Iterable<(String, Rect, RenderParagraph)> _texts() sync* {
+    final screen = Offset.zero & tester.view.physicalSize;
+    for (final e in find.byType(RichText).hitTestable().evaluate()) {
+      final p = e.renderObject! as RenderParagraph;
+      final words = p.text.toPlainText(includePlaceholders: false);
+      if (words.trim().isEmpty || (p.text.style?.fontFamily ?? '').contains('Icons')) continue;
+      if (e.findAncestorWidgetOfExactType<ClotheslyBottomNav>() != null || e.findAncestorWidgetOfExactType<BackdropFilter>() != null) continue;
+      var box = MatrixUtils.transformRect(p.getTransformTo(null), Offset.zero & p.size);
+      for (RenderObject child = p; child.parent != null; child = child.parent!) {
+        if (child.parent!.describeApproximatePaintClip(child) case final clip?) {
+          box = box.intersect(MatrixUtils.transformRect(child.parent!.getTransformTo(null), clip));
+        }
+      }
+      if (box.isEmpty) continue;
+      if (screen.overlaps(box)) yield (words, box, p);
+    }
+  }
+
+  /// Words that end in dots, or stand on each other.
+  void _words() {
+    final all = _texts().toList();
+    for (final (i, (words, box, p)) in all.indexed) {
+      if (p.didExceedMaxLines) wrong.add('cut off: "$words"');
+      for (final (others, theirs, _) in all.skip(i + 1)) {
+        final both = box.intersect(theirs);
+        if (both.width > 3 && both.height > 3) wrong.add('on each other: "$words" and "$others"');
+      }
+    }
+  }
+
+  List<String> get verdict => [
+        ...wrong,
+        for (final k in _met.difference(_reached)) 'out of reach: ${k.split('|').first}',
+        for (final f in _faint) if (!_read.contains(f.split('"').first)) 'faint: "$f',
+        for (final MapEntry(:key, :value) in _targets.entries)
+          if (min(value.width, value.height) < (key.contains('. See why it was picked') ? 44 : 48)) 'small target: ${key.split('|').first} $value',
+      ];
 }
 
 /// What a screen reader says at one stop.
@@ -289,32 +430,95 @@ void main() {
   });
   setUp(signInSample);
 
-  final android = TargetPlatformVariant.only(TargetPlatform.android);
-  final out = File(Platform.environment['DUMP'] ?? '/dev/null')..writeAsStringSync('');
-  final only = Platform.environment['ONLY'];
-  void say(String s) => out.writeAsStringSync('$s\n', mode: FileMode.append);
+  void test(String name, Size size, double text, Future<void> Function(WidgetTester) body) => testWidgets(
+        name,
+        (tester) => http.runWithClient(() async {
+          final semantics = tester.ensureSemantics();
+          _phone(tester, size, text);
+          await body(tester);
+          expect(tester.takeException(), isNull);
+          semantics.dispose();
+          await tester.pumpWidget(const SizedBox());
+          await _wait(tester, 100); // the photo cache tidies up later
+        }, () => MockClient(sampleInternet)),
+        variant: TargetPlatformVariant.only(TargetPlatform.android),
+      );
 
-  for (final MapEntry(key: name, value: open) in _places.entries) {
-    if (only != null && !name.contains(RegExp(only))) continue;
-    testWidgets('spoken: $name', (tester) => http.runWithClient(() async {
-      final semantics = tester.ensureSemantics();
-      _phone(tester, const Size(412, 915), 1);
-      await open(tester);
-      say('\n===== $name');
-      final heard = <String>{};
-      await _down(tester, () async {
-        for (final node in tester.semantics.simulatedAccessibilityTraversal()) {
-          final s = _said(node);
-          if (heard.add(s)) say(s);
-        }
-        for (final (rule, g) in [('48', androidTapTargetGuideline), ('44', iOSTapTargetGuideline), ('label', labeledTapTargetGuideline), ('contrast', textContrastGuideline)]) {
-          final r = await g.evaluate(tester);
-          if (!r.passed && heard.add('$rule ${r.reason}')) say('!! $rule: ${r.reason}');
-        }
-      });
-      say('error: ${tester.takeException()}');
-      semantics.dispose();
-      await _wait(tester, 60);
-    }, () => MockClient(sampleInternet)), variant: android);
+  for (final (size, text) in const [(Size(412, 915), 1.0), (Size(412, 915), 2.0), (Size(360, 640), 2.0)]) {
+    group('${size.width.round()} by ${size.height.round()}, text at ${(text * 100).round()}%:', () {
+      for (final MapEntry(key: name, value: open) in _places.entries) {
+        test(name, size, text, (tester) async {
+          final audit = _Audit(tester);
+          await open(tester);
+          await _down(tester, () => audit.look(colors: text == 1));
+          expect(audit.verdict, isEmpty);
+        });
+      }
+    });
   }
+
+  group('with a screen reader:', () {
+    const phone = Size(412, 915);
+    List<SemanticsNode> stops(WidgetTester tester) => tester.semantics.simulatedAccessibilityTraversal().toList();
+    Iterable<String> labels(WidgetTester tester) => stops(tester).map((n) => n.label);
+
+    // Every place there is a model to turn, and how it is named there. A piece has buttons for its sides.
+    for (final (place, name) in const [
+      ('Today', 'A model wearing '),
+      ('A saved look', 'A model wearing White Tee, Khaki Chinos'),
+      ('A look to try', 'A model wearing '),
+      ('Your model', 'Your model: '),
+    ]) {
+      test('$place: the model turns without a drag, and says where it faces', phone, 1, (tester) async {
+        await _places[place]!(tester);
+        final model = find.semantics.byPredicate((n) => n.label.startsWith(name) && n.getSemanticsData().hasAction(SemanticsAction.increase));
+        expect(model, findsOne);
+        String faces() => model.evaluate().single.value;
+        final front = faces();
+        tester.semantics.increase(model);
+        await _settle(tester);
+        expect(faces(), isNot(front));
+        tester.semantics.decrease(model);
+        await _settle(tester);
+        expect(faces(), front);
+      });
+    }
+
+    test('a page says its name when it opens', phone, 1, (tester) async {
+      for (final (place, name) in const [('Saved looks', 'Saved looks'), ('Piece', 'Burgundy Sweater'), ('Scan', 'Scan clothes'), ('Rail', 'Hoodie')]) {
+        await _places[place]!(tester);
+        expect(find.semantics.byPredicate((n) => n.flagsCollection.namesRoute && n.label.contains(name)), findsAny, reason: place);
+      }
+    });
+
+    test('a sheet keeps the reader and the keyboard inside, and gives them back', phone, 1, (tester) async {
+      await _app(tester);
+      await _tap(tester, 'Wardrobe');
+      final button = find.bySemanticsLabel('Add a piece');
+      Focus.of(tester.element(find.descendant(of: button, matching: find.byType(GestureDetector)).first)).requestFocus();
+      await _wait(tester, 2);
+      final before = FocusManager.instance.primaryFocus;
+      await _tap(tester, 'Add a piece');
+      expect(labels(tester), contains('Scan with photos'));
+      expect(labels(tester).any((l) => l.startsWith('Forecast')), isFalse);
+      for (var i = 0; i < 6; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(ModalRoute.of(FocusManager.instance.primaryFocus!.context!), isA<PopupRoute<dynamic>>());
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _settle(tester);
+      expect(labels(tester), isNot(contains('Scan with photos')));
+      expect(labels(tester).any((l) => l.startsWith('Forecast')), isTrue);
+      expect(FocusManager.instance.primaryFocus, before);
+    });
+
+    test('what is wrong in a form is said, and the field gets the focus', phone, 1, (tester) async {
+      await _page(tester, const SignInScreen());
+      tester.takeAnnouncements();
+      await _tap(tester, 'Sign in');
+      expect(tester.takeAnnouncements().map((a) => a.message), contains('Email: Enter your email.'));
+      expect(find.semantics.byPredicate((n) => n.label.startsWith('Email') && n.hint == 'Enter your email.' && n.flagsCollection.isFocused == ui.Tristate.isTrue), findsOne);
+    });
+  });
 }

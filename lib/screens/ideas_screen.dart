@@ -219,7 +219,7 @@ class _IdeasScreenState extends State<IdeasScreen> {
                 if (_failed)
                   _note(ErrorState(title: 'Looks unavailable', message: "Couldn't open the looks. Try again.", onRetry: _load))
                 else if (looks == null)
-                  _grid(4, (_, _) => const SkeletonBox(height: double.infinity, radius: Radii.lg))
+                  _grid(4, (_, i) => Semantics(label: i == 0 ? 'Loading looks' : null, child: const SkeletonBox(height: double.infinity, radius: Radii.lg)))
                 else if (looks.isEmpty)
                   _note(_today && _place == null
                       ? EmptyState(
