@@ -383,7 +383,7 @@ def visit():
             raise Broken("The app is still running")
         start()
         if not re.search("^Everything", wait_for(f"^Everything you own$|{TODAY}", seconds=180).words):
-            notes.append("After Android closed the app it opened on Today, not on Wardrobe, where it was left")
+            say("it opened on Today, not on Wardrobe, where it was left")
             open_tab("Wardrobe", "^Everything you own$")
         if pieces() != owned:
             raise Broken("Clothes are missing after a restart")
@@ -463,12 +463,12 @@ def scan(owned):
                 time.sleep(3)
         return
     began = time.time()
-    if not match(wait := [wait_for("^Check what we found$|^Read again$", seconds=240, what="the clothes in the photo")], "^Check"):
+    button = wait_for(r"^Add \d+ pieces?$|^Read again$", seconds=240, what="the clothes in the photo")
+    if button.words == "Read again":
         raise Broken("The app couldn't read the photo")
     say(f"read the photo in about {time.time() - began:.0f} s")
     memory("with the models that find clothes")
     say(f"found {match(look(), r'Change$')}")
-    button = wait_for(r"^Add \d+ pieces?$")
     press(button)
     wait_for("^Everything you own$", what="Wardrobe with the new clothes")
     if pieces() != owned + int(re.search(r"\d+", button.words)[0]):
