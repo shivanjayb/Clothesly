@@ -67,6 +67,11 @@ def model_sizes():
     return {f + k: size for f, hair in FIGURES.items() for k in kinds + hair}
 
 
+def below():
+    import re
+    return int(re.search(r'^BELOW = (\d+)', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'worn.py')).read(), re.M).group(1))
+
+
 HEMS = {'zipup': .532, 'denim': .532, 'jacket': .562}                       # done up jackets, and how far down their hems are
 
 
@@ -97,12 +102,13 @@ def pack(clothes, model, out):
                 if not os.path.exists(f): continue
                 im = Image.open(f).convert('RGBA')
                 if part == 'hard' and not worn(kind): im = unpoked(im)
-                if part == 'cloth' and worn(kind) and not kind.endswith('_body'):
+                if part == 'cloth' and worn(kind) and not kind.endswith(('_body', '_arch', '_pump')):
                     skin = [os.path.join(src, f"{kind.split('_')[0]}_body_{p}_{i:02d}.png") for p in ('cloth', 'hard')]
                     if all(map(os.path.exists, skin)):
                         body = np.max([np.asarray(Image.open(s).convert('RGBA'))[..., 3] for s in skin], 0).astype(int)
                         im = met(im, body)
                 full = im.size
+                if kind.endswith(('_arch', '_pump')): full = im.width, im.height - below()    # feet in heels go on below the picture
                 a = im.getchannel('A')
                 alpha = a if alpha is None else Image.fromarray(np.maximum(np.asarray(alpha), np.asarray(a)))
                 box = a.point(lambda v: 255 if v > 6 else 0).getbbox()
