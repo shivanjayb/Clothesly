@@ -172,13 +172,16 @@ def start(stop=False):
                  f"-f 0x10200000 -n {APP}/.MainActivity", seconds=180)
     if "Error" in said:
         raise Broken(f"The app didn't open: {said}")
-    time.sleep(2)
     first = re.search(r"TotalTime: (\d+)", said)
-    # Flutter tells Android when its first page is drawn; TotalTime may stop at the launch picture.
-    drawn = re.findall(rf"Fully drawn {APP}\S*: \+(?:(\d+)s)?(\d+)ms", since("start"))
     first = int(first[1]) if first else 0
+    state = (re.search(r"LaunchState: (\w+)", said) or ["", "?"])[1]
+    # Flutter tells Android when its first page is drawn; TotalTime may stop at the launch picture.
+    for _ in range(10 if state == "COLD" else 1):
+        time.sleep(1)
+        if drawn := re.findall(rf"Fully drawn {APP}\S*: \+(?:(\d+)s)?(\d+)ms", since("start")):
+            break
     page = int(drawn[-1][0] or 0) * 1000 + int(drawn[-1][1]) if drawn else 0
-    say(f"opened {(re.search(r'LaunchState: (.+)', said) or ['', '?'])[1].strip()}: window in {first} ms, first page in {page or '?'} ms")
+    say(f"opened {state}: window in {first} ms, first page in {page or '?'} ms")
     return page or first
 
 
