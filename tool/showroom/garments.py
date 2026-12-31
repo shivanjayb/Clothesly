@@ -566,10 +566,13 @@ def off_the_foot(kind):
             if o.modifiers:
                 o.data.materials.append(material('lining', (.42, .42, .42), rough=.8)); o.modifiers['thick'].material_offset = 1
     low = min(v.co.z for o in dye + keep for v in o.data.vertices); at = (worn.ANKLE[1] - .050, worn.ANKLE[0])
+    turned = math.pi / 6                                               # bands seen from the very side are only strips
     for o in dye + keep:
         for v in o.data.vertices:
             side = math.copysign(1, v.co.x)
-            v.co = (at[0] - v.co.y + side * .014, side * (abs(v.co.x) - at[1] + .056), v.co.z - low)
+            x, y = at[0] - v.co.y + side * .014, side * (abs(v.co.x) - at[1] + .056)
+            if kind == 'sandal': x, y = x * math.cos(turned) + y * math.sin(turned), y * math.cos(turned) - x * math.sin(turned)
+            v.co = (x, y, v.co.z - low)
         o.data.update()
     return dye, keep
 

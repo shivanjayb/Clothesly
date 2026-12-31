@@ -279,7 +279,8 @@ class _ModelPainter extends CustomPainter {
   bool get worn => who != null;
 
   /// Where the board of the shelf is and what a metre measures there. Between
-  /// two pictures the lowest point moves on, and the piece stays on the board.
+  /// two pictures the lowest point moves on, and shoes stay on the board. A cap
+  /// stays where it is, with its brim over the edge.
   static ({double board, double top, double scale})? shelf(String kind, Size size, double at) {
     final turn = _Models.it.turn(kind);
     if (turn == null) return null;
@@ -289,8 +290,10 @@ class _ModelPainter extends CustomPainter {
     const over = GarmentView.hook + 6, under = 14; // room for the rail and for the board
     final scale = min(size.width / turn.size.width, (size.height - over - under) / max(tallest, turn.size.height * .8));
     final board = max(size.height * 0.72, min(size.height - under, over + tallest * scale));
-    final low = ui.lerpDouble(box(at.floor()).bottom, box(at.floor() + 1).bottom, at - at.floor())!;
-    return (board: board, top: board + 1 - low * turn.size.height * scale, scale: scale);
+    final low = kind == GarmentModel.cap.name
+        ? [for (var i = 0; i < _steps; i++) box(i).bottom].reduce(min)
+        : ui.lerpDouble(box(at.floor()).bottom, box(at.floor() + 1).bottom, at - at.floor())!;
+    return (board: board, top: board + 2 - low * turn.size.height * scale, scale: scale);
   }
 
   double get _at => ((turn?.value ?? angle) / (2 * pi) * _steps) % _steps;
