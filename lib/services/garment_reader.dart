@@ -6,9 +6,10 @@ class FoundPiece {
   final Uint8List photo;
   final String type; // one of `Catalog.types`
   final String kind; // what it is called, such as "polo shirt"
-  final String? colour; // a name from `styleColors`
-  final double sure; // 0 to 1; under 0.5 the person should check it
-  const FoundPiece({required this.photo, required this.type, required this.kind, this.colour, required this.sure});
+  final String? colour; // a name from `garmentColours`
+  final List<String> maybe; // names nearly as close as [colour], with it first; empty when it is clear
+  final double sure; // 0 to 1; under 0.8 the person should check it
+  const FoundPiece({required this.photo, required this.type, required this.kind, this.colour, this.maybe = const [], required this.sure});
 
   /// "Navy polo shirt".
   String get name {

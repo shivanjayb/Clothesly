@@ -680,15 +680,7 @@ class ColourName extends StatelessWidget {
   Widget build(BuildContext context) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 16,
-            height: 16,
-            decoration: BoxDecoration(
-              color: colour.color,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.hairline),
-            ),
-          ),
+          ColourDot(colour.color),
           const SizedBox(width: Space.sm),
           Flexible(child: Text(colour.name, style: AppText.callout(color: AppColors.inkSecondary, weight: FontWeight.w500))),
         ],

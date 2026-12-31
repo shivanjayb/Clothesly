@@ -138,7 +138,7 @@ void main() {
       'wear': (256 * 256 * 3, 256 * 256 * 6),
       'pose': (256 * 256 * 3, 39 * 5 + 1),
       'touch': (512 * 512 * 4, 512 * 512),
-      'kind': (224 * 224 * 3, garmentKinds.length),
+      'kind': (224 * 224 * 3, garmentKinds.length + garmentColours.length),
     };
     for (var i = 0; i < 2; i++) {
       for (final MapEntry(key: model, value: (into, out)) in sizes.entries) {
