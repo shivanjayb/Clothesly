@@ -479,6 +479,28 @@ void main() {
       expect(server.photos, isEmpty);
     });
 
+    test('goes when it was replaced offline first, and the answer gets lost', () async {
+      await signedIn();
+      await add('Coat', photo: jpg);
+      final coat = await piece('Coat');
+      server.online = false;
+      await db.updateCloth(coat, name: 'Coat', category: 'Top - Casual', weatherTags: const [], photo: jpg);
+      final now = await piece('Coat');
+      await db.deleteCloth(now['id'] as String);
+      await OwnPhotos.delete(now['image_url'] as String);
+      server
+        ..online = true
+        ..refuse = (request, what) {
+          if (what != 'DELETE clothes' || server.clothes.isEmpty) return null;
+          server.clothes.clear();
+          throw const SocketException('connection reset');
+        };
+      await Sync.tryAgain();
+      await Sync.tryAgain();
+      expect(server.clothes, isEmpty);
+      expect(server.photos, isEmpty);
+    });
+
     test('comes back with Undo, also when another phone deleted it from the account', () async {
       final coat = await deleted();
       server.photos.clear();

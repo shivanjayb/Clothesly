@@ -718,9 +718,11 @@ class Sync {
           if (r['image_url'] == row) r['image_url'] = null;
         }
       case 'unphoto':
-        // Undo on another phone may have brought its piece back meanwhile.
-        final used = await _client.from('clothes').select('id').eq('image_url', row).limit(1).retry(enabled: false).timeout(rowLimit);
-        if (used.isNotEmpty) return;
+        // Undo on another phone may have brought its piece back meanwhile. Pieces
+        // that are deleted here, or get another picture, don't count.
+        final used = await _client.from('clothes').select('id').eq('image_url', row).retry(enabled: false).timeout(rowLimit);
+        bool leaves(Object? piece) => _queue.any((c) => c['id'] == piece && (c['do'] == 'remove' || c['set'] is Map && (c['set'] as Map).containsKey('image_url')));
+        if (used.any((r) => !leaves(r['id']))) return;
         await OwnPhotos.remove(row).timeout(_photoLimit);
       case 'add':
         try {
