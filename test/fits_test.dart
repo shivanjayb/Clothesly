@@ -226,7 +226,7 @@ void main() {
       await wait(tester);
       expect(tester.takeException(), isNull);
       expect(tester.widget<ClotheslyBottomNav>(find.byType(ClotheslyBottomNav)).activeTab, NavTab.wardrobe);
-    }, () => MockClient(_internet)), variant: reminderHere);
+    }, () => MockClient(sampleInternet)), variant: reminderHere);
 
     testWidgets('no reminder where there is no phone', (tester) async {
       expect(Reminder.available, isFalse);
