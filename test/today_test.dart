@@ -213,6 +213,27 @@ void main() {
     await end(tester);
   }, net));
 
+  testWidgets('“Set my city” opens Profile where the city goes', (tester) => http.runWithClient(() async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    server.profile(who)['location'] = null;
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.theme, home: const MainShell()));
+    await wait(tester);
+    await tester.tap(find.text('Set my city'));
+    await wait(tester, 24);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280); // the keyboard
+    await wait(tester, 8);
+    final city = find.byWidgetPredicate((w) => w is AppTextField && w.label == 'City');
+    expect(city.hitTestable(), findsOneWidget, reason: 'it is on the screen');
+    expect(tester.getRect(find.descendant(of: city, matching: find.byType(EditableText))).bottom, lessThan(640 - 280), reason: 'above the keyboard');
+    tester.testTextInput.enterText('Oslo'); // its keyboard is open
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await wait(tester);
+    expect(server.profile(who)['location'], 'Oslo');
+    await end(tester);
+  }, net));
+
   testWidgets('a photo Android brought back shows on Today once it is saved', (tester) => http.runWithClient(() async {
     final photo = img.Image(width: 30, height: 40);
     img.fill(photo, color: img.ColorRgb8(30, 40, 80));

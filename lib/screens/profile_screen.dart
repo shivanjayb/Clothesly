@@ -29,7 +29,10 @@ import 'your_model_screen.dart';
 class ProfileScreen extends StatefulWidget {
   final ValueChanged<NavTab> onNavTap;
 
-  const ProfileScreen({super.key, required this.onNavTap});
+  /// Opens ready to type a city, for someone who was just asked for one.
+  final bool toCity;
+
+  const ProfileScreen({super.key, required this.onNavTap, this.toCity = false});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -63,7 +66,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _loadProfile();
+    // Once the parts above it are there, or they would push it off the screen again.
+    _loadProfile().whenComplete(() {
+      if (!mounted || !widget.toCity) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _cityFocus.requestFocus());
+    });
     Sync.changes.addListener(_follow);
     // Save a typed city when the field loses focus, not only on "Done".
     _cityFocus.addListener(() {

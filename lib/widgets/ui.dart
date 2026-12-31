@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
@@ -955,8 +956,9 @@ class _AppTextFieldState extends State<AppTextField> {
                       textCapitalization: widget.capitalization,
                       autocorrect: !widget.obscure,
                       enableSuggestions: !widget.obscure,
-                      // Keep the field and its error clear of the floating tab bar when scrolled to.
-                      scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 140),
+                      // Keep the field and its error clear of the floating tab bar, or of a
+                      // keyboard the page doesn't shrink for, when scrolled to.
+                      scrollPadding: EdgeInsets.fromLTRB(20, 20, 20, math.max(140, MediaQuery.viewInsetsOf(context).bottom + 70)),
                       style: AppText.body(),
                       decoration: InputDecoration(
                         hintText: widget.hint,
@@ -1219,27 +1221,31 @@ Future<T?> showAppSheet<T>(BuildContext context, {required WidgetBuilder builder
     ),
     builder: (ctx) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-      child: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.solid,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.xl)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 8),
-              Container(
-                width: 36,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: AppColors.inkTertiary.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(3),
+      child: MediaQuery.removeViewInsets(
+        context: ctx, // it already stands on the keyboard
+        removeBottom: true,
+        child: Container(
+          decoration: const BoxDecoration(
+            color: AppColors.solid,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.xl)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 8),
+                Container(
+                  width: 36,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: AppColors.inkTertiary.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
                 ),
-              ),
-              Flexible(child: builder(ctx)),
-            ],
+                Flexible(child: builder(ctx)),
+              ],
+            ),
           ),
         ),
       ),

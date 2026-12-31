@@ -56,7 +56,10 @@ class _TodayMemory {
 class HomeScreen extends StatefulWidget {
   final ValueChanged<NavTab> onNavTap;
 
-  const HomeScreen({super.key, required this.onNavTap});
+  /// Opens Profile at the city, which is far down that page.
+  final VoidCallback? onSetCity;
+
+  const HomeScreen({super.key, required this.onNavTap, this.onSetCity});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -412,7 +415,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                         actionLabel: 'Use my location',
                         onAction: _useLocation,
                         secondaryLabel: 'Set my city',
-                        onSecondary: () => widget.onNavTap(NavTab.profile),
+                        onSecondary: widget.onSetCity ?? () => widget.onNavTap(NavTab.profile),
                       )
                     : ErrorState(title: 'Weather unavailable', message: _weatherError!, onRetry: _loadAll),
               ),
