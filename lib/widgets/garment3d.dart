@@ -716,11 +716,18 @@ class DressedModel extends StatelessWidget {
       final m when type == 'Shoes' || (m?.stands ?? false) && m != GarmentModel.cap => _footwear(n, Catalog.styleOf(item)),
       GarmentModel.tee || GarmentModel.polo => 'tee',
       GarmentModel.saree || GarmentModel.scarf || GarmentModel.cap => null,
+      // The kurta worn ends at the knee, where a robe goes on to the ankles.
+      GarmentModel.kurta when _robe.hasMatch(n) => null,
       null when _skirt.hasMatch(n) => 'skirt',
       null => null,
       final m => m.name,
     };
   }
+
+  static final _robe = RegExp(r'\b(thobe|kaftan|jubba|agbada)\b');
+
+  /// One name for a top and its trousers.
+  static final _withTrousers = RegExp(r'\b(salwar|shalwar) (suit|kameez)\b');
 
   static String _footwear(String name, String style) =>
       _shoes.where((s) => s.$2.hasMatch(name)).firstOrNull?.$1 ?? (style == 'Formal' ? 'loafer' : 'sneaker');
@@ -774,10 +781,13 @@ class DressedModel extends StatelessWidget {
               dye: GarmentTint.of((item['name'] ?? '').toString(), Catalog.typeOf(item), item['image_url'] as String?),
               over: Catalog.typeOf(item) == 'Outerwear' ? 1 : 0,
             ),
-        ]..sort((a, b) {
-            final over = a.over.compareTo(b.over);
-            return over != 0 ? over : _order.indexOf(a.kind).compareTo(_order.indexOf(b.kind));
-          });
+        ];
+        final suit = pieces.indexWhere((item) => _withTrousers.hasMatch('${item['name']}'.toLowerCase()));
+        if (suit >= 0 && !parts.any((p) => _place(p.kind) == 'legs')) parts.add((kind: 'trousers', dye: parts[suit].dye, over: 0));
+        parts.sort((a, b) {
+          final over = a.over.compareTo(b.over);
+          return over != 0 ? over : _order.indexOf(a.kind).compareTo(_order.indexOf(b.kind));
+        });
         final heels = parts.any((p) => p.kind == 'pump'), sneakers = parts.any((p) => p.kind == 'sneaker');
         final legs = parts.any((p) => _place(p.kind) == 'legs');
         final boots = parts.any((p) => _boots.contains(p.kind)), covered = parts.any((p) => p.kind == 'trousers');

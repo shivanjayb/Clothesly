@@ -797,6 +797,16 @@ void main() {
       );
     });
 
+    testWidgets('a salwar suit has its trousers, and a robe that would end at the knee is not worn', (tester) async {
+      await tester.pumpWidget(_app(DressedModel(items: [_piece('Burgundy velvet salwar suit', 'Traditional')])));
+      expect(layers(tester), ['on_body', 'on_slacks', 'on_kurta']);
+      await tester.pumpWidget(_app(DressedModel(items: [_piece('Cream shalwar kameez', 'Traditional'), jeans])));
+      expect(layers(tester), ['on_body', 'on_slacks', 'on_kurta'], reason: 'one pair of trousers');
+      for (final robe in ['White thobe', 'Moroccan kaftan', 'Cream silk jubba', 'White agbada']) {
+        expect(DressedModel.worn([_piece(robe, 'Traditional')]), isEmpty, reason: robe);
+      }
+    });
+
     testWidgets('puts outerwear over the shirt, whatever order they come in', (tester) async {
       await tester.pumpWidget(_app(DressedModel(items: [coat, sneakers, oxford, jeans])));
       expect(layers(tester), ['on_body', 'on_sneaker', 'on_trousers', 'on_shirt', 'on_coat']);
