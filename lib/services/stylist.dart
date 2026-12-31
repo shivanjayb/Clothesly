@@ -16,7 +16,7 @@ import 'weather_service.dart';
 
 const _tops = {'Top', 'T-shirt', 'Hoodie'};
 final _foulWeather = RegExp('rain|snow|ski |waterproof|wellington');
-const _bare = 'sandal|espadrille|slipper|huarache|flip';
+const _bare = r'sandal|espadrille|slipper|huarache|flip|chappal|\b(geta|zori)\b';
 
 bool _dark(String name) => isDark(swatchIn(name)?.color);
 
@@ -97,6 +97,7 @@ class _Day {
         if (dark) f += 0.4;
       }
     }
+    if (feels >= 27 && l.layers.any((g) => feels >= g.high)) f += 0.7; // a jacket in the heat is worse than a warm shirt
     if (feels < 5 && l.low > feels - 4) f += 0.31; // in the cold, rather a coat with something to spare
     if (wet && l.rain == 0) f += 0.6;
     if (!wet && l.layers.any((g) => RegExp('rain|waterproof').hasMatch(g.name))) f += 0.5;
@@ -201,12 +202,26 @@ class Stylist {
 
     // Walking on to the next outfit asks for the same list again and again.
     final of = [_all, weather, occasion, style, about, sensitivity, RecentLooks.dayOf(day.date)];
-    var last = _last[womens];
-    if (last == null || !of.indexed.every((e) => last!.of[e.$1] == e.$2)) last = _last[womens] = (of: of, looks: _lineUp(day, womens));
-    final looks = last.looks;
+    List<CatalogLook> list(bool womens) {
+      var last = _last[womens];
+      if (last == null || !of.indexed.every((e) => last!.of[e.$1] == e.$2)) {
+        last = _last[womens] = (of: of, looks: _lineUp(day, womens));
+        if (womens && wears == Wears.both) {
+          // Some looks are in both lists, with the same clothes.
+          final mens = {for (final l in list(false)) _clothes(l)}, others = [for (final l in last.looks) if (!mens.contains(_clothes(l))) l];
+          if (others.isNotEmpty) last = _last[womens] = (of: of, looks: others);
+        }
+      }
+      return last.looks;
+    }
+
+    final looks = list(womens);
     if (looks.isEmpty) throw StateError('The outfit collection has not been loaded.');
     return _explain(looks[turn % looks.length], day, photos: photos, shuffle: shuffle, useCelsius: useCelsius);
   }
+
+  static String _clothes(CatalogLook l) =>
+      ([for (final g in l.worn) if (g.type != 'Accessory' && g.type != 'Outerwear') g.id]..sort()).join(' ');
 
   /// Looks to page through, best first: the ones right for today, or all of
   /// them. No [occasion] means a day at home, and [place] asks for the dress of
@@ -324,9 +339,10 @@ class Stylist {
             ? ranked.where((l) => faults[l]! < 0.3).toList()
             : ranked.where((l) => faults[l]! <= least + 0.3).toList();
     if (!strict && fair.length < 24) {
-      // A little less right, and so further down the list.
+      // A little less right, and so further down the list. In a frost or heat few
+      // are made for, the closest few still beat the same one again.
       final more = ranked.skip(fair.length).toList();
-      fair.addAll(more.indexed.take(24 - fair.length).where((e) => faults[e.$2]! <= least + (fair.length + e.$1 < 8 ? 1 : 0.55)).map((e) => e.$2).toList());
+      fair.addAll(more.indexed.take(24 - fair.length).where((e) => fair.length + e.$1 < 4 || faults[e.$2]! <= least + (fair.length + e.$1 < 8 ? 1 : 0.55)).map((e) => e.$2).toList());
     }
     final worth = {for (final l in fair) l: day.worth(l) - 1.5 * faults[l]!};
     fair.sort((a, b) => worth[b]!.compareTo(worth[a]!));

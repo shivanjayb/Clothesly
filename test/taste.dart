@@ -86,7 +86,7 @@ List<String> wrongWith(Item item, Occasion o, Air air, {bool traditional = false
     if (shoes && t < 5 && _is(cloth, 'canvas')) 'too cold: $n',
     if (shoes && t < -3 && !gym && _is(n, 'flat|loafer|heel|pump|ballet|mary jane') && !n.contains('boot')) 'too cold: $n',
     if (shoes && t < -12 && !gym && !_is(n, 'boot')) 'too cold: $n',
-    if ({'T-shirt', 'Top'}.contains(type) && t < 12 && !gym && _is(n, 'tank|singlet|camisole|crop|cap-sleeve')) 'too cold: $n',
+    if ({'T-shirt', 'Top'}.contains(type) && t < 12 && !gym && _is(n, 'tank|singlet|camisole|crop|cap-sleeve') && !(n.contains('cardigan') && t >= 2)) 'too cold: $n',
     // Rain and snow.
     if (shoes && air.wet && _is(n, _open)) 'open shoes in the wet: $n',
     if (shoes && air.wet && _is(cloth, 'suede|canvas|satin|velvet|straw')) 'shoes the wet spoils: $n',

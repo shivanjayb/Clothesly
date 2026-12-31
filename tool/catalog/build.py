@@ -467,7 +467,7 @@ def modern(garments):
                         if not covers(r): continue
                         worn = [g for g in (x, y, z, *st, f) if g]
                         rain = 0 if any(g['rain'] == 0 for g in worn) or (y and short(y)) else 2 if any(g['rain'] == 2 for g in st) else 1
-                        if dry < 2 and not rain and misses < 50 and air < 34: continue
+                        if dry < 6 and not rain and misses < 70 and air < 39: continue
                         key = frozenset(g['_f'].get('set') or g['id'] for g in worn if g is not f)  # a suit counts once
                         if near(key): continue
                         found = (x, y, z, st, f, r, rain, key)
