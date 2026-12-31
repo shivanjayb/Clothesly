@@ -582,6 +582,12 @@ class Sync {
     final session = _client.auth.currentSession;
     if (session == null || session.user.id != id) throw StateError('signed out');
     if (session.isExpired) await _client.auth.refreshSession().timeout(rowLimit);
+    _stillThem();
+  }
+
+  /// Also after an answer: when the session ended just before the request, it
+  /// was nobody's.
+  void _stillThem() {
     if (_client.auth.currentUser?.id != id) throw StateError('signed out');
   }
 
@@ -619,7 +625,11 @@ class Sync {
   Future<void> _send(Json change) async {
     _sending = change;
     try {
-      await _ask(change);
+      try {
+        await _ask(change);
+      } finally {
+        _stillThem(); // or a piece nobody may see would count as deleted
+      }
     } catch (e) {
       if (_closed) return;
       if (_aboutToken(e)) rethrow;
@@ -802,8 +812,9 @@ class Sync {
     final ask = _client.from(table).select();
     final fresh = table == 'profiles'
         ? [if (await ask.eq('id', id).retry(enabled: false).maybeSingle().timeout(rowLimit) case final row?) _withModel(table, row)]
-        : await ask.eq('user_id', id).order('created_at').retry(enabled: false).timeout(rowLimit);
+        : await _all(table);
     if (_closed) return;
+    _stillThem();
     final answer = _reading.remove(table);
     if (jsonEncode(fresh) != jsonEncode(_base[table])) {
       final before = _photosShown();
@@ -815,6 +826,25 @@ class Sync {
       }
     }
     answer?.complete();
+  }
+
+  /// Every row of [table], as the server gives at most a thousand at a time.
+  /// Each page starts after the last id and not at a number, so a row another
+  /// phone adds or deletes meanwhile moves none of the others past us.
+  Future<List<Json>> _all(String table) async {
+    const page = 500;
+    final rows = <Json>[];
+    while (true) {
+      if (rows.isNotEmpty) await _ready();
+      final ask = _client.from(table).select().eq('user_id', id);
+      final next = await (rows.isEmpty ? ask : ask.gt('id', rows.last['id'] as Object))
+          .order('id', ascending: true)
+          .limit(page)
+          .retry(enabled: false)
+          .timeout(rowLimit);
+      rows.addAll(next);
+      if (next.length < page || _closed) return rows;
+    }
   }
 
   /// A photo of theirs that isn't on this phone yet, so all are there offline.

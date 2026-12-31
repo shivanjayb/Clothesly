@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -239,6 +240,106 @@ void main() {
     await Sync.finish();
     expect(Sync.state.value.refused, 0);
     expect(server.clothes.length, 2);
+  });
+
+  group('more than a thousand pieces and looks:', () {
+    const many = 2345; // a page ends in the middle, and one of the server's own does too
+    String id(int i) => i.toRadixString(16).padLeft(36, '0');
+    void fill() {
+      for (var i = 0; i < many; i++) {
+        server.add('Piece $i', id: id(i));
+        server.looks.add({'id': id(i), 'user_id': ann, 'name': 'Look $i', 'pieces': const <Object>[], 'created_at': '2026-12-01T10:00:00Z'});
+      }
+    }
+
+    test('all of them show, newest first', () async {
+      fill();
+      await signedIn();
+      expect(await names(), [for (var i = many - 1; i >= 0; i--) 'Piece $i']);
+      expect({for (final l in await db.looksOnPhone()) l.name}.length, many);
+      server.clothes.removeRange(500, many); // exactly one page
+      await db.refresh();
+      expect((await names()).length, 500);
+    });
+
+    test('a read that stops half way changes nothing', () async {
+      fill();
+      final own = '$ann/x.jpg';
+      server.clothes.last['image_url'] = own;
+      server.photos[own] = jpg;
+      await FakeAccount.signIn();
+      var reads = 0;
+      server.refuse = (_, what) => what == 'GET clothes' && ++reads == 3 ? throw const SocketException('gone') : null;
+      await expectLater(db.getClothes(), throwsA(anything)); // never "here are your first thousand"
+      server.refuse = null;
+      await db.getClothes(fresh: true);
+      await OwnPhotos.bring(own);
+      server.add('New', id: id(many));
+      reads = 0;
+      server.refuse = (_, what) => what == 'GET clothes' && ++reads == 3 ? http.Response('{"code":"57014","message":"timeout"}', 500) : null;
+      await db.refresh();
+      expect((await names()).length, many);
+      expect(await OwnPhotos.isHere(own), isTrue);
+    });
+
+    test('nothing goes missing while another phone adds and deletes', () async {
+      fill();
+      await signedIn();
+      var reads = 0;
+      server.refuse = (_, what) {
+        if (what == 'GET clothes' && ++reads == 2) server.clothes.removeRange(0, 40);
+        if (what == 'GET clothes' && reads == 3) server.add('First of all', id: '0');
+        return null;
+      };
+      await db.refresh();
+      expect({...await names()}.containsAll([for (var i = 40; i < many; i++) 'Piece $i']), isTrue);
+    });
+  });
+
+  group('a session that ends between two requests:', () {
+    // The next request then goes out as nobody's, and nobody has any clothes.
+    Future<void> soonOver() => Supabase.instance.client.auth.recoverSession(jsonEncode(FakeAccount.session(ann, left: const Duration(seconds: 32))));
+    bool over() => Supabase.instance.client.auth.currentSession?.isExpired ?? true;
+
+    test('an edit is not taken for one of a deleted piece', () async {
+      server.add('Coat', id: 'c');
+      await signedIn();
+      server.online = false;
+      await db.updateCloth(await piece('Coat'), name: 'Coat', category: 'Top - Casual', weatherTags: const [], imageUrl: 'https://x/1.jpg');
+      server.online = true;
+      await soonOver();
+      server
+        ..sessionEnded = true
+        ..delay = const Duration(milliseconds: 2100) // the first answer comes when the session is just over
+        ..refuse = (_, _) {
+          server.delay = Duration.zero;
+          return null;
+        };
+      await Sync.tryAgain();
+      expect(server.clothes.single['image_url'], isNull);
+      server
+        ..sessionEnded = false
+        ..refuse = null;
+      await FakeAccount.signIn();
+      expect((await piece('Coat'))['image_url'], 'https://x/1.jpg');
+      await Sync.tryAgain();
+      expect(server.clothes.single['image_url'], 'https://x/1.jpg');
+    });
+
+    test('an empty answer is not an empty wardrobe', () async {
+      server.add('Coat', id: 'c');
+      await signedIn();
+      final me = await Sync.current();
+      server
+        ..sessionEnded = true
+        ..refuse = (request, what) {
+          if (what != 'GET clothes' || over()) return null;
+          Supabase.instance.client.auth.signOut().ignore();
+          return http.Response('[]', 200, request: request, headers: {'content-type': 'application/json'});
+        };
+      await me.read('clothes', fresh: true);
+      expect(me.rows('clothes').map((r) => r['name']), ['Coat']);
+    });
   });
 
   test('the forecast of where one person was is not for the next', () async {

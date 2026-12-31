@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -34,6 +35,8 @@ class FakeAccount {
   Completer<void>? gate; // changes wait here before they are answered
   http.Response? Function(http.Request request, String what)? refuse;
 
+  static const rowsAtOnce = 1000; // "Max rows" of the live project
+
   Rows get clothes => tables['clothes']!;
   Rows get looks => tables['saved_looks']!;
   Map<String, dynamic> profile([String id = ann]) => tables['profiles']!.singleWhere((p) => p['id'] == id);
@@ -43,7 +46,7 @@ class FakeAccount {
   Map<String, dynamic> add(String name, {String id = 'far', String owner = ann, String? photo}) {
     final row = <String, dynamic>{
       'id': id, 'user_id': owner, 'name': name, 'category': 'Top - Casual', 'image_url': photo, 'favorite': false,
-      'weather_tags': <String>[], 'created_at': '2026-12-0${clothes.length + 1}T10:00:00Z', if (notesEdits) 'edited_at': <String, dynamic>{}, //
+      'weather_tags': <String>[], 'created_at': DateTime.utc(2026, 12, 1, 10, clothes.length).toIso8601String(), if (notesEdits) 'edited_at': <String, dynamic>{}, //
     };
     clothes.add(row);
     return row;
@@ -128,12 +131,11 @@ class FakeAccount {
 
   http.Response _rows(http.Request request, String? me, Rows table, http.Response Function(Object?, [int]) json) {
     final owner = identical(table, tables['profiles']) ? 'id' : 'user_id';
-    final id = request.url.queryParameters['id']?.replaceFirst('eq.', '');
-    final found = [for (final r in table) if (r[owner] == me && (id == null || r['id'] == id)) r];
+    final id = request.url.queryParameters['id'];
+    final found = [for (final r in table) if (r[owner] == me && (id == null || !id.startsWith('eq.') || r['id'] == id.substring(3))) r];
     switch (request.method) {
       case 'GET':
-        if (owner != 'id') found.sort((a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'));
-        return json(found);
+        return json(_page(found, request.url.queryParameters));
       case 'DELETE':
         table.removeWhere(found.contains);
       case 'PATCH':
@@ -169,6 +171,17 @@ class FakeAccount {
         return json(added, 201);
     }
     return json(found);
+  }
+
+  /// What a read gets: like the real server, at most a thousand rows whatever
+  /// was asked, and without an order they come as they please.
+  Rows _page(Rows found, Map<String, String> ask) {
+    final after = ask['id']?.startsWith('gt.') ?? false ? ask['id']!.substring(3) : null;
+    final rows = [for (final r in found) if (after == null || '${r['id']}'.compareTo(after) > 0) r]..shuffle(Random(found.length));
+    if (ask['order']?.split('.') case [final by, ...final how]) {
+      rows.sort((a, b) => '${a[by]}'.compareTo('${b[by]}') * (how.contains('desc') ? -1 : 1));
+    }
+    return rows.skip(int.parse(ask['offset'] ?? '0')).take(min(rowsAtOnce, int.parse(ask['limit'] ?? '$rowsAtOnce'))).toList();
   }
 
   static Map<String, Object> session(String id, {Duration left = const Duration(hours: 1)}) {
