@@ -167,6 +167,14 @@ void main() {
       expect(todayHeadline(w), 'Warm coat, knit and a scarf.');
     });
 
+    test('but not only about the warmest hour of a cold morning', () async {
+      answer = answerFrom(whereItIs(8), now: 4, temp: (d, h) => h < 4 ? 4 : 12);
+      expect(todayHeadline(await weatherIn('Somewhere')), 'Warm coat, knit and a scarf.', reason: 'the outfit has a coat too');
+      WeatherService.forget();
+      answer = answerFrom(whereItIs(8), now: 9, temp: (d, h) => h < 4 ? 9 : 23);
+      expect(todayHeadline(await weatherIn('Somewhere')), 'Light jacket or a hoodie over a tee.');
+    });
+
     test('nobody needs sunglasses at night', () async {
       answer = answerFrom(whereItIs(22), now: 26, temp: (_, _) => 26, uv: (h) => h == 4 ? 9 : 0);
       final night = await weatherIn('Somewhere');

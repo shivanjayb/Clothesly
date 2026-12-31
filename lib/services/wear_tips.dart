@@ -33,16 +33,12 @@ WearTip wearTip(DailyForecast day, {double rainChance = 0, double snowChance = 0
 }
 
 /// Today's advice, for what is left of the day: once the rain and the warm hours
-/// are over, they are no reason to dress for them.
+/// are over, they are no reason to dress for them. Half way between now and the
+/// warmest hour to come, so a cold morning isn't dressed for its afternoon.
 WearTip wearTipToday(WeatherData weather) {
-  final later = weather.laterToday?.warmest.temp ?? weather.temp, day = weather.daily.first;
+  final now = weather.wearTemp, later = weather.laterToday?.warmest.temp ?? now, day = weather.daily.first;
   return wearTip(
-    DailyForecast(
-      day: day.day,
-      maxTemp: later > weather.temp ? later : weather.temp,
-      minTemp: day.minTemp,
-      condition: weather.condition,
-    ),
+    DailyForecast(day: day.day, maxTemp: later > now ? (now + later) / 2 : now, minTemp: day.minTemp, condition: weather.condition),
     rainChance: weather.rainChance,
     snowChance: weather.snowChance,
   );
