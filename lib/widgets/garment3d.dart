@@ -17,23 +17,43 @@ import 'garment.dart';
 // Paperbag trousers are named for their waist.
 final _small = RegExp(r'\b(?!paperbag)(umbrella|mask|sunglass(es)?|belt|\w*watch|\w*bag|tie(?!-dye)|jewel\w*|(ear)?ring|necklace|glove|sock|beanie|waistcoat)s?\b');
 final _cap = RegExp(r'\bcap\b(?![ -]sleeve)');
-final _shoe = RegExp(r'sneaker|shoe|\bboots?\b|loafer|heel|sandal');
+final _boot = RegExp(r'\b(boots?|booties?|bootees?|wellingtons?|wellies)\b');
+final _shoe = RegExp(r'sneaker|shoe|loafer|heel|sandal|' + _boot.pattern);
 final _skirt = RegExp(r'skirts?\b');
 
 // Shoes as the model wears them. The first one that fits counts, so a leather
 // sneaker is a sneaker and a heeled boot a boot.
+final _tallBoot = RegExp(
+    '^(?=.*${_boot.pattern})' r'(?!.*\b(ankle|chelsea)\b).*\b(knee|thigh|tall|riding|rain|rubber boots?|wellingtons?|wellies|cowboy|gutal)\b');
 final _shoes = [
+  ('tallboot', _tallBoot),
+  ('boot', _boot),
   ('sneaker', RegExp(r'sneaker|trainers?\b|running|training|canvas|tennis|walking|cycling|\bgym\b')),
-  ('loafer', RegExp(r'\bboots?\b')),
   ('pump', RegExp(r'\bheel(s|ed)?\b|\bpumps?\b|stiletto|slingback|court shoe|\bwedges\b')),
   ('sandal', RegExp(r'sandal|\bslides?\b|flip[- ]?flop|chappal|huarache')),
   ('flat', RegExp(r'\bflats\b|ballet|ballerina|mary jane|\bjutt?is?\b|mojari|khussa|espadrille|moccasin|slipper|kkotsin|gomusin|cloth shoe')),
   ('loafer', RegExp(r'loafer|oxford|derby|derbies|brogue|monk|dress shoe|leather|suede|patent|buckle|\bclogs?\b|driving|boat shoe|haferl')),
 ];
+
+// Shoes on a shelf are seen up close, so here a piece needs to be like the
+// model. The first one that fits counts; with a word of the last column the
+// piece keeps its picture.
+final _shelved = [
+  (GarmentModel.tallboot, _tallBoot, RegExp(r'thigh|over[- ]the[- ]knee|cowboy|\bgutal\b|heel|lace')),
+  (GarmentModel.boot, _boot, RegExp(r'lace|combat|hik|snow|desert|chukka|work|western|cowboy|military|platform|wedge|stiletto|sock|\bch?arro\b|\bhuaso\b')),
+  (GarmentModel.sneaker, RegExp(r'sneaker|running|trainer|canvas|^\s*shoes\s*$'), null),
+  (GarmentModel.sandal, RegExp(r'sandal|\bslides?\b'), RegExp(r'heel|wedge|platform|sport|strap|hik|gladiator|thong|toe|omani|ahenema')),
+  (GarmentModel.pump, RegExp(r'\bheel(s|ed)?\b|\bpumps?\b'), RegExp(r'high|stiletto|slingback|strap|platform|wedge|peep|mule')),
+  (GarmentModel.flat, RegExp(r'\bflats\b|ballet|ballerina'), RegExp(r'pointed|mary jane|strap')),
+  (GarmentModel.loafer, RegExp(r'loafer|driving'), RegExp(r'platform|chunky|tassel')),
+];
 final _padded = RegExp(r'puffer|quilted|parka|(?<!button[- ])\bdown\b');
 
-// Close to a model by name only: a skirt isn't trousers, nor a sharara suit a blazer.
+// Close to a model by name only: a skirt isn't trousers, nor a sharara suit a
+// blazer. The skirt there is a model of is a plain one that flares to the calf.
 final _unlike = RegExp(r'skirt|kilt\b');
+final _otherSkirt = RegExp(
+    r'\b(mini|maxi|long|pencil|tube|bodycon|tulle|tutu|sequin(ned|s)?|denim|jean|leather|faux|tennis|golf|sports?|skort|tiered|ruffled?|wrap|sarong|slip|satin|bubble|asymmetric|prairie|gypsy|patchwork|hula|grass|lace|mesh)\b');
 final _unlikeTraditional =
     RegExp(r'\b(suit|jacket|overcoat|blouse|dress|gown|salwar$|sharovary|salvar|salong|vyshyvanka|kosovorotka|collarless|romanian)');
 
@@ -42,14 +62,17 @@ final _unlikeTraditional =
 /// dyed the colour of the piece it stands for.
 enum GarmentModel {
   tee, polo, shirt, sweater, hoodie, jacket, zipup, denim, blazer, coat, dress, kurta, trousers, shorts, saree, scarf,
-  sneaker, cap; //
+  sneaker, cap, skirt, loafer, sandal, flat, pump, boot, tallboot; //
 
   /// The model for a piece, by what it is called; null when none is like it.
   static GarmentModel? of(String name, String type) {
     final n = name.toLowerCase();
     final all = '$n ${type.toLowerCase()}';
     bool has(String words) => words.split(' ').any(n.contains);
-    if (_small.hasMatch(n) || _unlike.hasMatch(n)) return null;
+    if (_small.hasMatch(n)) return null;
+    if (_unlike.hasMatch(n)) {
+      return type != 'Traditional' && _skirt.hasMatch(n) && !_otherSkirt.hasMatch(n) ? skirt : null;
+    }
     if (type == 'Accessory' && has('overcoat tights')) return null;
     if (type == 'Traditional' && !n.contains(RegExp('salwar suit|anarkali')) && _unlikeTraditional.hasMatch(n)) return null;
     if (n.contains('shawl-collar')) return sweater;
@@ -57,7 +80,8 @@ enum GarmentModel {
     if (has('saree sari')) return saree;
     if (n.contains('baseball') || _cap.hasMatch(n)) return cap;
     if (type == 'Shoes' || _shoe.hasMatch(n)) {
-      return has('sneaker running trainer canvas') || n.trim() == 'shoes' ? sneaker : null;
+      final like = _shelved.where((s) => s.$2.hasMatch(n)).firstOrNull;
+      return like?.$3?.hasMatch(n) ?? false ? null : like?.$1;
     }
     if (has('kurta sherwani kameez salwar anarkali thobe kaftan jubba agbada')) return kurta;
     if (type == 'Dress' || has('dress gown') && !has('shirt')) return dress;
@@ -79,7 +103,8 @@ enum GarmentModel {
   }
 
   /// Stands on a shelf instead of hanging.
-  bool get stands => this == sneaker || this == cap;
+  bool get stands => _onShelf.contains(this);
+  static const _onShelf = {cap, sneaker, loafer, sandal, flat, pump, boot, tallboot};
 }
 
 // ─── The pictures ─────────────────────────────────────────────────────────────
@@ -239,7 +264,7 @@ typedef _Part = ({String kind, Color? dye, Color? base, _Over? under});
 
 /// What is worn over a piece. It hides the piece in a band of the picture, and
 /// from [neck] down to there nothing of the piece may stick out beside it. All
-/// as parts of the height.
+/// as parts of the height. Slacks hide a boot down to wherever their hem is.
 typedef _Over = ({String kind, double from, double to, double neck});
 
 class _ModelPainter extends CustomPainter {
@@ -253,6 +278,23 @@ class _ModelPainter extends CustomPainter {
 
   bool get worn => who != null;
 
+  /// Where the board of the shelf is and what a metre measures there. Between
+  /// two pictures the lowest point moves on, and the piece stays on the board.
+  static ({double board, double top, double scale})? shelf(String kind, Size size, double at) {
+    final turn = _Models.it.turn(kind);
+    if (turn == null) return null;
+    Rect box(int step) =>
+        [for (final l in turn.steps[step % _steps].entries) if (l.key != 'shadow') l.value.box].reduce((a, b) => a.expandToInclude(b));
+    final tallest = [for (var i = 0; i < _steps; i++) box(i).height].reduce(max) * turn.size.height;
+    const over = GarmentView.hook + 6, under = 14; // room for the rail and for the board
+    final scale = min(size.width / turn.size.width, (size.height - over - under) / max(tallest, turn.size.height * .8));
+    final board = max(size.height * 0.72, min(size.height - under, over + tallest * scale));
+    final low = ui.lerpDouble(box(at.floor()).bottom, box(at.floor() + 1).bottom, at - at.floor())!;
+    return (board: board, top: board + 1 - low * turn.size.height * scale, scale: scale);
+  }
+
+  double get _at => ((turn?.value ?? angle) / (2 * pi) * _steps) % _steps;
+
   /// What grey cloth lit by the photo is multiplied by to be in the piece's
   /// colour, with a little sheen so that folds still show on black.
   static (double, double, double) dyed(Color c, {double lift = 1.10, double sheen = 0.035}) =>
@@ -264,20 +306,20 @@ class _ModelPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final models = _Models.it;
+    // Seen a little from above, the hem of the leg further away is higher.
+    double hem(String slacks, int step) =>
+        (models.turn(slacks)?.steps[step]['cloth']?.box.bottom ?? .966) - .007 - .016 * sin(step * 2 * pi / _steps).abs();
     final whole = models.turn(parts.first.kind)?.size;
     if (whole == null) return;
-    final scale = min(size.width / whole.width, (size.height - (worn ? 0 : 4)) / whole.height);
-    final hung = !worn && !_standing;
-    final top = hung
-        ? GarmentView.hook - _hookDown * scale
-        : worn
-            ? size.height - whole.height * scale
-            : (size.height - whole.height * scale) / 2;
+    final at = _at;
+    final shelved = !worn && GarmentModel.values.byName(parts.first.kind).stands ? shelf(parts.first.kind, size, at) : null;
+    final scale = shelved?.scale ?? min(size.width / whole.width, (size.height - (worn ? 0 : 4)) / whole.height);
+    final top = shelved?.top ?? (worn ? size.height - whole.height * scale : GarmentView.hook - _hookDown * scale);
     final stands = Rect.fromLTWH((size.width - whole.width * scale) / 2, top, whole.width * scale, whole.height * scale);
-    final frame = parts.any((p) => p.kind.endsWith('_pump')) ? stands.translate(0, -_heel * scale) : stands;
+    final lift = !worn ? null : parts.map((p) => _heel[p.kind.split('_').last]).nonNulls.firstOrNull;
+    final frame = stands.translate(0, -(lift ?? 0) * scale);
     final small = scale * ratio < 420; // pixels to the metre; the pictures have 560 to 800
 
-    final at = ((turn?.value ?? angle) / (2 * pi) * _steps) % _steps;
     final near = at.round() % _steps, low = at.floor() % _steps, high = (low + 1) % _steps, t = at - at.floorToDouble();
     final paint = Paint()
       ..filterQuality = FilterQuality.medium
@@ -362,7 +404,8 @@ class _ModelPainter extends CustomPainter {
         canvas.save();
         if (part.under case final over? when layer != 'shadow') {
           canvas.clipRect(
-            Rect.fromLTRB(0, frame.top + over.from * frame.height, size.width, frame.top + over.to * frame.height),
+            Rect.fromLTRB(0, frame.top + over.from * frame.height, size.width,
+                frame.top + (over.kind.endsWith('slacks') ? hem(over.kind, step) : over.to) * frame.height),
             clipOp: ui.ClipOp.difference,
           );
           if (models.turn(over.kind)?.edges?[step] case final edge?) {
@@ -416,7 +459,7 @@ class _ModelPainter extends CustomPainter {
 
   /// In heels the ball of the foot is this far below that floor: DROP in
   /// tool/showroom/worn.py. The model stands taller by it.
-  static const _heel = 0.036;
+  static const _heel = {'pump': 0.036, 'boot': 0.028, 'tallboot': 0.028};
 
   /// Lit skin in the pictures is this much darker than the colour it stands for.
   static const _skinLift = 1.15;
@@ -432,8 +475,6 @@ class _ModelPainter extends CustomPainter {
     return null;
   }
 
-  bool get _standing => parts.first.kind == 'sneaker' || parts.first.kind == 'cap';
-
   /// How far down the picture the hook goes round the rail, in metres.
   static const _hookDown = 0.057;
 
@@ -444,12 +485,12 @@ class _ModelPainter extends CustomPainter {
 
 /// A thin shelf on two wires, for things that don't hang.
 class _ShelfPainter extends CustomPainter {
-  final double base; // where things stand, as a part of the height
-  const _ShelfPainter(this.base);
+  final String kind; // of what stands on it
+  _ShelfPainter(this.kind) : super(repaint: _Models.it);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final y = size.height * base, w = min(size.width * 0.94, size.height * 1.5);
+    final y = _ModelPainter.shelf(kind, size, 0)?.board ?? size.height * 0.72, w = min(size.width * 0.94, size.height * 1.5);
     final left = (size.width - w) / 2;
     final board = RRect.fromRectAndRadius(Rect.fromLTWH(left, y, w, 7), const Radius.circular(2));
     final wire = Paint()
@@ -465,7 +506,7 @@ class _ShelfPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ShelfPainter old) => old.base != base;
+  bool shouldRepaint(_ShelfPainter old) => old.kind != kind;
 }
 
 // ─── Turning ──────────────────────────────────────────────────────────────────
@@ -539,7 +580,7 @@ class GarmentView extends StatelessWidget {
       imageUrl: item['image_url'] as String?,
       builder: (context, tint) => CustomPaint(
         size: Size.infinite,
-        painter: model.stands ? const _ShelfPainter(0.72) : null,
+        painter: model.stands ? _ShelfPainter(model.name) : null,
         foregroundPainter: _ModelPainter(
           [(kind: model.name, dye: tint, base: null, under: null)],
           turn: turn,
@@ -639,18 +680,19 @@ class DressedModel extends StatelessWidget {
   const DressedModel({super.key, required this.items, this.turn, this.who});
 
   static const _order = [
-    'sneaker', 'sandal', 'flat', 'loafer', 'pump', 'trousers', 'shorts', 'skirt', 'dress', 'kurta', 'tee', 'shirt', 'sweater', 'hoodie', //
+    'sneaker', 'sandal', 'flat', 'loafer', 'pump', 'boot', 'tallboot', 'trousers', 'shorts', 'skirt', 'dress', 'kurta', 'tee', 'shirt', 'sweater', 'hoodie', //
     'zipup', 'denim', 'jacket', 'blazer', 'coat',
   ];
 
   /// What a piece looks like when worn, or null when the model can't wear it.
   static String? _worn(Map<String, dynamic> item) {
     final name = (item['name'] ?? '').toString(), type = Catalog.typeOf(item);
+    final n = name.toLowerCase();
     return switch (GarmentModel.of(name, type)) {
+      final m when type == 'Shoes' || (m?.stands ?? false) && m != GarmentModel.cap => _footwear(n, Catalog.styleOf(item)),
       GarmentModel.tee || GarmentModel.polo => 'tee',
       GarmentModel.saree || GarmentModel.scarf || GarmentModel.cap => null,
-      null when _skirt.hasMatch(name.toLowerCase()) => 'skirt',
-      null when type == 'Shoes' => _footwear(name.toLowerCase(), Catalog.styleOf(item)),
+      null when _skirt.hasMatch(n) => 'skirt',
       null => null,
       final m => m.name,
     };
@@ -660,7 +702,7 @@ class DressedModel extends StatelessWidget {
       _shoes.where((s) => s.$2.hasMatch(name)).firstOrNull?.$1 ?? (style == 'Formal' ? 'loafer' : 'sneaker');
 
   static String _place(String worn) => switch (worn) {
-        'sneaker' || 'sandal' || 'flat' || 'loafer' || 'pump' => 'feet',
+        'sneaker' || 'sandal' || 'flat' || 'loafer' || 'pump' || 'boot' || 'tallboot' => 'feet',
         'trousers' || 'shorts' || 'skirt' => 'legs',
         'jacket' || 'zipup' || 'denim' || 'blazer' || 'coat' => 'over',
         _ => 'body',
@@ -680,6 +722,9 @@ class DressedModel extends StatelessWidget {
 
   /// In heels the model has other feet, which start here on the picture.
   static const _ankle = 0.893;
+
+  /// Boots have no foot to see in them: the body ends inside the shaft.
+  static const _boots = {'boot', 'tallboot'}, _inBoot = 0.91;
 
   /// The pieces the model wears, one for each place.
   static List<Map<String, dynamic>> worn(List<Map<String, dynamic>> items) {
@@ -711,7 +756,9 @@ class DressedModel extends StatelessWidget {
           });
         final heels = parts.any((p) => p.kind == 'pump'), sneakers = parts.any((p) => p.kind == 'sneaker');
         final legs = parts.any((p) => _place(p.kind) == 'legs');
+        final boots = parts.any((p) => _boots.contains(p.kind)), covered = parts.any((p) => p.kind == 'trousers');
         _Over? under(String kind, String? over) => switch (_closed[over]) {
+              _ when _boots.contains(kind) => covered ? (kind: '${prefix}slacks', from: 0, to: 1, neck: 0) : null, // the shaft is in the leg
               // A gathered skirt is wider than a jacket's hem.
               (_, final to) when kind == 'skirt' && _short.contains(over) => (kind: '$prefix$over', from: 0, to: to, neck: 0),
               _ when _place(kind) != 'body' => null,
@@ -733,7 +780,7 @@ class DressedModel extends StatelessWidget {
                 dye: body.skin ?? BodyModel.stone,
                 // Where a sleeve lets the plain top show, it passes for the shirt.
                 base: parts.where((p) => _place(p.kind) == 'body').firstOrNull?.dye,
-                under: heels ? (kind: '', from: _ankle, to: 2, neck: 0) : null,
+                under: heels || boots ? (kind: '', from: heels ? _ankle : _inBoot, to: 2, neck: 0) : null,
               ),
               for (final (i, p) in parts.indexed)
                 (

@@ -226,9 +226,15 @@ void main() {
         if (!denim || colourNames.indexOf(c) < 21) expect(read, c.toLowerCase(), reason: name);
       }
       final model = GarmentModel.of(k.name, k.type);
-      if (k.type == 'Shoes') expect(model, anyOf(isNull, GarmentModel.sneaker), reason: k.name);
+      if (k.type == 'Shoes') {
+        expect(model, switch (k.name) {
+          'sneakers' || 'running shoes' => GarmentModel.sneaker, 'loafers' => GarmentModel.loafer, 'heels' => GarmentModel.pump, //
+          'boots' => GarmentModel.boot, 'sandals' => GarmentModel.sandal,
+          _ => null,
+        }, reason: k.name);
+      }
       if (k.type == 'Accessory') expect(model, anyOf(isNull, GarmentModel.cap, GarmentModel.scarf), reason: k.name);
-      if (k.type == 'Pants') expect(model, anyOf(isNull, GarmentModel.trousers, GarmentModel.shorts), reason: k.name);
+      if (k.type == 'Pants') expect(model, k.name == 'skirt' ? GarmentModel.skirt : anyOf(GarmentModel.trousers, GarmentModel.shorts), reason: k.name);
     }
   });
 

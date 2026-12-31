@@ -101,9 +101,12 @@ void main() {
         'T-shirt': {GarmentModel.tee},
         'Hoodie': {GarmentModel.hoodie},
         'Outerwear': outer,
-        'Pants': {GarmentModel.trousers, GarmentModel.shorts, GarmentShape.trousers, GarmentShape.skirt},
+        'Pants': {GarmentModel.trousers, GarmentModel.shorts, GarmentModel.skirt, GarmentShape.trousers, GarmentShape.skirt},
         'Dress': {GarmentModel.dress},
-        'Shoes': {GarmentModel.sneaker, GarmentShape.shoe},
+        'Shoes': {
+          GarmentModel.sneaker, GarmentModel.loafer, GarmentModel.sandal, GarmentModel.flat, GarmentModel.pump, GarmentModel.boot, GarmentModel.tallboot, //
+          GarmentShape.shoe,
+        },
         'Traditional': {...tops, GarmentModel.kurta, GarmentModel.saree, GarmentModel.trousers, ...GarmentShape.values},
         'Accessory': {GarmentModel.scarf, GarmentModel.cap, ...GarmentShape.values},
       };
@@ -112,7 +115,7 @@ void main() {
         final Object drawn = model ?? shape;
         expect(right[g.type], contains(drawn), reason: g.name);
         expect(shape, isNot(GarmentShape.hanger), reason: g.name); // the last resort
-        if (g.name.contains(RegExp(r'skirt$|kilt'))) expect(drawn, GarmentShape.skirt, reason: g.name);
+        if (g.name.contains(RegExp(r'skirt$|kilt'))) expect(drawn, anyOf(GarmentModel.skirt, GarmentShape.skirt), reason: g.name);
       }
     });
 
