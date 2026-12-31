@@ -85,6 +85,12 @@ def legs(waist, hip, length, leg, crotch=0.27, gap=0.01, flare=0.0):
     return p, p
 
 
+def flared(waist, hem, length):
+    p = half((0, 0), (OPEN, (waist, 0)), (SEAM, *curve((waist, 0), (waist + (hem - waist) * .42, -length * .30), (hem, -length), 12)),
+             (OPEN, *curve((hem, -length), (hem * .5, -length - .012), (0, -length - .012), 8)))
+    return mirror(*p), mirror(*p)
+
+
 # `size` is the picture in metres; `sleeve` is how the sleeves are measured above.
 def body(size, *a, bend=0, **k):
     return dict(p=top(*a, **k), size=size, bend=bend, sleeve=dict(x=a[2], y=-k.get('slope', .045), long=a[3], angle=k.get('angle', 38), chest=a[0], arm=k.get('arm', .24)))
@@ -107,8 +113,15 @@ PIECES = {
     'saree': dict(drape=(.33, .98, .86), size=(.56, 1.24), border=.055, folds=8),
     'scarf': dict(drape=(.15, .62, .50), size=(.50, .84), knit=True, folds=3),
     'sneaker': dict(shoe=True, size=(.46, .30)),
+    'loafer': dict(shoe=True, size=(.46, .30)),
+    'sandal': dict(shoe=True, size=(.46, .30)),
+    'flat': dict(shoe=True, size=(.46, .30)),
+    'pump': dict(shoe=True, size=(.46, .30)),
+    'boot': dict(shoe=True, size=(.46, .34)),
+    'tallboot': dict(shoe=True, size=(.46, .58)),
     'cap': dict(cap=True, size=(.40, .30)),
     'shorts': dict(p=legs(.20, .26, .50, .235), size=(.70, .78), band=.042, bottoms=True),
+    'skirt': dict(p=flared(.175, .285, .54), size=(.70, .82), band=.036, bottoms=True, plain=True, pleat=.026, waist=-.03, stiff=1.4),
 }
 
 
@@ -512,9 +525,13 @@ def sneakers(fabric, shade, sole_m):
                 full = .58 if s < .45 else .74
                 ring.append(((s - .5) * L + dx, m * bend_(s) + w * math.copysign(abs(c) ** full, c) * (1 - .22 * (q ** 2) * (1 if s < .5 else .5)) + dy, .020 + h * q ** .72))
             secs.append(ring)
+        # Closed at the heel and the toe.
+        shut = lambda ring, k, out: [(x + out, m * bend_(s) + dy + (y - m * bend_(s) - dy) * k, z) for x, y, z in ring]
+        s = 0; secs[:0] = [shut(secs[0], k, -.001 * (1 - k)) for k in (0, .5)]
+        s = 1; secs += [shut(secs[-1], k, 0) for k in (0,)]
         up = ring_surface('upper', secs, closed=False)
         # The foot goes in here.
-        bm = bmesh.new(); bm.from_mesh(up.data); bm.faces.ensure_lookup_table()
+        bm = bmesh.new(); bm.from_mesh(up.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bm.faces.ensure_lookup_table()
         hole = [f for f in bm.faces if (lambda c: ((c.x - dx + L * .285) / .058) ** 2 + ((c.y - dy) / .027) ** 2 < 1 and c.z > .075)(f.calc_center_median())]
         bmesh.ops.delete(bm, geom=hole, context='FACES'); bm.to_mesh(up.data); bm.free()
         finish(up, fabric, .005, 2); dye.append(up)
@@ -537,6 +554,26 @@ def sneakers(fabric, shade, sole_m):
                 hit = b.ray_cast(Vector(((s - .5) * L + dx + .006 * u * m * (1 if i % 2 else -1), dy + u * .024 + m * bend_(s), .3)), Vector((0, 0, -1)))[0]
                 if hit: pts.append(hit + Vector((0, 0, .0045)))
             if len(pts) > 3: keep.append(cord('lace', pts, .0030, sole_m, closed=False))
+    return dye, keep
+
+
+def off_the_foot(kind):
+    """The shoes the model wears, taken off and stood side by side."""
+    import worn                                                        # only here: it builds the whole model first
+    dye, keep = worn.shelf_shoes(kind)
+    if kind in worn.BOOTS or kind in ('loafer', 'flat', 'pump'):       # you look into them
+        for o in dye:
+            if o.modifiers:
+                o.data.materials.append(material('lining', (.42, .42, .42), rough=.8)); o.modifiers['thick'].material_offset = 1
+    low = min(v.co.z for o in dye + keep for v in o.data.vertices); at = (worn.ANKLE[1] - .050, worn.ANKLE[0])
+    turned = math.pi / 6                                               # bands seen from the very side are only strips
+    for o in dye + keep:
+        for v in o.data.vertices:
+            side = math.copysign(1, v.co.x)
+            x, y = at[0] - v.co.y + side * .014, side * (abs(v.co.x) - at[1] + .056)
+            if kind == 'sandal': x, y = x * math.cos(turned) + y * math.sin(turned), y * math.cos(turned) - x * math.sin(turned)
+            v.co = (x, y, v.co.z - low)
+        o.data.update()
     return dye, keep
 
 
@@ -581,6 +618,8 @@ def build(kind):
 
     if piece.get('drape'):
         return drape(piece, fabric, material('border', (.52, .52, .52), rough=.45)), hanger(wood, metal)
+    if piece.get('shoe') and kind != 'sneaker':
+        return off_the_foot(kind)
     if piece.get('shoe'):
         return sneakers(material('canvas', cloth_c, bump='weave'), shade, material('sole', (.86, .85, .82), rough=.5, sheen=0))
     if piece.get('cap'):
@@ -645,7 +684,7 @@ def build(kind):
             ribbed(fabric)
     if c := piece.get('cuffs'):
         push(np.where((along > 0) & (reach - along < c), .0035, 0))
-    if w := piece.get('waist'):
+    if (w := piece.get('waist')) and not piece.get('bottoms'):
         push(-.010 * np.exp(-((flat[:, 1] - w) / .02) ** 2))
 
     neck = None if piece.get('bottoms') else max(open_loops(ob), key=lambda l: l[:, 2].mean())
@@ -775,7 +814,7 @@ def build(kind):
         keep.append(cord('zip2', up, .0045, dark, closed=False))
         q = front(bvh, 0, -.075, .017)
         if q: keep.append(cord('pull', [q, q + Vector((0, -.002, -.022))], .0032, metal, closed=False))
-    if piece.get('bottoms'):
+    if piece.get('bottoms') and not piece.get('plain'):
         if q := front(bvh, 0, -.02, .006):
             bpy.ops.mesh.primitive_cylinder_add(radius=.0075, depth=.004, location=q, rotation=(math.pi / 2, 0, 0), vertices=28)
             bpy.context.object.data.materials.append(metal); keep.append(bpy.context.object)
@@ -832,8 +871,8 @@ def studio(kind):
     mid = RAIL_UP + MARGIN - tall / 2
     co.location = (0, -dist, mid); co.rotation_euler = (math.pi / 2, 0, 0)
     if PIECES[kind].get('shoe') or PIECES[kind].get('cap'):       # on a shelf, seen a little from above
-        tilt = math.radians(16)
-        at = Vector((0, 0, .062 if PIECES[kind].get('shoe') else .085))
+        tilt = math.radians(9 if PIECES[kind].get('shoe') else 16)
+        at = Vector((0, 0, tall / 2 - .06 if PIECES[kind].get('shoe') else .085))
         co.location = at + Vector((0, -math.cos(tilt), math.sin(tilt))) * dist
         co.rotation_euler = (math.pi / 2 - tilt, 0, 0)
     s.camera = co

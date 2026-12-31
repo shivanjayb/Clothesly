@@ -78,6 +78,12 @@ jobs:
           timeout 480 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done' ||
             { "$ANDROID_HOME/emulator/emulator" -list-avds; tail -60 emulator.log; exit 1; }
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Open the release build on the emulator
+        # First, because this is the build people get. It goes again at the end: the test below has the same name and key.
+        timeout-minutes: 20
+        run: |
+          (while sleep 5; do adb emu geo fix -122.33 47.61 || true; done) > /dev/null 2>&1 &
+          python3 .github/scripts/release_check.py emulator-5554 build/app/outputs/flutter-apk/app-release.apk
       - name: Open the app on the emulator
         timeout-minutes: 30
         run: |

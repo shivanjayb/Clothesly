@@ -16,6 +16,10 @@ void main() {
     expect(asked, ['INTERNET', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS', 'RECEIVE_BOOT_COMPLETED']);
   });
 
+  test('Google Play offers it to devices that cannot tell where they are', () {
+    expect(manifest, contains('<uses-feature android:name="android.hardware.location" android:required="false" />'));
+  });
+
   test('nothing private leaves in a backup or a move to a new phone', () {
     expect(manifest, contains('android:allowBackup="false"'));
     expect(manifest, contains('android:dataExtractionRules="@xml/data_extraction_none"'));

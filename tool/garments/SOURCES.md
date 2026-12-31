@@ -19,7 +19,8 @@ What they were trained on, where it is stated:
   captions. The list is CC-BY-4.0; the pictures belong to their owners and were
   not licensed one by one. No picture is in the model or in the app. Anyone who
   wants a model without web pictures has to replace `kind.tflite`: 224 x 224 RGB
-  from 0 to 255 in, one mark for each line of `garment_kinds.dart` out.
+  from 0 to 255 in, one mark for each line of both lists in
+  `garment_kinds.dart` out.
 
 The program that runs them is Google’s LiteRT 1.4.2, Apache-2.0. Its parts that ask
 for their own notice (Caffe, XNNPACK, cpuinfo, pthreadpool) are in that file too.
@@ -58,9 +59,31 @@ rules *were* adjusted on:
 | Pants | 33 of 45 | Traditional | 33 of 41 |
 | Dress | 21 of 26 | **All** | **200 of 250 (80%)** |
 
-The color had exactly the library's name 40% of the time, out of 32 names; the
-others are mostly neighbors, such as Cream and Stone or Navy and Black. A white
-piece in dim light can read as Gray or Stone.
+### Colors
+
+Until 2026-12-31 this said that the color had exactly the library's name about
+40% of the time (71 of 171 photos). That yardstick was unfair: it knew one name
+for each photo, and Navy or Black is often a matter of taste. By the same
+yardstick it is now 107 of 171 (63%).
+
+The new one is `colors.json`: the best name and other fair ones, written down by
+looking at each cut-out. The rules and numbers were set on 269 of the photos, and
+these 252 others were measured once, at the end:
+
+| | Best of 32 names, before | now | A fair name, before | now |
+|---|---|---|---|---|
+| People's own photos, 128 | 53 (41%) | 86 (67%) | 84 (66%) | 109 (85%) |
+| Library photos, 124 | 60 (48%) | 89 (72%) | 86 (69%) | 112 (90%) |
+| **All, 252** | **113 (45%)** | **175 (69%)** | **170 (67%)** | **221 (88%)** |
+
+A photo without any find counts as wrong. The app now asks about the color of 32
+of the 252, and a fair name was among the choices for 31 of them. Where it
+doesn't ask, 198 of 220 are fair. On the photos for setting the rules, stripes and
+patterns, pale clothes in dim light, and a piece of the floor cut out along with the
+clothes went wrong most.
+
+The kinds, their sureness and the number of model runs are the same for all 538
+photos measured before and after.
 
 What goes wrong most: two pieces of one color worn together become one, silk and
 satin shirts look like jackets, long blouses and short dresses are mixed up, and

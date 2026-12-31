@@ -294,6 +294,21 @@ void main() {
       expect(tester.widget<ClotheslyBottomNav>(find.byType(ClotheslyBottomNav)).activeTab, NavTab.wardrobe);
     }, () => MockClient(_internet)), variant: reminderHere);
 
+    testWidgets('opens again after Android closed it in the first visit', (tester) => http.runWithClient(() async {
+      await tester.runAsync(() => Supabase.instance.client.auth.signOut(scope: SignOutScope.local));
+      await onScreen(tester, const Size(390, 844), 1, const ClotheslyApp());
+      await tester.ensureVisible(find.text('Browse as a guest'));
+      await wait(tester);
+      await tester.tap(find.text('Browse as a guest'));
+      await wait(tester);
+      await tester.tap(tab(NavTab.wardrobe));
+      await wait(tester);
+      await tester.restartAndRestore();
+      await wait(tester);
+      expect(tester.takeException(), isNull);
+      expect(tester.widget<ClotheslyBottomNav>(find.byType(ClotheslyBottomNav)).activeTab, NavTab.wardrobe);
+    }, () => MockClient(_internet)), variant: reminderHere);
+
     testWidgets('no reminder where there is no phone', (tester) async {
       expect(Reminder.available, isFalse);
       expect(await Reminder.wasTapped(), isFalse);

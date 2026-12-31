@@ -46,7 +46,7 @@ class _Models {
             if (d < least) (name, least) = (e.key, d);
           }
         }
-        return Float32List.fromList([for (final k in garmentKinds) k.name == name ? 10 : 0]);
+        return Float32List.fromList([for (final k in garmentKinds) k.name == name ? 10 : 0, for (final _ in garmentColours) 0]);
     }
     throw StateError(model);
   }
@@ -84,6 +84,28 @@ void main() {
       expect(garmentKinds.where((k) => k.name == name), isNotEmpty, reason: name);
     }
     expect(colourNames.toSet(), hasLength(colourNames.length));
+  });
+
+  test('the model has a mark for every color the app names', () {
+    expect(garmentColours.map((c) => c.name).toSet(), colourNames.toSet());
+    expect(garmentColours, hasLength(colourNames.length));
+    expect(garmentColours.every((c) => c.looksLike.isNotEmpty), isTrue);
+  });
+
+  test('a clear color gets one name, a close one the few it could be', () {
+    List<Lab> cloth(double l, double a, double b) => List.filled(50, (l, a, b));
+    List<double> marks(String name) => [for (final c in garmentColours) c.name == name ? 4 : 0];
+    expect(coloursLike(cloth(40, 45, 22)), ['Red']);
+    expect(coloursLike(cloth(68, 2, 50)), ['Yellow']);
+    expect(coloursLike(const []), isEmpty);
+
+    final dark = coloursLike(cloth(24, 1, -4)); // between black, charcoal and navy
+    expect(dark.length, inInclusiveRange(2, 3));
+    expect(['Black', 'Charcoal', 'Navy'], containsAll(dark));
+    // What the picture looks like to the model settles it.
+    for (final name in ['Navy', 'Black']) {
+      expect(coloursLike(cloth(24, 1, -4), marks(name)).first, name);
+    }
   });
 
   test('two pieces apart are two finds, each cut out on white and named by its color', () async {

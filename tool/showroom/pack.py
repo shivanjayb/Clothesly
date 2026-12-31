@@ -1,7 +1,8 @@
 """Packs the renders for the app.
 
-    python pack.py CLOTHES MODEL ../../assets/showroom
+    python pack.py CLOTHES MODEL ../../assets/showroom [KIND KIND ...]
 
+With kinds named, only those are packed and everything else stays as it is.
 CLOTHES is what garments.py and room.py wrote, MODEL what worn.py wrote.
 
 Each kind of piece becomes one file: its turn as WebP pictures one after the
@@ -43,8 +44,8 @@ def unpoked(im):
 
 
 def met(im, body):
-    """Where a hand or arm lies over clothing both edges are soft, and the wall would shine through between
-    them. There the clothing is made whole, up to under the edge of the arm."""
+    """Where a hand or arm lies over clothing, or a sole meets its shoe, both edges are soft, and the wall would
+    shine through between them. There the clothing is made whole, up to under the edge of the other."""
     a = np.asarray(im).copy(); c = a[..., 3].astype(int)
     a[..., 3][(c > 12) & (c < 255) & (body > 0) & (c + body > 215)] = 255
     return Image.fromarray(a)
@@ -72,6 +73,9 @@ def below():
     return int(re.search(r'^BELOW = (\d+)', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'worn.py')).read(), re.M).group(1))
 
 
+HEELED = ('_arch', '_pump', '_boot', '_tallboot')                            # these go on below the picture
+SOLED = {'sneaker', 'loafer', 'sandal', 'flat', 'pump', 'boot', 'tallboot'} | {f + k for f in FIGURES for k in ('boot', 'tallboot')}
+
 HEMS = {'zipup': .532, 'denim': .532, 'jacket': .562}                       # done up jackets, and how far down their hems are
 
 
@@ -88,10 +92,12 @@ def edge(alpha, body, hem):
     return [round(top / h, 4)] + [round(float(v), 3) for x in sides for v in (x[0] / w + .002, x[-1] / w - .002)]
 
 
-def pack(clothes, model, out):
+def pack(clothes, model, out, *only):
     os.makedirs(out, exist_ok=True)
-    book = {}
+    book = json.load(open(os.path.join(out, 'showroom.json'))) if only else {'rail': .035}
+    pieces = book.setdefault('pieces', {})
     for kind, size in (sizes() | model_sizes()).items():
+        if only and kind not in only: continue
         src = model if worn(kind) else clothes
         blob, steps, edges = bytearray(), [], []
         for i in range(24):
@@ -102,13 +108,16 @@ def pack(clothes, model, out):
                 if not os.path.exists(f): continue
                 im = Image.open(f).convert('RGBA')
                 if part == 'hard' and not worn(kind): im = unpoked(im)
-                if part == 'cloth' and worn(kind) and not kind.endswith(('_body', '_arch', '_pump')):
+                if part == 'cloth' and worn(kind) and not kind.endswith(('_body', *HEELED)):
                     skin = [os.path.join(src, f"{kind.split('_')[0]}_body_{p}_{i:02d}.png") for p in ('cloth', 'hard')]
                     if all(map(os.path.exists, skin)):
                         body = np.max([np.asarray(Image.open(s).convert('RGBA'))[..., 3] for s in skin], 0).astype(int)
                         im = met(im, body)
+                sole = os.path.join(src, f'{kind}_hard_{i:02d}.png')
+                if part == 'cloth' and kind in SOLED and os.path.exists(sole):
+                    im = met(im, np.asarray(Image.open(sole).convert('RGBA'))[..., 3].astype(int))
                 full = im.size
-                if kind.endswith(('_arch', '_pump')): full = im.width, im.height - below()    # feet in heels go on below the picture
+                if kind.endswith(HEELED): full = im.width, im.height - below()
                 a = im.getchannel('A')
                 alpha = a if alpha is None else Image.fromarray(np.maximum(np.asarray(alpha), np.asarray(a)))
                 box = a.point(lambda v: 255 if v > 6 else 0).getbbox()
@@ -132,10 +141,10 @@ def pack(clothes, model, out):
         if len(steps) < 24:
             print('not finished:', kind, len(steps)); continue
         open(os.path.join(out, kind + '.bin'), 'wb').write(blob)
-        book[kind] = {'size': size, 'steps': steps} | ({'edges': edges} if edges else {})
+        pieces[kind] = {'size': size, 'steps': steps} | ({'edges': edges} if edges else {})
         print(kind, len(blob) // 1024, 'KB')
-    outlines = {p: json.load(open(f)) for p in FIGURES if os.path.exists(f := os.path.join(model, p + 'outline.json'))}
-    json.dump({'rail': .035, 'outlines': outlines, 'pieces': book}, open(os.path.join(out, 'showroom.json'), 'w'), separators=(',', ':'))
+    if not only: book = book | {'outlines': {p: json.load(open(f)) for p in FIGURES if os.path.exists(f := os.path.join(model, p + 'outline.json'))}, 'pieces': pieces}
+    json.dump(book, open(os.path.join(out, 'showroom.json'), 'w'), separators=(',', ':'))
 
 
 CANVAS = np.array([245, 242, 237.])
@@ -170,4 +179,5 @@ def room(src, out):
 
 if __name__ == '__main__':
     os.makedirs(sys.argv[3], exist_ok=True)
-    room(sys.argv[1], sys.argv[3]); pack(*sys.argv[1:4])
+    if len(sys.argv) < 5: room(sys.argv[1], sys.argv[3])
+    pack(*sys.argv[1:])

@@ -34,8 +34,7 @@ String? validateEmail(String email) {
 /// questions first; without a style, just the photos.
 Future<void> goToApp(BuildContext context) async {
   final navigator = Navigator.of(context);
-  void open(Widget screen) =>
-      navigator.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => screen), (route) => false);
+  void open(Widget screen) => replaceAll(navigator, screen);
 
   void done(BuildContext _) => open(const MainShell());
 
