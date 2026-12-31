@@ -342,6 +342,25 @@ void main() {
     });
   });
 
+  test('a guest’s clothes aren’t lost when they sign in and out at once', () async {
+    addTearDown(Sync.restart); // or later tests would move guests in by themselves
+    for (var wait = 0; wait < 160; wait += 8) {
+      server = FakeAccount()..delay = const Duration(milliseconds: 4);
+      realPhone(slow: const Duration(milliseconds: 4));
+      DatabaseService.start();
+      await add('Coat', photo: jpg);
+      await add('Hat');
+      await FakeAccount.signIn();
+      db.bringGuestStyle().ignore();
+      final left = await Sync.finish();
+      expect(left.waiting + left.refused, 0);
+      await Future<void>.delayed(Duration(milliseconds: wait)); // they read the question
+      await AuthService().signOut();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect({...await names(), for (final c in server.clothes) c['name']}, {'Coat', 'Hat'}, reason: 'after $wait ms');
+    }
+  });
+
   for (final ended in [false, true]) {
     test('weeks offline, and the session ${ended ? 'can’t be renewed' : 'is renewed'}: nothing is lost', () async {
       final auth = Supabase.instance.client.auth;

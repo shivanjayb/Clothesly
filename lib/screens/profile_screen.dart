@@ -247,6 +247,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       actions: [AlertAction(unsent == 0 && !scan ? 'Sign out' : 'Sign out anyway', true, destructive: true)],
     );
     if (confirmed != true || !mounted) return;
+    // More may have come while they were reading, such as what a guest left.
+    final now = await Sync.finish();
+    if (!mounted) return;
+    if (now.waiting + now.refused > unsent) return _signOut();
     final navigator = Navigator.of(context);
     try {
       await AuthService().signOut();

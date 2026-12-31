@@ -512,7 +512,14 @@ class Sync {
   /// Tries for a moment to send what is waiting, before signing out.
   static Future<SyncState> finish({Duration limit = const Duration(seconds: 6)}) async {
     final me = await current();
-    if (me._queue.isNotEmpty) await me._work().timeout(limit, onTimeout: () {});
+    Future<void> all() async {
+      try {
+        await _first?.call(); // what a guest left may still be moving in
+      } catch (_) {}
+      if (me._queue.isNotEmpty) await me._work();
+    }
+
+    await all().timeout(limit, onTimeout: () {});
     me._tell();
     final now = state.value, about = me.rows('profiles').firstOrNull;
     // The 3D model too, while the database has no column for it.

@@ -130,6 +130,19 @@ void main() {
     expect(disk.memory!.keys.where((k) => k.contains(ann)), isEmpty);
   });
 
+  testWidgets('signing out asks again when more came while they were reading', (tester) async {
+    await show(tester, ProfileScreen(onNavTap: (_) {}));
+    await tester.ensureVisible(find.text('Sign out'));
+    await tester.tap(find.text('Sign out'));
+    await wait(tester);
+    server.online = false;
+    await run(tester, () => db.addCloth(name: 'Navy Tee', category: 'Top - Casual'));
+    await tester.tap(find.text('Sign out').last);
+    await wait(tester);
+    expect(DatabaseService.isSignedIn, isTrue);
+    expect(find.text('Not everything is in your account'), findsOneWidget);
+  });
+
   testWidgets('a guest can delete everything on the phone', (tester) async {
     await tester.runAsync(Supabase.instance.client.auth.signOut);
     await show(tester, ProfileScreen(onNavTap: (_) {}));
