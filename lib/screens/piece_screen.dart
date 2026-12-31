@@ -769,8 +769,9 @@ class _PieceSheetState extends State<_PieceSheet> {
   late final _item = widget.item;
   late final _nameCtrl = TextEditingController(text: _item?['name'] as String?);
   late String _type = _item == null ? 'T-shirt' : Catalog.typeOf(_item);
+  String get _firstStyle => _item == null ? 'Casual' : Catalog.normaliseStyle(Catalog.styleOf(_item));
   late final _firstType = _type; // an older piece can have a type of its own
-  late String _style = _item == null ? 'Casual' : Catalog.normaliseStyle(Catalog.styleOf(_item));
+  late String _style = _firstStyle;
   late bool _keepsPicture = ((_item?['image_url'] as String?) ?? '').isNotEmpty; // the one it was saved with
   Uint8List? _own; // a new photo, already shrunk
   bool _picking = false;
@@ -1016,47 +1017,75 @@ class _PieceSheetState extends State<_PieceSheet> {
     );
   }
 
+  bool get _changed {
+    final item = _item, name = _nameCtrl.text.trim();
+    if (_own != null || name != '${item?['name'] ?? ''}'.trim()) return true;
+    return item != null &&
+        (_type != _firstType || _style != _firstStyle || _photo != null || _keepsPicture != ((item['image_url'] as String?) ?? '').isNotEmpty);
+  }
+
+  /// Back, or a tap beside the sheet: neither may throw away a photo or a name unasked.
+  Future<void> _close() async {
+    if (_saving) return;
+    if (_changed) {
+      final sure = await showAppAlert<bool>(
+        context,
+        title: _item == null ? 'Discard this piece?' : 'Discard your changes?',
+        message: _item == null ? 'It isn’t in your wardrobe yet.' : '“${_item['name']}” stays as it was.',
+        actions: const [AlertAction('Discard', true, destructive: true)],
+      );
+      if (sure != true || !mounted) return;
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(Space.xxl, Space.lg, Space.xxl, Space.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Semantics(header: true, child: Text(_item == null ? 'Add a piece' : 'Edit piece', style: AppText.title2())),
-          if (_item == null) ...[
-            const SizedBox(height: Space.xs),
-            Text('Outfits from “My clothes” only use what you add here.', style: AppText.subhead()),
-          ],
-          const SizedBox(height: Space.xxl),
-          _picture(),
-          const SizedBox(height: Space.xxl),
-          AppTextField(
-            label: 'Name',
-            controller: _nameCtrl,
-            hint: 'e.g. Navy tee',
-            capitalization: TextCapitalization.sentences,
-            textInputAction: TextInputAction.done,
-            error: _nameError,
-            onChanged: (_) => setState(() => _nameError = null),
-            onSubmitted: (_) => _submit(),
-          ),
-          const SizedBox(height: Space.xl),
-          _choices('Type', [...Catalog.types, if (!Catalog.types.contains(_firstType)) _firstType], _type, (v) => _type = v),
-          const SizedBox(height: Space.xl),
-          _choices('Style', Catalog.styles, _style, (v) => _style = v),
-          if (_photos case final photos when photos.isNotEmpty && !_hasPicture) ...[
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _close();
+      },
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(Space.xxl, Space.lg, Space.xxl, Space.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(header: true, child: Text(_item == null ? 'Add a piece' : 'Edit piece', style: AppText.title2())),
+            if (_item == null) ...[
+              const SizedBox(height: Space.xs),
+              Text('Outfits from “My clothes” only use what you add here.', style: AppText.subhead()),
+            ],
+            const SizedBox(height: Space.xxl),
+            _picture(),
+            const SizedBox(height: Space.xxl),
+            AppTextField(
+              label: 'Name',
+              controller: _nameCtrl,
+              hint: 'e.g. Navy tee',
+              capitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.done,
+              error: _nameError,
+              onChanged: (_) => setState(() => _nameError = null),
+              onSubmitted: (_) => _submit(),
+            ),
             const SizedBox(height: Space.xl),
-            _photoChoices(photos),
-          ],
-          if (_formError != null) ...[
+            _choices('Type', [...Catalog.types, if (!Catalog.types.contains(_firstType)) _firstType], _type, (v) => _type = v),
             const SizedBox(height: Space.xl),
-            FormMessage(_formError!),
+            _choices('Style', Catalog.styles, _style, (v) => _style = v),
+            if (_photos case final photos when photos.isNotEmpty && !_hasPicture) ...[
+              const SizedBox(height: Space.xl),
+              _photoChoices(photos),
+            ],
+            if (_formError != null) ...[
+              const SizedBox(height: Space.xl),
+              FormMessage(_formError!),
+            ],
+            const SizedBox(height: Space.xxxl),
+            AppButton(label: _item == null ? 'Add to wardrobe' : 'Save changes', loading: _saving, onPressed: _submit),
           ],
-          const SizedBox(height: Space.xxxl),
-          AppButton(label: _item == null ? 'Add to wardrobe' : 'Save changes', loading: _saving, onPressed: _submit),
-        ],
+        ),
       ),
     );
   }
