@@ -257,6 +257,22 @@ void main() {
     });
   });
 
+  test('their own rain jacket comes along when rain is likely, over whatever is warm enough', () async {
+    Map<String, dynamic> piece(String name, String category) => {'id': name, 'name': name, 'category': category};
+    final wardrobe = [
+      piece('Burgundy Sweater', 'Hoodie - Casual'), piece('Gray Hoodie', 'Hoodie - Casual'), piece('White Tee', 'T-shirt - Casual'), //
+      piece('Navy Rain Jacket', 'Outerwear - Casual'), piece('Khaki Chinos', 'Pants - Casual'), piece('White Sneakers', 'Shoes - Casual'),
+    ];
+    Future<List<dynamic>> worn(double temp, double rain, int n) async =>
+        (await AIService().predictClothes(weather: _weather(temp, rain: rain), wardrobe: wardrobe, shuffle: n)).items.map((i) => i['name']).toList();
+    for (final temp in [6.0, 11.0, 13.0, 18.0]) {
+      for (var n = 0; n < 4; n++) {
+        expect(await worn(temp, 70, n), contains('Navy Rain Jacket'), reason: '$temp degrees, outfit $n');
+      }
+    }
+    expect(await worn(29, 0, 0), isNot(contains('Navy Rain Jacket')));
+  });
+
   test('another outfit is never the same one, and says so when there is no other', () async {
     Map<String, dynamic> piece(String name, String category) => {'id': name, 'name': name, 'category': category};
     final wardrobe = [piece('White Tee', 'T-shirt - Casual'), piece('Jeans', 'Pants - Casual'), piece('Boots', 'Shoes - Casual')];
