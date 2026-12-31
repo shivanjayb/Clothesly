@@ -386,9 +386,7 @@ def visit():
         else:
             raise Broken("The app is still running")
         start()
-        if not re.search("^Everything", wait_for(f"^Everything you own$|{TODAY}", seconds=180).words):
-            say("it opened on Today, not on Wardrobe, where it was left")
-            open_tab("Wardrobe", "^Everything you own$")
+        wait_for("^Everything you own$", what="Wardrobe, where it was left", seconds=180)
         if pieces() != owned:
             raise Broken("Clothes are missing after a restart")
 
