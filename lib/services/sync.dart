@@ -498,7 +498,10 @@ class Sync {
     final me = await current();
     if (me._queue.isNotEmpty) await me._work().timeout(limit, onTimeout: () {});
     me._tell();
-    return state.value;
+    final now = state.value, about = me.rows('profiles').firstOrNull;
+    // The 3D model too, while the database has no column for it.
+    final kept = !me._isGuest && about?[_modelHere] == true && about?['model'] != null ? 1 : 0;
+    return (waiting: now.waiting + kept, refused: now.refused, failing: now.failing, signedOut: now.signedOut);
   }
 
   /// Stops sending, and comes back once nothing is under way.
