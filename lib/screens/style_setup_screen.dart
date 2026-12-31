@@ -137,7 +137,7 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _formError = "Couldn't save your style. Check your connection and try again.";
+        _formError = "Couldn't save your style. Please try again.";
       });
     }
   }

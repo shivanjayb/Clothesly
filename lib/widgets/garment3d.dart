@@ -14,7 +14,8 @@ import '../theme/app_theme.dart';
 import 'garment.dart';
 
 // Whole words, because "herringbone" has a ring in it and "baggy" a bag.
-final _small = RegExp(r'\b(umbrella|mask|sunglass(es)?|belt|\w*watch|\w*bag|tie(?!-dye)|jewel\w*|(ear)?ring|necklace|glove|sock|beanie|waistcoat)s?\b');
+// Paperbag trousers are named for their waist.
+final _small = RegExp(r'\b(?!paperbag)(umbrella|mask|sunglass(es)?|belt|\w*watch|\w*bag|tie(?!-dye)|jewel\w*|(ear)?ring|necklace|glove|sock|beanie|waistcoat)s?\b');
 final _cap = RegExp(r'\bcap\b(?![ -]sleeve)');
 final _shoe = RegExp(r'sneaker|shoe|\bboots?\b|loafer|heel|sandal');
 final _skirt = RegExp(r'skirts?\b');

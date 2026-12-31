@@ -245,6 +245,17 @@ void main() {
       expect(ids(const StyleProfile(wears: Wears.menswear)), isNot(contains('heels')));
     });
 
+    test('without a gender, the model they chose decides', () {
+      String ids(String figure) => [
+            for (var n = 0; n < 12; n++)
+              _names(_idea(_weather(20), Occasion.wedding, about: AboutYou.fromRow({'model': {'figure': figure}}), shuffle: n)),
+          ].join();
+      expect(ids('woman'), allOf(contains('heels'), isNot(contains('Oxford shoes'))));
+      expect(ids('man'), isNot(contains('heels')));
+      expect(ids('neutral'), allOf(contains('heels'), contains('silk tie')));
+      expect(AboutYou.fromRow({'gender': 'man', 'model': {'figure': 'woman'}}).wears, Wears.menswear);
+    });
+
     test('work picks the shoes and says why', () async {
       final builder = _idea(_weather(20), Occasion.office, about: const AboutYou(job: 'Construction worker'));
       expect(_all(builder), allOf(contains('boots'), contains('your job keeps you on your feet')));

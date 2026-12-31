@@ -16,6 +16,13 @@ enum Figure {
   final String prefix; // of its pictures in assets/showroom: `w_shirt.bin`
   const Figure(this.label, this.prefix);
 
+  /// The clothes to start from, for someone who gave no gender.
+  Wears? get wears => switch (this) {
+        Figure.woman => Wears.womenswear,
+        Figure.man => Wears.menswear,
+        Figure.neutral => null,
+      };
+
   /// The hair there are pictures of; the first is what it starts with.
   List<Hair> get hair => switch (this) {
         Figure.woman => const [Hair.tied, Hair.long, Hair.none],

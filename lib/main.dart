@@ -80,6 +80,7 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
   // Phones close apps to free memory; this comes back to the tab that was open.
   final _tab = RestorableEnum<NavTab>(NavTab.home, values: NavTab.values);
   NavTab get _activeTab => _tab.value;
+  int _saved = 0; // makes the open tab load again after something was saved over it
 
   @override
   String get restorationId => 'tabs';
@@ -94,7 +95,9 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
   void initState() {
     super.initState();
     Reminder.onTap(_openToday);
-    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? bringBackPhoto(context) : null);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (mounted && await bringBackPhoto(context) && mounted) setState(() => _saved++);
+    });
   }
 
   @override
@@ -152,16 +155,16 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
   Widget _buildScreen() {
     switch (_activeTab) {
       case NavTab.home:
-        return HomeScreen(key: const ValueKey('home'), onNavTap: _onNavTap);
+        return HomeScreen(key: ValueKey(('home', _saved)), onNavTap: _onNavTap);
       case NavTab.forecast:
         return ForecastScreen(
-            key: const ValueKey('forecast'), onNavTap: _onNavTap);
+            key: ValueKey(('forecast', _saved)), onNavTap: _onNavTap);
       case NavTab.wardrobe:
         return WardrobeScreen(
-            key: const ValueKey('wardrobe'), onNavTap: _onNavTap);
+            key: ValueKey(('wardrobe', _saved)), onNavTap: _onNavTap);
       case NavTab.profile:
         return ProfileScreen(
-            key: const ValueKey('profile'), onNavTap: _onNavTap);
+            key: ValueKey(('profile', _saved)), onNavTap: _onNavTap);
     }
   }
 }

@@ -57,7 +57,7 @@ class _Day {
   }
 
   double get _shift => feels - weather.wearTemp;
-  Wears get wears => style?.wears ?? about?.gender?.wears ?? Wears.both;
+  Wears get wears => style?.wears ?? about?.wears ?? Wears.both;
 
   /// An hour that asks for a layer that now doesn't: later today, or a little
   /// sooner for someone who feels the cold more easily.
@@ -636,8 +636,8 @@ class Stylist {
         ?harmony?.why,
         if (palette != null) palette.why,
         if (!local && fit != null) FitGuide.of(style?.body) != null ? 'For your shape, ${fit.why}.' : '${_upper(fit.why)}.',
-        if (style == null && about?.gender != null && wears != Wears.both)
-          'Shown as ${wears.label.toLowerCase()}, going by the gender you gave. Add your style to change that.'
+        if (style == null && wears != Wears.both)
+          'Shown as ${wears.label.toLowerCase()}, going by the ${about?.gender != null ? 'gender you gave' : 'model you chose'}. Add your style to change that.'
         else if (style == null)
           'Add your style to get your own colors and fits.',
       ].join(' '),

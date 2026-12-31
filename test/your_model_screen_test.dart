@@ -96,6 +96,21 @@ void main() {
     expect((style.depth, style.undertone, style.body), (SkinDepth.deep, Undertone.warm, BodyShape.triangle));
   });
 
+  testWidgets('the clothes suggested go with the model, until they said otherwise', (tester) async {
+    Future<Wears> pick(String figure) async {
+      await show(tester);
+      await press(tester, find.text(figure));
+      await press(tester, find.text('Save my model'));
+      return (await db.getStyle())!.wears;
+    }
+
+    await db.saveStyle(const StyleProfile(body: BodyShape.oval)); // as saved with a shape and no gender
+    expect(await pick('Woman'), Wears.womenswear);
+    expect(await pick('Man'), Wears.menswear);
+    await db.saveStyle(const StyleProfile(body: BodyShape.oval, wears: Wears.both));
+    expect(await pick('Woman'), Wears.both);
+  });
+
   testWidgets('a shape picked by hand is saved as it was shown, also when it is the one from the photo', (tester) async {
     await db.saveStyle(const StyleProfile(body: BodyShape.oval));
     await db.saveModel({'shoulders': 1.1, 'waist': 1.2, 'hips': 1.0});

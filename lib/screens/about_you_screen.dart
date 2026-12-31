@@ -286,6 +286,7 @@ class _AboutYouScreenState extends State<AboutYouScreen> {
       if (!mapEquals(answers.toRow(), _saved.toRow())) {
         await DatabaseService().saveAbout(answers);
         _saved = answers;
+        _style = StyleProfile.fromRow(await DatabaseService().profileOnPhone()); // what it says to wear may follow the gender
       }
       if (_shape != _style?.body) {
         final style = StyleProfile(
@@ -303,8 +304,8 @@ class _AboutYouScreenState extends State<AboutYouScreen> {
     } catch (_) {
       if (mounted) {
         setState(() => _saveError = widget.only != null
-            ? "Couldn't save. Check your connection and try again."
-            : "Couldn't save your answers. Check your connection and try again, or skip and add them later in Profile.");
+            ? "Couldn't save. Please try again."
+            : "Couldn't save your answers. Try again, or skip and add them later in Profile.");
       }
     } finally {
       if (mounted) setState(() => _saving = false);

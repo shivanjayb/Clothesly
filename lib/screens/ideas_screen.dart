@@ -355,7 +355,7 @@ class _IdeaCard extends StatelessWidget {
 }
 
 /// A look on the model. One the model can't wear whole, such as a saree or a
-/// skirt, hangs side by side instead of leaving it half dressed.
+/// kilt, hangs side by side instead of leaving it half dressed.
 class LookPicture extends StatelessWidget {
   final List<Map<String, dynamic>> items;
   final ValueListenable<double>? turn;
@@ -442,7 +442,7 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
       );
       widget.kept.saved.add(_Kept.look(widget.look, widget.pieces));
     } catch (_) {
-      error = "Couldn't save this look. Check your connection and try again.";
+      error = "Couldn't save this look. Please try again.";
     }
     if (!mounted) return;
     setState(() {
@@ -468,7 +468,7 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
       );
       widget.kept.owned.add(_Kept.piece(piece));
     } catch (_) {
-      error = "Couldn't add “${piece['name']}” to your wardrobe. Check your connection and try again.";
+      error = "Couldn't add “${piece['name']}” to your wardrobe. Please try again.";
     }
     if (!mounted) return;
     setState(() {
