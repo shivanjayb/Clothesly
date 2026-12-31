@@ -683,6 +683,7 @@ void main() {
             if (h.kind != null) '${f.prefix}${h.kind}',
           for (final w in [
           'body', 'tee', 'shirt', 'sweater', 'hoodie', 'jacket', 'zipup', 'denim', 'blazer', 'coat', 'dress', 'kurta', 'trousers', 'shorts', 'skirt', 'sneaker', //
+          'slacks', 'sandal', 'flat', 'loafer', 'pump', 'arch',
           ])
             '${f.prefix}$w',
         ],
@@ -709,7 +710,7 @@ void main() {
     final tee = _piece('White T-shirt', 'T-shirt - Casual'), oxford = _piece('Blue Oxford Shirt', 'Top - Formal');
     final jeans = _piece('Blue Jeans', 'Pants - Casual'), shorts = _piece('Stone Shorts', 'Pants - Casual');
     final denim = _piece('Denim Jacket', 'Outerwear - Casual'), coat = _piece('Camel Coat', 'Outerwear - Formal');
-    final boots = _piece('Leather Boots', 'Shoes - Casual'), heels = _piece('Black Heels', 'Shoes - Formal');
+    final boots = _piece('Leather Boots', 'Shoes - Casual');
     final sneakers = _piece('White Sneakers', 'Shoes - Casual');
 
     List<String> layers(WidgetTester tester) {
@@ -726,7 +727,7 @@ void main() {
     test('leaves out what it has no pictures of', () {
       expect(
         DressedModel.worn([
-          heels, _piece('Leather Sandals', 'Shoes - Casual'), _piece('Black Umbrella', 'Accessory'), _piece('Silk Saree', 'Traditional'), //
+          _piece('Black Umbrella', 'Accessory'), _piece('Silk Saree', 'Traditional'), //
           _piece('Wool Scarf', 'Accessory'), _piece('Baseball Cap', 'Accessory'), {'id': 'x', 'name': null, 'category': null},
         ]),
         isEmpty,
@@ -746,7 +747,33 @@ void main() {
         ('Denim Jacket', 'on_denim'), ('Olive Puffer Jacket', 'on_jacket'), ('Quilted Jacket', 'on_jacket'),
       ]) {
         await tester.pumpWidget(_app(DressedModel(items: [_piece(name, 'Outerwear - Casual'), jeans, tee])));
-        expect(layers(tester), ['on_body', 'on_trousers', 'on_tee', kind], reason: name);
+        expect(layers(tester), ['on_body', 'on_slacks', 'on_tee', kind], reason: name);
+      }
+    });
+
+    testWidgets('stands in the kind of shoes the look has', (tester) async {
+      for (final MapEntry(key: kind, value: names) in {
+        'sneaker': ['White Sneakers', 'Leather sneakers', 'Slip-on canvas shoes', 'Waterproof walking shoes', 'Trail running shoes', 'Shoes'],
+        'sandal': ['Leather Sandals', 'Gold sandals', 'Black slides', 'Flip-flops', 'Kolhapuri chappals', 'Wedge sandals', 'Strappy flat sandals'],
+        'flat': ['Ballet flats', 'Pointed flats', 'Mary Jane flats', 'Punjabi jutti', 'Embroidered juttis', 'Mojari shoes', 'Espadrilles'],
+        'loafer': ['Black Oxford Shoes', 'Penny loafers', 'Derby shoes', 'Brogues', 'Monk-strap shoes', 'Leather Boots', 'Heeled ankle boots', 'Flat dress boots'],
+        'pump': ['Black Heels', 'Block heels', 'Heeled shoes', 'Red pumps', 'Nude stilettos', 'Slingback heels'],
+      }.entries) {
+        for (final name in names) {
+          await tester.pumpWidget(_app(DressedModel(items: [_piece(name, 'Shoes - Casual'), jeans])));
+          expect(
+            layers(tester),
+            // A heel bends the foot, and only a sneaker has trousers that open over it.
+            [if (kind == 'pump') 'on_arch', 'on_body', 'on_$kind', kind == 'sneaker' ? 'on_trousers' : 'on_slacks'],
+            reason: name,
+          );
+        }
+      }
+      await tester.pumpWidget(_app(DressedModel(items: [_piece('Brown shoes', 'Shoes - Formal')])));
+      expect(layers(tester), ['on_body', 'on_loafer']);
+      // On a shelf only a sneaker has a model: the others show their picture.
+      for (final name in ['Black Heels', 'Leather Sandals', 'Penny loafers', 'Ballet flats']) {
+        expect(GarmentModel.of(name, 'Shoes'), isNull, reason: name);
       }
     });
 
