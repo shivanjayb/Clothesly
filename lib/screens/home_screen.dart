@@ -20,6 +20,7 @@ import '../widgets/controls.dart';
 import '../widgets/garment.dart';
 import '../widgets/garment3d.dart';
 import '../widgets/hour_timeline.dart';
+import '../widgets/keeps_up.dart';
 import '../widgets/links.dart';
 import '../widgets/motion.dart';
 import '../widgets/rail.dart';
@@ -60,7 +61,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, KeepsUp {
   final _db = DatabaseService();
   final _weatherService = WeatherService();
   final _aiService = AIService();
@@ -72,7 +73,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   bool _noPlace = false;
   StyleProfile? _style;
   AboutYou _about = const AboutYou();
-  final _owned = <String>{}; // ideas added to the wardrobe just now
+  final _owned = <String>{}; // what the wardrobe holds, by type and name
   String? _addError;
   RecommendationResult? _recommendation;
   String? _outfitError;
@@ -110,6 +111,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  @override
+  void loadAgain() => _loadAll();
+
   Future<void> _loadAll({bool refresh = false}) async {
     setState(() {
       _weatherError = null;
@@ -131,6 +135,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _hour = 0;
       });
       WindowWeather.show(weather.condition);
+      keepUp(weather);
       _decide = true;
       await _recommend();
     } catch (e) {
@@ -228,7 +233,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _onlyOutfit = shuffle == null;
         _loadingRecommend = false;
         if (!_onlyOutfit) {
-          _saved = null;
+          if (SavedLook.wearing(result.items) != SavedLook.wearing(_recommendation?.items ?? const [])) _saved = null;
           _saveError = null;
           _show = null;
           _front = 0;
@@ -236,6 +241,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _recommendation = result;
       });
       _turn.turnTo(0);
+      _findKept(result).ignore();
     } catch (_) {
       if (!mounted || id != _request) return;
       setState(() {
@@ -245,6 +251,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             : "Couldn't load your wardrobe. Check your connection.";
       });
     }
+  }
+
+  /// Marks what was kept before, so the heart and "I own this" can't keep it twice.
+  Future<void> _findKept(RecommendationResult outfit) async {
+    final wearing = SavedLook.wearing(outfit.items);
+    final (looks, clothes) = await (_db.getLooks(), _db.getClothes()).wait;
+    if (!mounted || !identical(_recommendation, outfit)) return;
+    setState(() {
+      _owned.addAll(clothes.map((p) => SavedLook.wearing([p])));
+      if (!_saving) _saved ??= looks.where((l) => SavedLook.wearing(l.pieces) == wearing).firstOrNull;
+    });
   }
 
   void _showHour(int hour) {
@@ -279,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   /// Adds a suggested piece the person already has to their wardrobe.
   Future<void> _own(Map<String, dynamic> idea) async {
-    final id = idea['id'] as String;
+    final id = SavedLook.wearing([idea]);
     if (_owned.contains(id)) return;
     setState(() {
       _owned.add(id);
@@ -633,7 +650,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final item = items[front];
     final name = '${item['name']}';
     final idea = '${item['id']}'.startsWith('idea-'); // the rest is theirs already
-    final owned = _owned.contains(item['id']);
+    final owned = _owned.contains(SavedLook.wearing([item]));
     final width = MediaQuery.sizeOf(context).width;
     final piece = min(width * 0.66, 300.0);
 

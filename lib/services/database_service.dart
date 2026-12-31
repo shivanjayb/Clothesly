@@ -468,6 +468,9 @@ class SavedLook {
         createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
       );
 
+  /// What is worn, in words: a look or a piece met again says it is kept already.
+  static String wearing(Iterable<Map<String, dynamic>> pieces) => pieces.map((p) => '${Catalog.typeOf(p)} ${p['name']}').join(', ');
+
   static Map<String, dynamic> copyOf(Map<String, dynamic> piece) => {
         for (final key in const ['id', 'name', 'category', 'image_url', 'image_credit', 'image_source']) key: piece[key],
       };

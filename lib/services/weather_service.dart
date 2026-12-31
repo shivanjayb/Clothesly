@@ -99,8 +99,17 @@ class WeatherData {
 
 DateTime _clock(Duration? ahead) => ahead == null ? DateTime.now() : DateTime.now().toUtc().add(ahead);
 
+/// The day and the three hours that a forecast counts as now.
+(int, int) _slot(Duration? ahead) => switch (_clock(ahead)) { final now => (now.day, now.hour ~/ 3) };
+
 class WeatherService {
-  static ({String key, DateTime at, WeatherData weather})? _latest;
+  static ({String key, DateTime at, (int, int) slot, WeatherData weather})? _latest;
+
+  /// Whether the last forecast is worth fetching again.
+  static bool get isOld => switch (_latest) {
+        null => true,
+        final l => DateTime.now().difference(l.at).inMinutes >= 10 || l.slot != _slot(l.weather.ahead),
+      };
   static int _forgotten = 0; // an answer asked for before that isn't kept
 
   /// Weather where the phone is, or in the person's saved city when location
@@ -128,9 +137,7 @@ class WeatherService {
             ? city
             : saved!.key; // no position just now, so where the phone was last
     final latest = _latest;
-    if (!refresh && latest != null && latest.key == key && DateTime.now().difference(latest.at).inMinutes < 10) {
-      return latest.weather;
-    }
+    if (!refresh && latest != null && latest.key == key && !isOld) return latest.weather;
     // The map service knows city and state names better than weather stations.
     final place = here != null
         ? await placeAt(here.lat, here.lon).then<Place?>((p) => p, onError: (_) => null)
@@ -142,7 +149,7 @@ class WeatherService {
       final weather = await _fresh(data, key, place);
       final now = DateTime.now();
       if (forgotten == _forgotten) {
-        _latest = (key: key, at: now, weather: weather);
+        _latest = (key: key, at: now, slot: _slot(weather.ahead), weather: weather);
         _Saved(key, now, place, data).write().ignore();
       }
       return weather;

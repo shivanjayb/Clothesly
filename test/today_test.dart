@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:shivanjay/main.dart';
+import 'package:shivanjay/screens/forecast_screen.dart';
 import 'package:shivanjay/screens/home_screen.dart';
 import 'package:shivanjay/services/database_service.dart';
 import 'package:shivanjay/services/local_store.dart';
@@ -15,6 +16,7 @@ import 'package:shivanjay/services/outfit_photos.dart';
 import 'package:shivanjay/services/weather_service.dart';
 import 'package:shivanjay/theme/app_theme.dart';
 import 'package:shivanjay/widgets/controls.dart';
+import 'package:shivanjay/widgets/ui.dart';
 
 import 'fake_account.dart';
 import 'saved_forecast_test.dart' show forecastAnswer;
@@ -110,6 +112,69 @@ void main() {
       expect(ideas(tester), isTrue);
       await end(tester);
     }, net));
+  });
+
+  group('what was kept before', () {
+    IconCircleButton heart(WidgetTester tester) => tester.widget(find.byWidgetPredicate(
+        (w) => w is IconCircleButton && w.semanticLabel.contains('look'), skipOffstage: false));
+    AppButton own(WidgetTester tester) => tester.widget(find.byWidgetPredicate(
+        (w) => w is AppButton && const ['I own this', 'In your wardrobe'].contains(w.label), skipOffstage: false));
+
+    testWidgets('still has its heart after another tab', (tester) => http.runWithClient(() async {
+      await add([('Grey Tee', 'T-shirt - Casual'), ('Navy Jeans', 'Pants - Casual')]);
+      await today(tester);
+      heart(tester).onPressed!();
+      await wait(tester);
+      await today(tester);
+      expect(heart(tester).semanticLabel, 'Remove from saved looks', reason: 'a second tap would keep the same look twice');
+      heart(tester).onPressed!();
+      await wait(tester);
+      expect(heart(tester).semanticLabel, 'Save this look');
+      expect(await DatabaseService().getLooks(), isEmpty);
+      await end(tester);
+    }, net));
+
+    testWidgets('is not offered to the wardrobe again', (tester) => http.runWithClient(() async {
+      await today(tester);
+      expect(own(tester).label, 'I own this');
+      own(tester).onPressed!();
+      await wait(tester);
+      await today(tester);
+      expect(own(tester).label, 'In your wardrobe');
+      expect(await DatabaseService().getClothes(), hasLength(1));
+      await end(tester);
+    }, net));
+  });
+
+  group('a screen left open', () {
+    var degrees = 18;
+    http.Client changing() => MockClient((r) async => http.Response(r.url.host == 'wttr.in' ? forecastAnswer(now: degrees) : '{}', 200));
+
+    for (final (name, screen) in [('Today', HomeScreen(onNavTap: (_) {})), ('Forecast', ForecastScreen(onNavTap: (_) {}))]) {
+      testWidgets('$name shows the weather of the morning after', (tester) => http.runWithClient(() async {
+        degrees = 18;
+        await tester.pumpWidget(MaterialApp(theme: AppTheme.theme, home: Scaffold(body: screen)));
+        await wait(tester);
+        expect(find.text('18°'), findsWidgets);
+        for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        degrees = 7;
+        await WeatherService.forget(); // as if hours had passed
+        for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await wait(tester);
+        expect(find.text('18°'), findsNothing);
+        expect(find.text('7°'), findsWidgets);
+        degrees = 25;
+        await WeatherService.forget();
+        await tester.pump(const Duration(hours: 3)); // never closed, and the next hours begin
+        await wait(tester);
+        expect(find.text('25°'), findsWidgets);
+        await end(tester);
+      }, changing));
+    }
   });
 
   testWidgets('a photo Android brought back shows on Today once it is saved', (tester) => http.runWithClient(() async {
