@@ -542,7 +542,7 @@ class _AboutYouScreenState extends State<AboutYouScreen> {
       explicitChildNodes: true,
       child: Wrap(
         spacing: Space.sm,
-        runSpacing: Space.sm,
+        runSpacing: Space.xs,
         children: [
           for (final o in options)
             ChoicePill(

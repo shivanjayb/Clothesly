@@ -492,7 +492,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final low = media.size.height - media.padding.vertical - 2 * Space.md;
     final model = wide ? max(150.0, low) : (room * 0.74).clamp(300.0, 520.0);
     // On a short screen the wall has room for the weather, and the pieces go under it.
-    final short = wide || model + Space.lg < media.textScaler.scale(214) + max(3, items.length) * (media.size.width < 360 ? 60 : 44);
+    final short = wide || model + Space.lg < media.textScaler.scale(214) + max(3, items.length) * (media.size.width < 360 ? 60 : 48);
     final conditions = weather == null ? null : _Conditions(weather: weather, hour: _hour, celsius: _celsius, wide: wide);
     final pieces = _WearList(items: items, loading: _loadingRecommend, onTap: _showPiece);
     Widget words({required bool above, required bool below}) => Column(
@@ -508,25 +508,25 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return Column(
       children: [
         RoomStage(
-          height: media.padding.top + Space.md + (wide ? 0 : 44 + Space.sm) + model + Space.lg + Space.lg,
+          height: media.padding.top + Space.md + (wide ? 0 : 48 + Space.xs) + model + Space.lg + Space.lg,
           child: Padding(
             padding: EdgeInsets.fromLTRB(Space.gutter, media.padding.top + Space.md, Space.gutter, Space.lg),
             child: wide ? LayoutBuilder(
               builder: (context, box) {
-                final width = max(232.0, box.maxWidth * 0.4), right = 44 + Space.md; // clear of the plus button
+                final width = max(232.0, box.maxWidth * 0.4), right = 48 + Space.sm; // clear of the plus button
                 return Stack(
                   children: [
                     Positioned(right: right, top: 0, height: model, width: width, child: dressed),
                     _TopRow(onAdd: _addPiece),
                     if (!large)
-                      Positioned(left: 0, right: right + width, top: 44 + Space.sm, child: words(above: true, below: false)),
+                      Positioned(left: 0, right: right + width, top: 48 + Space.xs, child: words(above: true, below: false)),
                   ],
                 );
               },
             ) : Column(
               children: [
                 _TopRow(onAdd: _addPiece),
-                const SizedBox(height: Space.sm),
+                const SizedBox(height: Space.xs),
                 Expanded(
                   child: large
                       ? dressed
@@ -717,7 +717,7 @@ class _TopRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 44,
+        height: 48,
         child: Row(
           children: [
             Expanded(
@@ -750,7 +750,7 @@ class _Conditions extends StatelessWidget {
     String temp(double c) => formatTemp(c, useCelsius: celsius);
 
     final now = [
-      Text(_dateLine(DateTime.now()), style: AppText.footnote(color: AppColors.accent, weight: FontWeight.w700)),
+      Text(_dateLine(DateTime.now()), style: AppText.footnote(weight: FontWeight.w700)), // orange can't be read here on a dark day
       FittedBox(
         fit: BoxFit.scaleDown,
         child: CountTo(at.temp, from: at.temp - 9, format: temp, style: AppText.hero(size: 76)),
@@ -764,6 +764,12 @@ class _Conditions extends StatelessWidget {
             ? 'Forecast for ${at.time}'
             : [
                 if (today != null) 'H ${temp(today.maxTemp)}  L ${temp(today.minTemp)}',
+                '${weather.falling.name} ${weather.falling.chance}%',
+              ].join('\n'),
+        semanticsLabel: hour > 0
+            ? null
+            : [
+                if (today != null) 'High ${temp(today.maxTemp)}, low ${temp(today.minTemp)}',
                 '${weather.falling.name} ${weather.falling.chance}%',
               ].join('\n'),
         style: AppText.subhead(),
@@ -818,7 +824,7 @@ class _WearList extends StatelessWidget {
                 onTap: () => onTap(i),
                 semanticLabel: '${item['name']}. See why it was picked',
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44),
+                  constraints: const BoxConstraints(minHeight: 48),
                   child: Row(
                     children: [
                       Container(
@@ -858,54 +864,43 @@ class _Model extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final worn = LookPicture.onModel(items) ? DressedModel.worn(items) : items;
-    return Semantics(
+    return Turnable(
+      turn: turn,
       label: worn.isEmpty
           ? 'A plain model'
           : LookPicture.onModel(items)
               ? 'A model wearing ${worn.map((e) => e['name']).join(', ')}'
               : 'The outfit: ${items.map((e) => e['name']).join(', ')}',
-      image: true,
-      increasedValue: worn.isEmpty ? null : 'Turned right',
-      decreasedValue: worn.isEmpty ? null : 'Turned left',
-      value: worn.isEmpty ? null : 'Facing you',
-      onIncrease: worn.isEmpty ? null : () => turn.turnTo(turn.value + pi / 2),
-      onDecrease: worn.isEmpty ? null : () => turn.turnTo(turn.value - pi / 2),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onHorizontalDragUpdate: (d) => turn.drag(d.delta.dx),
-        onHorizontalDragEnd: (d) => turn.fling(d.primaryVelocity ?? 0),
-        // The buttons take what they need, so large text stays clear of the shoes.
-        child: Column(
-          children: [
-            Expanded(
-              // The old outfit stays under the new one while it appears, so the
-              // model itself never fades.
-              child: AnimatedSwitcher(
-                duration: Motion.of(context, Motion.entrance),
-                switchInCurve: Motion.out,
-                switchOutCurve: const Interval(0, 0.01),
-                layoutBuilder: (now, before) => Stack(fit: StackFit.expand, children: [...before, ?now]),
-                child: LookPicture(
-                  key: ValueKey(items.map((e) => e['id']).join()),
-                  items: items,
-                  turn: turn,
-                ),
+      // The buttons take what they need, so large text stays clear of the shoes.
+      child: Column(
+        children: [
+          Expanded(
+            // The old outfit stays under the new one while it appears, so the
+            // model itself never fades.
+            child: AnimatedSwitcher(
+              duration: Motion.of(context, Motion.entrance),
+              switchInCurve: Motion.out,
+              switchOutCurve: const Interval(0, 0.01),
+              layoutBuilder: (now, before) => Stack(fit: StackFit.expand, children: [...before, ?now]),
+              child: LookPicture(
+                key: ValueKey(items.map((e) => e['id']).join()),
+                items: items,
+                turn: turn,
               ),
             ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (worn.isNotEmpty)
-                  const Flexible(
-                    child: ExcludeSemantics(child: HintPill('Drag to turn', icon: CupertinoIcons.arrow_2_circlepath)),
-                  ),
-                const SizedBox(width: Space.sm),
-                IconCircleButton(icon: CupertinoIcons.person, semanticLabel: 'Change your model', onPressed: onEdit),
-              ],
-            ),
-          ],
-        ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (worn.isNotEmpty)
+                const Flexible(
+                  child: ExcludeSemantics(child: HintPill('Drag to turn', icon: CupertinoIcons.arrow_2_circlepath)),
+                ),
+              const SizedBox(width: Space.sm),
+              IconCircleButton(icon: CupertinoIcons.person, semanticLabel: 'Change your model', onPressed: onEdit),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1061,10 +1056,7 @@ class _DaysCard extends StatelessWidget {
                 excludeSemantics: true,
                 child: Column(
                   children: [
-                    Text(d.day,
-                        style: AppText.footnote(weight: FontWeight.w600),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis),
+                    FittedBox(fit: BoxFit.scaleDown, child: Text(d.day, style: AppText.footnote(weight: FontWeight.w600))),
                     const SizedBox(height: Space.sm),
                     Icon(weatherIcon(d.condition), size: 26, color: AppColors.ink),
                     const SizedBox(height: Space.sm),

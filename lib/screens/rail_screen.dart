@@ -79,7 +79,7 @@ class _RailScreenState extends State<RailScreen> {
   Widget _hint(Map<String, dynamic> front) => AnimatedSwitcher(
         duration: Motion.of(context, Motion.quick),
         child: GarmentModel.of('${front['name'] ?? ''}', widget.type) != null
-            ? const HintPill('Pull a piece to turn it 360°', key: ValueKey(true), icon: CupertinoIcons.arrow_2_circlepath)
+            ? const ExcludeSemantics(key: ValueKey(true), child: HintPill('Pull a piece to turn it 360°', icon: CupertinoIcons.arrow_2_circlepath))
             : const HintPill('Tap a piece to see it', key: ValueKey(false)),
       );
 

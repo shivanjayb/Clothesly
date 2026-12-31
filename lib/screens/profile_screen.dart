@@ -356,7 +356,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(displayName, style: AppText.title2(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                          Text(displayName, style: AppText.title2()),
                           const SizedBox(height: Space.xxs),
                           Text(user?.email ?? 'Not signed in. Everything is kept on this phone.',
                               style: AppText.subhead()),

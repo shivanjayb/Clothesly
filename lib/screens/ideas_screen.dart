@@ -22,7 +22,7 @@ import '../widgets/motion.dart';
 import '../widgets/rail.dart';
 import '../widgets/showroom.dart';
 import '../widgets/ui.dart';
-import 'piece_screen.dart' show BackOnTop;
+import 'piece_screen.dart' show BackOnTop, cardsAcross;
 
 typedef _Pieces = List<Map<String, dynamic>>;
 
@@ -266,7 +266,7 @@ class _IdeasScreenState extends State<IdeasScreen> {
 
   Widget _grid(int count, Widget Function(BuildContext, int) card) => SliverLayoutBuilder(
         builder: (context, box) {
-          final across = (box.crossAxisExtent / 220).floor().clamp(2, 3);
+          final across = cardsAcross(context, box.crossAxisExtent);
           final width = (box.crossAxisExtent - 2 * Space.gutter - (across - 1) * Space.md) / across;
           return SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
@@ -275,7 +275,7 @@ class _IdeasScreenState extends State<IdeasScreen> {
                 crossAxisCount: across,
                 mainAxisSpacing: Space.md,
                 crossAxisSpacing: Space.md,
-                mainAxisExtent: width * 1.3 + MediaQuery.textScalerOf(context).scale(62) + Space.xxl,
+                mainAxisExtent: width * (across == 1 ? 0.9 : 1.3) + MediaQuery.textScalerOf(context).scale(62) + Space.xxl,
               ),
               itemCount: count,
               itemBuilder: card,
@@ -493,21 +493,15 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Semantics(
-            image: true,
+          Turnable(
             label: onModel ? 'A model wearing $names' : 'The pieces of this look: $names',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              excludeFromSemantics: true,
-              onHorizontalDragUpdate: (d) => _turn.drag(d.delta.dx),
-              onHorizontalDragEnd: (d) => _turn.fling(d.primaryVelocity ?? 0),
-              child: SizedBox(
-                height: (size.height * 0.42).clamp(220.0, 460.0),
-                width: double.infinity,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.xxl),
-                  child: LookPicture(items: pieces, turn: _turn),
-                ),
+            turn: _turn,
+            child: SizedBox(
+              height: (size.height * 0.42).clamp(220.0, 460.0),
+              width: double.infinity,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.xxl),
+                child: LookPicture(items: pieces, turn: _turn),
               ),
             ),
           ),

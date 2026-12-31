@@ -145,7 +145,7 @@ class _LooksScreenState extends State<LooksScreen> {
 
   Widget _grid(int count, Widget Function(BuildContext, int) card) => SliverLayoutBuilder(
         builder: (context, box) {
-          final across = (box.crossAxisExtent / 220).floor().clamp(2, 3);
+          final across = cardsAcross(context, box.crossAxisExtent);
           final width = (box.crossAxisExtent - 2 * Space.gutter - (across - 1) * Space.md) / across;
           return SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
@@ -154,7 +154,7 @@ class _LooksScreenState extends State<LooksScreen> {
                 crossAxisCount: across,
                 mainAxisSpacing: Space.md,
                 crossAxisSpacing: Space.md,
-                mainAxisExtent: width * 1.3 + MediaQuery.textScalerOf(context).scale(62) + Space.xxl,
+                mainAxisExtent: width * (across == 1 ? 0.9 : 1.3) + MediaQuery.textScalerOf(context).scale(62) + Space.xxl,
               ),
               itemCount: count,
               itemBuilder: card,
@@ -206,7 +206,7 @@ class _LookCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(look.name,
-                        style: AppText.callout(weight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        style: AppText.callout(weight: FontWeight.w700), maxLines: 2, overflow: TextOverflow.ellipsis),
                     Text(lookDetails(look), style: AppText.footnote(), maxLines: 2, overflow: TextOverflow.ellipsis),
                   ],
                 ),
@@ -244,7 +244,9 @@ class _LookSheetState extends State<_LookSheet> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final look = widget.look;
-    final turns = !LookPicture.onModel(look.pieces) || DressedModel.worn(look.pieces).isNotEmpty;
+    final onModel = LookPicture.onModel(look.pieces), worn = onModel ? DressedModel.worn(look.pieces) : look.pieces;
+    final turns = !onModel || worn.isNotEmpty;
+    final names = worn.map((e) => e['name']).join(', ');
     Widget inset(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: Space.xxl), child: child);
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(vertical: Space.xl),
@@ -252,23 +254,18 @@ class _LookSheetState extends State<_LookSheet> with TickerProviderStateMixin {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Semantics(
-            image: true,
-            label: 'The look on a model',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragUpdate: turns ? (d) => _turn.drag(d.delta.dx) : null,
-              onHorizontalDragEnd: turns ? (d) => _turn.fling(d.primaryVelocity ?? 0) : null,
-              child: SizedBox(
-                height: (MediaQuery.sizeOf(context).height * 0.42).clamp(220.0, 460.0),
-                width: double.infinity,
-                child: LookPicture(items: look.pieces, turn: _turn),
-              ),
+          Turnable(
+            label: !onModel ? 'The pieces of this look: $names' : turns ? 'A model wearing $names' : 'A plain model',
+            turn: turns ? _turn : null,
+            child: SizedBox(
+              height: (MediaQuery.sizeOf(context).height * 0.42).clamp(220.0, 460.0),
+              width: double.infinity,
+              child: LookPicture(items: look.pieces, turn: _turn),
             ),
           ),
           if (turns) ...[
             const SizedBox(height: Space.md),
-            const Center(child: HintPill('Drag to turn', icon: CupertinoIcons.arrow_2_circlepath)),
+            const Center(child: ExcludeSemantics(child: HintPill('Drag to turn', icon: CupertinoIcons.arrow_2_circlepath))),
           ],
           const SizedBox(height: Space.xxl),
           inset(Heading(look.name, eyebrow: 'Saved look', text: lookDetails(look))),

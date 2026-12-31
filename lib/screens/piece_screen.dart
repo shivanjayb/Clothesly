@@ -295,7 +295,7 @@ class PageBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(Space.gutter, MediaQuery.paddingOf(context).top + Space.md, Space.gutter, 0),
+        padding: EdgeInsets.fromLTRB(Space.gutter - 2, MediaQuery.paddingOf(context).top + Space.md - 2, Space.gutter - 2, 0),
         child: Row(
           children: [
             leading ?? const _BackButton(),
@@ -307,7 +307,8 @@ class PageBar extends StatelessWidget {
                     if (title != null)
                       Semantics(
                         header: true,
-                        child: Text(title!, style: AppText.title3(), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        namesRoute: true,
+                        child: Text(title!, style: AppText.title3(), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
                       ),
                     if (subtitle != null)
                       Text(subtitle!, style: AppText.footnote(), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -315,7 +316,7 @@ class PageBar extends StatelessWidget {
                 ),
               ),
             ),
-            trailing ?? const SizedBox(width: 44),
+            trailing ?? const SizedBox(width: 48),
           ],
         ),
       );
@@ -334,8 +335,8 @@ class BackOnTop extends StatelessWidget {
         children: [
           Positioned.fill(child: child),
           Positioned(
-            left: Space.gutter,
-            top: MediaQuery.paddingOf(context).top + Space.md,
+            left: Space.gutter - 2,
+            top: MediaQuery.paddingOf(context).top + Space.md - 2,
             child: const _BackButton(),
           ),
         ],
@@ -353,6 +354,11 @@ class _BackButton extends StatelessWidget {
       );
 }
 
+/// How many picture cards go side by side. With large text a card needs the whole
+/// width, or its name is cut off.
+int cardsAcross(BuildContext context, double width) =>
+    MediaQuery.textScalerOf(context).scale(10) > 14 ? 1 : (width / 220).floor().clamp(2, 3);
+
 /// Height of a picture card [width] wide, with room for its words.
 double pieceCardHeight(BuildContext context, double width) =>
     width * 1.08 + MediaQuery.textScalerOf(context).scale(40) + Space.xxl;
@@ -364,35 +370,36 @@ class PieceStrip extends StatelessWidget {
   final double inset;
   const PieceStrip({super.key, required this.items, this.onOpen, this.inset = Space.xxl});
 
-  static const double _width = 128;
-
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        clipBehavior: Clip.none, // the cards' shadows
-        padding: EdgeInsets.symmetric(horizontal: inset),
-        child: Row(
-          children: [
-            for (final (i, item) in items.indexed)
-              Padding(
-                padding: EdgeInsets.only(left: i == 0 ? 0 : Space.md),
-                child: SizedBox(
-                  width: _width,
-                  height: pieceCardHeight(context, _width),
-                  child: onOpen == null
-                      ? GarmentCard(item: item, compact: true)
-                      : Pressable(
-                          onTap: () => onOpen!(item),
-                          semanticLabel: '${item['name']}, ${kindOf(item)}',
-                          focusRadius: BorderRadius.circular(Radii.lg),
-                          child: GarmentCard(item: item, compact: true),
-                        ),
-                ),
+  Widget build(BuildContext context) {
+    final width = MediaQuery.textScalerOf(context).scale(10) > 14 ? 184.0 : 128.0;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      clipBehavior: Clip.none, // the cards' shadows
+      padding: EdgeInsets.symmetric(horizontal: inset),
+      child: Row(
+        children: [
+          for (final (i, item) in items.indexed)
+            Padding(
+              padding: EdgeInsets.only(left: i == 0 ? 0 : Space.md),
+              child: SizedBox(
+                width: width,
+                height: pieceCardHeight(context, width),
+                child: onOpen == null
+                    ? GarmentCard(item: item, compact: true)
+                    : Pressable(
+                        onTap: () => onOpen!(item),
+                        semanticLabel: '${item['name']}, ${kindOf(item)}',
+                        focusRadius: BorderRadius.circular(Radii.lg),
+                        child: GarmentCard(item: item, compact: true),
+                      ),
               ),
-          ],
-        ),
-      );
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Opens a piece's page. The room stays while the garment comes closer.
@@ -533,6 +540,7 @@ class _PieceScreenState extends State<PieceScreen> with TickerProviderStateMixin
           label: name,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true, // the buttons beside it turn it
             onHorizontalDragUpdate: turns ? (d) => _turn.drag(d.delta.dx) : null,
             onHorizontalDragEnd: turns ? (d) => _turn.fling(d.primaryVelocity ?? 0) : null,
             child: AnimatedSwitcher(
@@ -581,7 +589,7 @@ class _PieceScreenState extends State<PieceScreen> with TickerProviderStateMixin
       child: Column(
         children: [
           if (_model != null && !_photo) ...[
-            const HintPill('Drag to turn', icon: CupertinoIcons.arrow_2_circlepath),
+            const ExcludeSemantics(child: HintPill('Drag to turn', icon: CupertinoIcons.arrow_2_circlepath)),
             const SizedBox(height: Space.md),
           ],
           if (_model != null && _hasPicture) ...[
@@ -595,7 +603,7 @@ class _PieceScreenState extends State<PieceScreen> with TickerProviderStateMixin
             ),
             const SizedBox(height: Space.sm),
           ],
-          Text(what, style: AppText.footnote(), textAlign: TextAlign.center),
+          Text(what, style: AppText.footnote(color: AppColors.ink), textAlign: TextAlign.center), // gray is too faint low on the wall
         ],
       ),
     );
@@ -657,7 +665,7 @@ class _PieceScreenState extends State<PieceScreen> with TickerProviderStateMixin
               onTap: _remove,
               semanticLabel: 'Remove from wardrobe',
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
+                constraints: const BoxConstraints(minHeight: 48),
                 child: Padding(
                   padding: const EdgeInsets.all(Space.md),
                   child: Text('Remove', style: AppText.callout(color: AppColors.danger, weight: FontWeight.w600)),
@@ -730,8 +738,8 @@ class SideSwitch extends StatelessWidget {
                     child: AnimatedContainer(
                       duration: Motion.of(context, Motion.quick),
                       curve: Motion.out,
-                      width: 44,
-                      height: 44,
+                      width: 48,
+                      height: 48,
                       decoration: BoxDecoration(
                         color: side[0] == turn.side ? AppColors.ink : AppColors.ink.withValues(alpha: 0),
                         shape: BoxShape.circle,
@@ -929,7 +937,7 @@ class _PieceSheetState extends State<_PieceSheet> {
                       }),
               semanticLabel: 'Remove photo',
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
+                constraints: const BoxConstraints(minHeight: 48),
                 child: Padding(
                   padding: const EdgeInsets.all(Space.md),
                   child: Text('Remove photo', style: AppText.callout(color: AppColors.inkSecondary, weight: FontWeight.w600)),
@@ -1004,7 +1012,7 @@ class _PieceSheetState extends State<_PieceSheet> {
           container: true,
           child: Wrap(
             spacing: Space.sm,
-            runSpacing: Space.sm,
+            runSpacing: Space.xs,
             children: [
               for (final o in options)
                 ChoicePill(label: o, selected: o == value, onTap: () => setState(() => onChanged(o))),

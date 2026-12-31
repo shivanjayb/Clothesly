@@ -547,8 +547,9 @@ class TurnController extends ValueNotifier<double> {
   }
 
   /// 'F', 'S' or 'B': the side showing now.
-  String get side {
-    final c = cos(value);
+  String get side => sideAt(value);
+  static String sideAt(double angle) {
+    final c = cos(angle);
     return c > 0.7 ? 'F' : (c < -0.7 ? 'B' : 'S');
   }
 
@@ -560,6 +561,47 @@ class TurnController extends ValueNotifier<double> {
 }
 
 // ─── Widgets ──────────────────────────────────────────────────────────────────
+
+/// A picture to drag round. Without a finger to drag, a screen reader turns it
+/// a quarter at a time and says which side shows. Null [turn]: it stays put.
+class Turnable extends StatelessWidget {
+  final String label;
+  final TurnController? turn;
+  final Widget child;
+  const Turnable({super.key, required this.label, required this.turn, required this.child});
+
+  static String _seen(double angle) => switch (TurnController.sideAt(angle)) {
+        'F' => 'Seen from the front',
+        'B' => 'Seen from the back',
+        _ => 'Seen from the side',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final turn = this.turn;
+    if (turn == null) return Semantics(label: label, image: true, child: child);
+    return ValueListenableBuilder(
+      valueListenable: turn,
+      builder: (_, angle, child) => Semantics(
+        label: label,
+        image: true,
+        value: _seen(angle),
+        increasedValue: _seen(angle + pi / 2),
+        decreasedValue: _seen(angle - pi / 2),
+        onIncrease: () => turn.turnTo(turn.value + pi / 2),
+        onDecrease: () => turn.turnTo(turn.value - pi / 2),
+        child: child,
+      ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onHorizontalDragUpdate: (d) => turn.drag(d.delta.dx),
+        onHorizontalDragEnd: (d) => turn.fling(d.primaryVelocity ?? 0),
+        child: child,
+      ),
+    );
+  }
+}
 
 /// A piece hanging on its hanger, in its own colour. It is sized to fit its
 /// box, with the hook [hook] below the top, where a rail goes. A piece there is

@@ -157,7 +157,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         onWalk: _walkTo,
         onOpen: _openRail,
         bar: PageBar(
-          leading: const SizedBox(width: 44),
+          leading: const SizedBox(width: 48),
           title: 'Wardrobe',
           subtitle: _closet.loading || _closet.loadError != null ? ' ' : '${_closet.pieces.length} ${_closet.pieces.length == 1 ? 'piece' : 'pieces'}',
           trailing: IconCircleButton(
@@ -291,7 +291,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 
   Widget _cards(int count, Widget Function(BuildContext, int) card) => SliverLayoutBuilder(
         builder: (context, box) {
-          final across = (box.crossAxisExtent / 220).floor().clamp(2, 3);
+          final across = cardsAcross(context, box.crossAxisExtent);
           final width = (box.crossAxisExtent - 2 * Space.gutter - (across - 1) * Space.md) / across;
           return SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
@@ -325,7 +325,7 @@ class _PieceCard extends StatelessWidget {
             focusRadius: BorderRadius.circular(Radii.lg),
             child: GarmentCard(item: item),
           ),
-          Positioned(top: Space.md, right: Space.md, child: HeartButton(closet: closet, item: item)),
+          Positioned(top: Space.md - 2, right: Space.md - 2, child: HeartButton(closet: closet, item: item)),
         ],
       );
 }

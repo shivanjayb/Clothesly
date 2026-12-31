@@ -282,7 +282,7 @@ class _YourModelScreenState extends State<YourModelScreen> with SingleTickerProv
                       children: [
                         Wrap(
                           spacing: Space.sm,
-                          runSpacing: Space.sm,
+                          runSpacing: Space.xs,
                           children: [
                             for (final h in model.figure.hair)
                               ChoicePill(label: h.label, selected: h == model.wornHair, onTap: () => setState(() => _hair = h)),
@@ -315,23 +315,12 @@ class _YourModelScreenState extends State<YourModelScreen> with SingleTickerProv
           Positioned.fill(
             top: bar,
             bottom: Space.xl,
-            child: Semantics(
+            child: Turnable(
               label: 'Your model: ${model.figure.label.toLowerCase()}'
                   '${model.shape == null ? '' : ', ${model.shape!.label.toLowerCase()} shape'}',
-              image: true,
-              value: 'Facing you',
-              increasedValue: 'Turned right',
-              decreasedValue: 'Turned left',
-              onIncrease: () => _turn.turnTo(_turn.value + 1.5708),
-              onDecrease: () => _turn.turnTo(_turn.value - 1.5708),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                excludeFromSemantics: true,
-                onHorizontalDragUpdate: (d) => _turn.drag(d.delta.dx),
-                onHorizontalDragEnd: (d) => _turn.fling(d.primaryVelocity ?? 0),
-                child: Reveal(
-                  child: DressedModel(items: _dressed ? widget.items ?? _plain : const [], who: model, turn: _turn),
-                ),
+              turn: _turn,
+              child: Reveal(
+                child: DressedModel(items: _dressed ? widget.items ?? _plain : const [], who: model, turn: _turn),
               ),
             ),
           ),

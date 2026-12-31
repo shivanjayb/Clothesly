@@ -336,7 +336,7 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
             explicitChildNodes: true,
             child: Wrap(
               spacing: Space.sm,
-              runSpacing: Space.sm,
+              runSpacing: Space.xs,
               children: [
                 for (final o in options)
                   ChoicePill(label: name(o), selected: o == value, onTap: () => setState(() => set(o))),

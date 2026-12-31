@@ -20,7 +20,7 @@ class TextLink extends StatelessWidget {
         semanticLabel: semanticLabel ?? text,
         focusRadius: BorderRadius.circular(Radii.pill),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 44),
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
           child: Center(
             widthFactor: 1,
             heightFactor: 1,
@@ -44,7 +44,7 @@ class CreditLink extends StatelessWidget {
         onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
         semanticLabel: '$text. Opens a web page',
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minHeight: 48),
           child: Align(
             alignment: Alignment.centerLeft,
             widthFactor: 1,
