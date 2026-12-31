@@ -334,7 +334,7 @@ class _WearTips extends StatelessWidget {
         for (final (i, d) in weather.daily.indexed)
           () {
             // The rain chance covers today only.
-            final tip = wearTip(d, rainChance: i == 0 ? weather.rainChance : 0, snowChance: i == 0 ? weather.snowChance : 0);
+            final tip = i == 0 ? wearTipToday(weather) : wearTip(d);
             return ListRow(
               leading: ExcludeSemantics(child: IconTile(tip.icon, color: tip.color)),
               title: '${d.day} · up to ${formatTemp(d.maxTemp, useCelsius: celsius)}',

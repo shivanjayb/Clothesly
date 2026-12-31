@@ -586,7 +586,7 @@ class Stylist {
     }
 
     // Whatever else the air asks for.
-    if (rainy) {
+    if (rainy && (weather.windKmh ?? 0) < kTooWindy) {
       final chance = weather.rainChance.round();
       extra('Accessory', 'Black umbrella', chance > 0 ? 'The chance of rain reaches $chance% today.' : 'It’s raining right now.');
     }

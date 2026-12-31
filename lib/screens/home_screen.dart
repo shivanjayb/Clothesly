@@ -641,7 +641,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xxxl + Space.sm, Space.gutter, Space.lg),
-          child: Heading('Piece by piece', eyebrow: '${items.length} pieces', centered: true, style: AppText.title2()),
+          child: Heading('Piece by piece', eyebrow: items.length == 1 ? '1 piece' : '${items.length} pieces', centered: true, style: AppText.title2()),
         ),
         Rail(
           lineKey: '${_TodayMemory.occasion}/${_TodayMemory.shuffle}/${items.map((e) => e['id']).join()}',
@@ -750,7 +750,7 @@ class _Conditions extends StatelessWidget {
     String temp(double c) => formatTemp(c, useCelsius: celsius);
 
     final now = [
-      Text(_dateLine(DateTime.now()), style: AppText.footnote(color: AppColors.accent, weight: FontWeight.w700)),
+      Text(_dateLine(weather.today), style: AppText.footnote(color: AppColors.accent, weight: FontWeight.w700)),
       FittedBox(
         fit: BoxFit.scaleDown,
         child: CountTo(at.temp, from: at.temp - 9, format: temp, style: AppText.hero(size: 76)),

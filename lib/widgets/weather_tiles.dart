@@ -65,7 +65,7 @@ Widget _humidity(double percent) => _Tile(
     );
 
 Widget _uv(double index) => _Tile(
-      title: 'UV at its peak',
+      title: 'UV today',
       value: CountTo(index, from: 0, format: (v) => '${v.round()}', style: AppText.figure()),
       note: index >= 6 ? 'Sunglasses, a hat and sunscreen' : (index >= 3 ? 'Sunscreen if you’re out long' : 'Low'),
     );
@@ -194,9 +194,9 @@ class _WindTile extends StatelessWidget {
   Widget build(BuildContext context) => _Tile(
         title: 'Wind',
         value: CountTo(
-          metric ? kmh : kmh / 1.609,
+          kmh,
           from: 0,
-          format: (v) => '${v.round()} ${metric ? 'km/h' : 'mph'}',
+          format: (v) => formatWind(v, metric: metric),
           style: AppText.figure(),
         ),
         note: kmh < 8 ? 'Barely a breeze' : (kmh < 25 ? 'Enough to open a loose jacket' : 'Hold on to your hat'),

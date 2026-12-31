@@ -882,7 +882,7 @@ void main() {
       await show(_weather(rain: 70));
       expect(find.text('70%'), findsOneWidget);
       expect(find.text('Today runs from 8° to 14°'), findsOneWidget);
-      for (final missing in ['Wind', 'Humidity', 'UV at its peak', 'Air quality index']) {
+      for (final missing in ['Wind', 'Humidity', 'UV today', 'Air quality index']) {
         expect(find.text(missing), findsNothing);
       }
       expect(find.textContaining('Open-Meteo'), findsNothing);
