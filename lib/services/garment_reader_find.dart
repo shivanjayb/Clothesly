@@ -3,11 +3,9 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
-import 'color_harmony.dart' show everydayColours;
 import 'garment_kinds.dart';
 import 'garment_reader.dart';
 import 'photo_analysis.dart' show PixelPhoto, rgbToLab;
-import 'style_rules.dart' show styleColors;
 
 /// Runs one of the bundled models: numbers in, numbers out.
 ///
@@ -17,7 +15,8 @@ import 'style_rules.dart' show styleColors;
 ///   nothing, hair, body skin, face skin, clothes, other things worn.
 /// * `pose`: 256 x 256 x RGB from 0 to 1. Out: 39 points of a body, five
 ///   numbers each, then how likely there is a body at all.
-/// * `kind`: 224 x 224 x RGB from 0 to 255. Out: one mark for each of [garmentKinds].
+/// * `kind`: 224 x 224 x RGB from 0 to 255. Out: one mark for each of
+///   [garmentKinds], then one for each of [garmentColours].
 typedef RunModel = Future<Float32List> Function(String model, Float32List input);
 
 typedef Lab = (double, double, double);
@@ -83,31 +82,27 @@ class GarmentFinder {
     return Mask(await run('touch', input), 512, 512, box);
   }
 
-  /// How likely [mask] is each kind, from 0 to 1.
+  /// How likely [mask] is each kind, from 0 to 1, then the marks of the colors.
   Future<Float64List> _kinds(Mask mask) async {
     final b = mask.bounds();
-    if (b == null) return Float64List(garmentKinds.length);
+    if (b == null) return Float64List(garmentKinds.length + garmentColours.length);
     final out = await run('kind', photo.sample(b.square(1.06), 224, mask: mask));
-    final top = out.reduce(max);
-    final p = Float64List.fromList([for (final v in out) exp(v - top)]);
-    final sum = p.reduce((a, b) => a + b);
-    for (var i = 0; i < p.length; i++) {
-      p[i] /= sum;
-    }
+    final p = Float64List.fromList(out);
+    p.setAll(0, _shares(out.take(garmentKinds.length)));
     return p;
   }
 
   /// The best kind [where] allows, and how sure that is.
   static ({GarmentKind kind, double sure}) _best(Float64List p, bool Function(GarmentKind k) where) {
     final byType = <String, double>{};
-    for (var i = 0; i < p.length; i++) {
+    for (var i = 0; i < garmentKinds.length; i++) {
       final k = garmentKinds[i];
       if (where(k)) byType[k.type] = (byType[k.type] ?? 0) + p[i];
     }
     final all = byType.values.fold(0.0, (a, b) => a + b);
     final type = byType.entries.reduce((a, b) => b.value > a.value ? b : a);
     final byName = <String, double>{};
-    for (var i = 0; i < p.length; i++) {
+    for (var i = 0; i < garmentKinds.length; i++) {
       final k = garmentKinds[i];
       if (where(k) && k.type == type.key) byName[k.name] = (byName[k.name] ?? 0) + p[i];
     }
@@ -117,7 +112,7 @@ class GarmentFinder {
 
   static double _sum(Float64List p, bool Function(GarmentKind k) where) {
     var s = 0.0;
-    for (var i = 0; i < p.length; i++) {
+    for (var i = 0; i < garmentKinds.length; i++) {
       if (where(garmentKinds[i])) s += p[i];
     }
     return s;
@@ -174,7 +169,7 @@ class GarmentFinder {
       final other = _sum(p, (k) => !k.isClothing && k.name != 'outfit');
       if (other > 0.6) continue;
       final best = _best(p, (k) => k.isClothing);
-      found.add(_Piece(fine, best.kind, best.sure * (1 - other)));
+      found.add(_Piece(fine, best.kind, best.sure * (1 - other), p));
     }
     if (found.isEmpty) return found;
     // Small and cut off by the edge of the photo: mostly rug, or the next pair of shoes.
@@ -283,7 +278,7 @@ class GarmentFinder {
       } else {
         final o = out[i];
         final better = o.sure >= p.sure ? o : p;
-        out[i] = _Piece(o.mask, better.kind, max(o.sure, p.sure), also: p.mask);
+        out[i] = _Piece(o.mask, better.kind, max(o.sure, p.sure), better.look, also: p.mask);
       }
     }
     return out;
@@ -445,7 +440,7 @@ class GarmentFinder {
     // a guess between the wrong ones is not a sure one.
     _Piece piece(Mask m, Float64List p, bool Function(GarmentKind k) where) {
       final best = _best(p, where), rest = 1 - _sum(p, (k) => k.name == 'outfit');
-      return _Piece(m, best.kind, best.sure * sqrt((_sum(p, where) / max(1e-6, rest)).clamp(0.0, 1.0)));
+      return _Piece(m, best.kind, best.sure * sqrt((_sum(p, where) / max(1e-6, rest)).clamp(0.0, 1.0)), p);
     }
 
     bool legs(GarmentKind k) => k.type == 'Pants' || k.name == 'dhoti';
@@ -459,7 +454,7 @@ class GarmentFinder {
       final odds = together / max(1e-6, split) * (draped ? max(1.0, likeness) : likeness);
       if (odds > 1) {
         one = true;
-        found.add(_Piece(all.tidy(), best.kind, best.sure * (odds / (1 + odds))));
+        found.add(_Piece(all.tidy(), best.kind, best.sure * (odds / (1 + odds)), p));
       }
     }
     if (!one) {
@@ -516,7 +511,7 @@ class GarmentFinder {
       final best = _best(p, (k) => k.type == 'Accessory' && (!onHead || const {'cap', 'beanie', 'hat', 'scarf'}.contains(k.name)));
       final real = _sum(p, (k) => k.isClothing);
       if (real < 0.4) continue;
-      found.add(_Piece(part, best.kind, min(best.sure * real, _sum(p, (k) => k.type == 'Accessory')) * 0.7));
+      found.add(_Piece(part, best.kind, min(best.sure * real, _sum(p, (k) => k.type == 'Accessory')) * 0.7, p));
     }
     return found;
   }
@@ -528,8 +523,9 @@ class _Piece {
   final Mask mask;
   final GarmentKind kind;
   final double sure;
+  final Float64List look; // what `_kinds` said of it
   final Mask? also; // the other shoe
-  const _Piece(this.mask, this.kind, this.sure, {this.also});
+  const _Piece(this.mask, this.kind, this.sure, this.look, {this.also});
 
   bool get paired => also != null;
 
@@ -537,7 +533,11 @@ class _Piece {
     var b = mask.bounds()!;
     if (also?.bounds() case final c?) b = b.joined(c);
     final cut = photo.cut(b.grown(0.04, photo), [mask, ?also]);
-    return FoundPiece(photo: cut.jpg, type: kind.type, kind: kind.name, colour: cut.colour, sure: sure.clamp(0, 1).toDouble());
+    final colours = coloursLike(cut.cloth, look.sublist(garmentKinds.length));
+    return FoundPiece(
+      photo: cut.jpg, type: kind.type, kind: kind.name, colour: colours.firstOrNull,
+      maybe: colours.length > 1 ? colours : const [], sure: sure.clamp(0, 1).toDouble(), //
+    );
   }
 }
 
@@ -584,8 +584,9 @@ double _toLine((double, double) p, (double, double) a, (double, double) b) {
   return _dist(p, (a.$1 + dx * t, a.$2 + dy * t));
 }
 
-Lab? _middle(List<Lab> all) {
-  if (all.length < 20) return null;
+Lab? _middle(List<Lab> all) => all.length < 20 ? null : _median(all);
+
+Lab _median(List<Lab> all) {
   double median(double Function(Lab) of) => (all.map(of).toList()..sort())[all.length ~/ 2];
   return (median((c) => c.$1), median((c) => c.$2), median((c) => c.$3));
 }
@@ -924,8 +925,8 @@ extension Cutting on PixelPhoto {
     return out;
   }
 
-  /// What is inside [masks], on white, and the name of its color.
-  ({Uint8List jpg, String? colour}) cut(Box box, List<Mask> masks) {
+  /// What is inside [masks], on white, and the colors of points all over it.
+  ({Uint8List jpg, List<Lab> cloth}) cut(Box box, List<Mask> masks) {
     final (l, t) = (box.left.floor(), box.top.floor());
     final (w, h) = (max(1, box.right.ceil() - l), max(1, box.bottom.ceil() - t));
     final out = img.Image(width: w, height: h);
@@ -951,70 +952,38 @@ extension Cutting on PixelPhoto {
       }
     }
     final small = max(w, h) > 900 ? img.copyResize(out, width: w >= h ? 900 : null, height: h > w ? 900 : null, interpolation: img.Interpolation.average) : out;
-    return (jpg: img.encodeJpg(small, quality: 82, chroma: img.JpegChroma.yuv420), colour: colourName(colours));
+    return (jpg: img.encodeJpg(small, quality: 82, chroma: img.JpegChroma.yuv420), cloth: colours);
   }
 }
 
-/// The name of the color most of these are; null when no name fits.
-String? colourName(List<Lab> all) {
-  if (all.isEmpty) return null;
-  final seen = mainColour(all);
-  // Cloth in a photo is darker and duller than the swatch of its color, by
-  // this much on the library's photos.
-  final main = (min(100.0, seen.$1 + 5), seen.$2 * 1.35, seen.$3 * 1.35);
-  String? near(Lab c) {
-    String? best;
-    var least = 26.0;
-    for (final (name, lab) in _named) {
-      final d = labGap(c, lab);
-      if (d < least) (best, least) = (name, d);
-    }
-    return best;
-  }
-
-  return near(main) ?? near(seen); // already as bright as its swatch
+/// What likelihoods the marks of a model stand for.
+List<double> _shares(Iterable<double> marks) {
+  final top = marks.reduce(max);
+  final p = [for (final v in marks) exp(v - top)];
+  final sum = p.reduce((a, b) => a + b);
+  return [for (final v in p) v / sum];
 }
 
-final _named = [
-  ('Black', rgbToLab(43, 45, 56)), // black cloth in blue daylight
-  for (final c in styleColors) (c.name, rgbToLab((c.color.r * 255).round(), (c.color.g * 255).round(), (c.color.b * 255).round())),
-  for (final c in everydayColours) (c.name, rgbToLab((c.color.r * 255).round(), (c.color.g * 255).round(), (c.color.b * 255).round())),
-];
-
-/// The middle of the largest group of like colors.
-Lab mainColour(List<Lab> all) {
-  final by = [...all]..sort((a, b) => a.$1.compareTo(b.$1));
-  var mids = [by[by.length ~/ 8], by[by.length ~/ 2], by[by.length * 7 ~/ 8]];
-  var groups = <List<Lab>>[];
-  for (var round = 0; round < 8; round++) {
-    groups = [for (final _ in mids) <Lab>[]];
-    for (final c in all) {
-      var k = 0;
-      for (var i = 1; i < mids.length; i++) {
-        if (labGap(c, mids[i]) < labGap(c, mids[k])) k = i;
-      }
-      groups[k].add(c);
-    }
-    mids = [
-      for (var i = 0; i < mids.length; i++)
-        if (groups[i].isEmpty)
-          mids[i]
-        else
-          (
-            groups[i].fold(0.0, (s, c) => s + c.$1) / groups[i].length,
-            groups[i].fold(0.0, (s, c) => s + c.$2) / groups[i].length,
-            groups[i].fold(0.0, (s, c) => s + c.$3) / groups[i].length,
-          ),
-    ];
+/// What people would call the color of cloth with these points, best first.
+/// One name when it is clear, else up to three that are nearly as close; none
+/// without points.
+///
+/// Two opinions count: how close the middle of the points is to what each color
+/// looks like in photos, and [marks], what the model says the picture looks
+/// like. Either alone is wrong a good deal more often.
+List<String> coloursLike(List<Lab> all, [List<double>? marks]) {
+  if (all.isEmpty) return const [];
+  final (l, a, b) = _median(all);
+  final score = <double>[];
+  for (final (i, c) in garmentColours.indexed) {
+    final (cl, ca, cb) = c.seen;
+    // Two photos of a bright color differ more than two of a quiet one.
+    final wide = 3 + 0.15 * sqrt(ca * ca + cb * cb);
+    final far = pow((l - cl) / 11, 2) + pow((a - ca) / wide, 2) + pow((b - cb) / wide, 2);
+    score.add(c.common - far / 2 - 2 * log(wide) + (marks == null ? 0 : 1.2 * marks[i]));
   }
-  // Folds and shade split one cloth into groups of the same hue: count them as one.
-  var (best, size) = (0, -1);
-  for (var i = 0; i < mids.length; i++) {
-    var n = 0;
-    for (var j = 0; j < mids.length; j++) {
-      if (labGap(mids[i], mids[j], light: 0.3) < 12) n += groups[j].length;
-    }
-    if (n > size || (n == size && groups[i].length > groups[best].length)) (best, size) = (i, n);
-  }
-  return mids[best];
+  final p = _shares(score);
+  final order = [for (var i = 0; i < p.length; i++) i]..sort((x, y) => p[y].compareTo(p[x]));
+  final close = p[order.first] >= 0.6 ? 1 : max(2, order.take(3).where((i) => p[i] > 0.1).length);
+  return [for (final i in order.take(close)) garmentColours[i].name];
 }
