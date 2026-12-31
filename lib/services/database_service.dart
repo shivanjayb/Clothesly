@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'body_model.dart';
 import 'catalog.dart';
+import 'garment_reader_queue.dart' show ScanQueue;
+import 'local_store.dart';
 import 'outfit_photos.dart';
 import 'own_photos.dart';
 import 'sample_wardrobe.dart';
@@ -22,12 +24,15 @@ class DatabaseService {
   /// Keeps the phone and the account the same from now on.
   static void start() => Sync.start(first: _moveGuest);
 
-  /// Whether a guest kept something on this phone, and nobody was just signed out.
+  /// Whether a guest kept something on this phone, or was adding their first
+  /// clothes when it closed the app, and nobody was just signed out.
   static Future<bool> guestIsHere() async {
     if (isSignedIn) return false;
     final it = await Sync.current();
     return !Sync.state.value.signedOut &&
-        (it.rows('clothes').isNotEmpty || it.rows('saved_looks').isNotEmpty || it.rows('profiles').first.length > 1);
+        (it.rows('clothes').isNotEmpty || it.rows('saved_looks').isNotEmpty || it.rows('profiles').first.length > 1 ||
+            await ScanQueue.waiting() > 0 ||
+            await LocalStore.read('photo_use') != null); // of `photo_picker.dart`
   }
 
   /// Fetches what other phones changed. Offline, or when that takes too long,
@@ -76,7 +81,8 @@ class DatabaseService {
   /// Saves settings of the 3D model: `figure`, `size`, `skin` and `hair_color`
   /// as `#rrggbb`, `hair`, and `shoulders`, `waist`, `hips` from a body photo.
   /// Throws when nothing was stored.
-  Future<void> saveModel(Map<String, Object?> changes) async => _saveProfile({'model': _modelWith(await getProfile(), changes)});
+  Future<void> saveModel(Map<String, Object?> changes) async =>
+      _saveProfile({'model': _modelWith(await profileOnPhone(), changes)}, model: changes);
 
   // The database fills this city in for new accounts; nobody chose it.
   static Map<String, dynamic>? _placed(Map<String, dynamic>? row) =>
@@ -125,7 +131,12 @@ class DatabaseService {
     final clothes = from.rows('clothes'), looks = from.rows('saved_looks'), about = from.rows('profiles').first;
     if (clothes.isEmpty && looks.isEmpty && about.length < 2) return;
 
-    final account = (me.loaded('profiles') ? me.rows('profiles') : await me.read('profiles')).firstOrNull;
+    // An old copy is asked for again: another phone may have filled in what it lacks.
+    final asked = me.read('profiles', fresh: true);
+    final account = (me.loaded('profiles')
+            ? await asked.timeout(const Duration(seconds: 5), onTimeout: () => me.rows('profiles'))
+            : await asked)
+        .firstOrNull;
     final has = me.loaded('clothes') ? me.rows('clothes') : await me.read('clothes');
     final hasLooks = {for (final l in me.rows('saved_looks')) l['id']};
 
@@ -210,25 +221,32 @@ class DatabaseService {
   Future<void> saveStyle(StyleProfile? style) async {
     final now = await profileOnPhone(), columns = style?.toRow() ?? StyleProfile.emptyRow;
     // What a photo said goes when they say something else, or want it forgotten.
-    final model = _modelWith(now, {
+    final gone = {
       if (style == null || columns['skin_depth'] != now?['skin_depth'] || columns['undertone'] != now?['undertone']) 'skin': null,
       if (style == null || columns['body_shape'] != now?['body_shape']) ...{'shoulders': null, 'waist': null, 'hips': null},
-    });
-    await _saveProfile({...columns, if (model.length != ((now?['model'] as Map?)?.length ?? 0)) 'model': model});
+    };
+    final model = _modelWith(now, gone);
+    // Before the account was read once, nobody knows whether it has any of these.
+    final unknown = gone.isNotEmpty && !(await Sync.current()).loaded('profiles');
+    await _saveProfile({
+      ...columns,
+      if (unknown || model.length != ((now?['model'] as Map?)?.length ?? 0)) 'model': model,
+    }, model: gone);
   }
 
   /// Saves what someone says about themselves; parts left out are cleared.
   /// Throws when nothing was stored.
   Future<void> saveAbout(AboutYou about) => _saveProfile(about.toRow());
 
-  Future<void> _saveProfile(Map<String, dynamic> columns) async {
+  /// [model] says which of the 3D model's settings changed.
+  Future<void> _saveProfile(Map<String, dynamic> columns, {Map<String, Object?>? model}) async {
     final me = await Sync.current();
     final now = me.loaded('profiles') ? me.rows('profiles').firstOrNull : null;
     final set = {
       for (final MapEntry(:key, :value) in columns.entries)
         if (now == null || !now.containsKey(key) || (value is Map ? !mapEquals(now[key] as Map?, value) : now[key] != value)) key: value,
     };
-    if (set.isNotEmpty) await me.change([Sync.edit('profiles', me.id, set)]);
+    if (set.isNotEmpty) await me.change([Sync.edit('profiles', me.id, set, model: set.containsKey('model') ? model : null)]);
     _follow();
   }
 

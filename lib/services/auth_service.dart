@@ -5,7 +5,11 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'garment_reader_queue.dart' show ScanQueue;
+import 'local_store.dart';
+import 'outfit_catalog.dart' show RecentLooks;
 import 'own_photos.dart';
+import 'reminder.dart';
 import 'sync.dart';
 import 'weather_service.dart';
 
@@ -69,12 +73,29 @@ class AuthService {
     final leaving = client.auth.signOut(); // forgets the session at once, then tells the server
     leaving.ignore();
     if (id != null) await Sync.forget(id);
-    await WeatherService.forget();
+    await _forgetTraces();
     try {
       await leaving.timeout(const Duration(seconds: 2));
     } catch (_) {
       if (client.auth.currentUser != null) rethrow; // offline this phone has forgotten it all the same
     }
+  }
+
+  /// Deletes everything people kept on this phone, whoever they are.
+  static Future<void> forgetPhone() async {
+    await Sync.forgetAll();
+    await _forgetTraces();
+  }
+
+  /// What someone leaves besides their wardrobe: where they were, what they were
+  /// shown, clothes they were still scanning, what a photo was for, and when
+  /// they want to be reminded.
+  static Future<void> _forgetTraces() async {
+    if (Reminder.available) Reminder.turnOff().ignore();
+    await WeatherService.forget();
+    await RecentLooks.forget();
+    await ScanQueue.throwAway();
+    await LocalStore.delete('photo_use'); // of `photo_picker.dart`
   }
 
   /// Deletes the account with everything saved in it, then signs out. Photos go

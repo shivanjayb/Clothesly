@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
@@ -242,12 +243,26 @@ class RecentLooks {
   RecentLooks._(this._seen) : _keep = true;
 
   static Future<RecentLooks>? _loading;
+  static RecentLooks? _mine;
+  static int _forgotten = 0;
   static Future<RecentLooks> load() => _loading ??= _load();
 
+  /// They are for one person only. Pages that are open keep the same list, empty.
+  static Future<void> forget() {
+    _forgotten++;
+    _mine?._seen.clear();
+    return LocalStore.delete(_store);
+  }
+
+  /// Reads them again, as after the app was closed.
+  @visibleForTesting
+  static void reopen() => _loading = _mine = null;
+
   static Future<RecentLooks> _load() async {
+    final before = _forgotten;
     final kept = await LocalStore.read(_store), today = dayOf(DateTime.now());
-    return RecentLooks._({
-      if (kept is Map<String, dynamic>)
+    return _mine = RecentLooks._({
+      if (kept is Map<String, dynamic> && before == _forgotten)
         for (final MapEntry(:key, :value) in kept.entries)
           if (value is List && value.isNotEmpty && value.every((d) => d is int) && today - (value.first as int) <= _days)
             key: value.cast<int>().toList(),

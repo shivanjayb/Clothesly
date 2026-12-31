@@ -21,7 +21,6 @@ import '../widgets/style_card.dart';
 import '../widgets/sync_line.dart';
 import '../widgets/ui.dart';
 import 'about_you_screen.dart';
-import 'scan_screen.dart' show forgetScans;
 import 'signin_screen.dart';
 import 'style_setup_screen.dart';
 import 'your_model_screen.dart';
@@ -251,7 +250,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Back to sign in, with nothing of the account left behind it.
   void _leave() {
-    forgetScans();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const SignInScreen()),
@@ -274,7 +272,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
     try {
       await AuthService().deleteAccount();
-      if (Reminder.available) Reminder.turnOff().ignore();
       _leave();
     } catch (_) {
       if (mounted) setState(() => _accountError = "Couldn't delete your account. Check your connection and try again.");
@@ -293,8 +290,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     if (sure != true) return;
     try {
-      await Sync.forgetAll();
-      await WeatherService.forget();
+      await AuthService.forgetPhone();
       _stale = true;
       if (mounted) await _loadProfile();
     } catch (_) {

@@ -22,9 +22,6 @@ Future<int> openScan(BuildContext context, {List<Uint8List> photos = const []}) 
 /// How many pieces and photos wait from an earlier scan.
 Future<int> scansWaiting() => ScanQueue.waiting();
 
-/// Forgets them, when someone signs out or deletes their account.
-void forgetScans() => ScanQueue.throwAway().ignore();
-
 /// Photographs clothes, one photo after another or many from the library, and
 /// lays out every piece found in them to check before they are added.
 class ScanScreen extends StatefulWidget {
