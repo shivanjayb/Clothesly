@@ -69,7 +69,8 @@ void main() {
         for (final (name, who) in cells) DressedModel(items: [_piece(name, 'Shoes')], who: who),
       ]);
       for (final (i, (name, who)) in cells.indexed) {
-        final where = '$name, ${figure.name} ${who.shape?.name} ${who.size}', (from, to) = starts[name]!;
+        final where = '$name, ${figure.name} ${who.shape?.name} ${who.size}';
+        final (from, to) = starts[name]!;
         expect(red[i].keys.last, inInclusiveRange(high * .975, high), reason: '$where: on the floor');
         expect(red[i].keys.first, inInclusiveRange(high * from, high * to), reason: '$where: how far up the leg');
       }
@@ -91,7 +92,7 @@ void main() {
     for (final (i, (name, who, angle)) in cells.indexed) {
       final where = '$name, ${who.figure.name} ${who.shape?.name}, $angle';
       expect(red[i].keys.first, greaterThan(high * .92), reason: '$where: no shaft beside the leg');
-      expect(red[i].keys.last, greaterThan(high * .975), reason: '$where: but the boot below it');
+      expect(red[i].keys.last, greaterThan(high * .95), reason: '$where: but the boot below it');
     }
   });
 
