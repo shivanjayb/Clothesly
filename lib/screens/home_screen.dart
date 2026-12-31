@@ -11,6 +11,7 @@ import '../services/outfit_photos.dart';
 import '../services/style_profile.dart';
 import '../services/style_rules.dart';
 import '../services/stylist.dart';
+import '../services/sync.dart';
 import '../services/try_on.dart';
 import '../services/wear_tips.dart';
 import '../services/weather_service.dart';
@@ -97,6 +98,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
     super.initState();
     _TodayMemory.isFor(DatabaseService.client.auth.currentUser?.id);
     _loadAll();
+    Sync.changes.addListener(_follow);
+  }
+
+  /// A city typed in Profile is checked first, so it can be saved after they came here.
+  Future<void> _follow() async {
+    if (_weather == null && _weatherError == null) return; // still asking
+    final before = _profile;
+    final now = await _db.profileOnPhone().onError((_, _) => before);
+    if (mounted && identical(before, _profile) && now != null && now['location'] != before?['location']) _loadAll();
   }
 
   @override
@@ -107,6 +117,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
 
   @override
   void dispose() {
+    Sync.changes.removeListener(_follow);
     _turn.dispose();
     super.dispose();
   }

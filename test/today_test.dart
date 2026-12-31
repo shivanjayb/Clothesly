@@ -177,6 +177,23 @@ void main() {
     }
   });
 
+  testWidgets('a city typed in Profile counts when they go straight back to Today', (tester) => http.runWithClient(() async {
+    server.profile(who)['location'] = null;
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.theme, home: const MainShell()));
+    await wait(tester);
+    expect(find.text('Where are you?'), findsOneWidget);
+    await tester.tap(find.text('Profile'));
+    await wait(tester, 24);
+    final city = find.byWidgetPredicate((w) => w is AppTextField && w.label == 'City', skipOffstage: false);
+    await tester.enterText(find.descendant(of: city, matching: find.byType(EditableText, skipOffstage: false), skipOffstage: false), 'Oslo');
+    await tester.tap(find.text('Today'));
+    await wait(tester, 24);
+    expect(server.profile(who)['location'], 'Oslo');
+    expect(find.text('Where are you?'), findsNothing);
+    expect(find.text('18°'), findsWidgets);
+    await end(tester);
+  }, net));
+
   testWidgets('a photo Android brought back shows on Today once it is saved', (tester) => http.runWithClient(() async {
     final photo = img.Image(width: 30, height: 40);
     img.fill(photo, color: img.ColorRgb8(30, 40, 80));
