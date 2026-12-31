@@ -12,6 +12,7 @@ import 'package:shivanjay/screens/looks_screen.dart';
 import 'package:shivanjay/screens/piece_screen.dart';
 import 'package:shivanjay/screens/rail_screen.dart';
 import 'package:shivanjay/screens/wardrobe_screen.dart';
+import 'package:shivanjay/services/outfit_photos.dart';
 import 'package:shivanjay/theme/app_theme.dart';
 import 'package:shivanjay/widgets/bottom_nav.dart';
 import 'package:shivanjay/widgets/garment.dart';
@@ -68,6 +69,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Server server;
 
+  setUpAll(PhotoLibrary.load);
   setUpAll(() {
     SharedPreferences.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -318,6 +320,10 @@ void main() {
     await tester.tap(find.text('Add one by hand'));
     await wait(tester);
     expect(find.text('Add a photo'), findsOneWidget);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20))); // the library, loaded outside the test's clock
+    await wait(tester);
+    final photos = tester.widgetList<GarmentPicture>(find.byType(GarmentPicture)).where((p) => p.imageUrl?.startsWith('http') ?? false);
+    expect(photos.map((p) => p.name).toSet(), hasLength(greaterThan(3)), reason: 'without a connection their drawings differ too');
     await tester.enterText(find.byType(TextField), 'Olive Jacket');
     await reveal(tester, find.text('Add to wardrobe'));
     await tester.tap(find.text('Add to wardrobe'));

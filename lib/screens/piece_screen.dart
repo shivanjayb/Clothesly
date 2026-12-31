@@ -981,7 +981,8 @@ class _PieceSheetState extends State<_PieceSheet> {
                             width: p == _photo ? 3 : 1,
                           ),
                         ),
-                        child: GarmentPicture(imageUrl: p.url, name: p.garment, type: _type),
+                        // Its color too, for the drawing that stands in without a connection.
+                        child: GarmentPicture(imageUrl: p.url, name: '${p.colour ?? ''} ${p.garment}'.trim(), type: _type),
                       ),
                     ),
                   ),

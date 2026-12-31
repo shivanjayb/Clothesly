@@ -213,6 +213,15 @@ void main() {
     await end(tester);
   }, net));
 
+  test('a look kept from Today is called after its clothes', () {
+    Map<String, dynamic> piece(String name, String type) => {'name': name, 'category': '$type - Casual'};
+    final boots = piece('Brown boots', 'Shoes'), jeans = piece('Black jeans', 'Pants');
+    expect(SavedLook.nameFor([piece('Gray turtleneck', 'Top'), jeans, boots]), 'Gray turtleneck, Black jeans');
+    expect(SavedLook.nameFor([piece('My ${'very ' * 15}old top', 'Top'), jeans, boots]), 'Black jeans', reason: 'the database takes 80 letters');
+    expect(SavedLook.nameFor([boots]), 'Brown boots');
+    expect(SavedLook.nameFor([piece('My ${'very ' * 15}old top', 'Top')]), isNull);
+  });
+
   testWidgets('“Set my city” opens Profile where the city goes', (tester) => http.runWithClient(() async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;

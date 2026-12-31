@@ -477,6 +477,13 @@ class SavedLook {
   /// What is worn, in words: a look or a piece met again says it is kept already.
   static String wearing(Iterable<Map<String, dynamic>> pieces) => pieces.map((p) => '${Catalog.typeOf(p)} ${p['name']}').join(', ');
 
+  /// Its clothes, to tell it from the other looks kept for the same occasion.
+  /// Null when their names are longer than a look's may be.
+  static String? nameFor(List<Map<String, dynamic>> pieces) {
+    final body = [for (final p in pieces) if (Catalog.wornOrder(p) < 2) '${p['name']}'];
+    return [body.join(', '), ...body, '${pieces.first['name']}'].where((n) => n.isNotEmpty && n.length <= 80).firstOrNull;
+  }
+
   static Map<String, dynamic> copyOf(Map<String, dynamic> piece) => {
         for (final key in const ['id', 'name', 'category', 'image_url', 'image_credit', 'image_source']) key: piece[key],
       };

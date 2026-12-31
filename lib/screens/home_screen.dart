@@ -348,7 +348,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
     try {
       if (before == null) {
         final occasion = _TodayMemory.occasion.label;
-        after = await _db.saveLook(name: '$occasion look', occasion: occasion, pieces: outfit.items);
+        after = await _db.saveLook(name: SavedLook.nameFor(outfit.items) ?? '$occasion look', occasion: occasion, pieces: outfit.items);
       } else {
         await _db.deleteLook(before.id);
       }
