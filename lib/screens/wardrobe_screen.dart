@@ -51,6 +51,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     _closet
       ..addListener(_follow)
       ..load();
+    scansLeft.addListener(_countWaiting); // a photo Android gave back may have opened one over this page
     _countWaiting();
   }
 
@@ -61,6 +62,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 
   @override
   void dispose() {
+    scansLeft.removeListener(_countWaiting);
     _closet.dispose();
     super.dispose();
   }
@@ -112,7 +114,6 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   Future<void> _scan() async {
     final messenger = ScaffoldMessenger.of(context);
     final added = await openScan(context);
-    await _countWaiting();
     if (added == 0) return;
     await _closet.load();
     toast(messenger, addedMessage(added));

@@ -280,6 +280,7 @@ class DatabaseService {
   }
 
   /// Add a new clothing item. [photo] is the person's own, from `OwnPhotos.shrink`.
+  /// Without [wait] it doesn't stay for the account's answer, for adding many.
   Future<void> addCloth({
     required String name,
     required String category,
@@ -289,6 +290,7 @@ class DatabaseService {
     String? imageSource,
     List<String> weatherTags = const [],
     bool favorite = false,
+    bool wait = true,
   }) async {
     final me = await Sync.current();
     await _withPhoto(
@@ -308,6 +310,7 @@ class DatabaseService {
           },
         ]),
       ],
+      wait: wait,
     );
   }
 
@@ -364,10 +367,10 @@ class DatabaseService {
 
   /// Keeps [photo] on the phone first, so a piece never points at a missing
   /// file, and takes it back when the piece could not be stored.
-  Future<void> _withPhoto(Sync me, Uint8List? photo, List<Map<String, dynamic>> Function(String? path) changes) async {
+  Future<void> _withPhoto(Sync me, Uint8List? photo, List<Map<String, dynamic>> Function(String? path) changes, {bool wait = true}) async {
     final path = photo == null ? null : await OwnPhotos.save(me.id, photo);
     try {
-      await me.change([if (path != null) Sync.addPhoto(path), ...changes(path)]);
+      await me.change([if (path != null) Sync.addPhoto(path), ...changes(path)], wait: wait);
     } catch (_) {
       if (path != null) OwnPhotos.forgetFile(path).ignore();
       rethrow;

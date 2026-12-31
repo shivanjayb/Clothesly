@@ -312,9 +312,9 @@ class _AboutYouScreenState extends State<AboutYouScreen> {
     }
   }
 
-  void _toStyle() {
+  Future<void> _toStyle() async {
     final wears = _gender?.wears; // a starting point: the last page asks
-    Navigator.of(context).push(CupertinoPageRoute(
+    await Navigator.of(context).push(CupertinoPageRoute(
       builder: (_) => StyleSetupScreen(
         initial: _style ?? (wears == null ? null : StyleProfile(wears: wears)),
         step: (_total - 1, _total),
@@ -326,6 +326,13 @@ class _AboutYouScreenState extends State<AboutYouScreen> {
         )),
       ),
     ));
+    // They came back: what the pages after this one saved must not be undone here.
+    final now = StyleProfile.fromRow(await DatabaseService().profileOnPhone());
+    if (!mounted) return;
+    setState(() {
+      _style = now;
+      _shape = now?.body;
+    });
   }
 
   // ─── Pages ─────────────────────────────────────────────────────────────────

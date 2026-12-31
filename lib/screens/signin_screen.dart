@@ -46,7 +46,7 @@ Future<void> goToApp(BuildContext context) async {
         final profile = await db.getProfile();
         return open(nothingAbout(AboutYou.fromRow(profile))
             ? AboutYouScreen(profile: profile, onDone: done)
-            : StyleSetupScreen(onDone: done));
+            : StyleSetupScreen(initial: styleToStart(profile), onDone: done));
       }
     } catch (_) {} // offline: Today and Profile offer it later
   }

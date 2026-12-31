@@ -147,7 +147,7 @@ void main() {
 
     // It was a skirt, and black.
     await tap(tester, find.text('Navy jeans'));
-    await tap(tester, find.widgetWithText(ChoicePill, 'chinos'));
+    await tap(tester, find.widgetWithText(ChoicePill, 'Chinos'));
     await tap(tester, find.widgetWithText(ChoicePill, 'Black'));
     await tap(tester, find.text('That’s right'));
     expect(find.text('Black chinos'), findsOneWidget);

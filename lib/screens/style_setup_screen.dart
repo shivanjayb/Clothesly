@@ -16,6 +16,12 @@ import '../widgets/showroom.dart';
 import '../widgets/style_card.dart';
 import '../widgets/ui.dart';
 
+/// The style in a `profiles` row, or else only the cuts that go with the gender.
+StyleProfile? styleToStart(Map<String, dynamic>? profile) {
+  final wears = AboutYou.fromRow(profile).gender?.wears;
+  return StyleProfile.fromRow(profile) ?? (wears == null ? null : StyleProfile(wears: wears));
+}
+
 /// Reads a face photo and a body photo on the phone and turns them into colours
 /// and fits. Everything it reads can be changed, and photos are optional.
 ///
