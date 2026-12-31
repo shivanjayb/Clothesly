@@ -84,6 +84,7 @@ class _Net extends FakeAccount {
   final notes = <String>[];
   int run = 0; // goes up each time an app is opened
   bool Function() dead = () => false;
+  bool closing = false; // what the app that was closed was still about to ask
 
   /// Photos that stay until the account is deleted, because the answer that names
   /// them got lost: another phone gave them to a piece, and this phone, not knowing
@@ -96,7 +97,7 @@ class _Net extends FakeAccount {
   @override
   Future<http.Response> answer(http.Request request) async {
     final mine = run;
-    if (dead()) throw const SocketException('closed');
+    if (closing || dead()) throw const SocketException('closed');
     final storage = request.url.path.contains('/storage/');
     final it = '     ${request.method} ${request.url.pathSegments.last} ${request.url.queryParameters['id'] ?? ''} ${storage && request.method == 'POST' ? '' : request.body}';
     final id = request.url.queryParameters['id'];
@@ -164,9 +165,12 @@ class _Day {
 
   // ─── The phones ────────────────────────────────────────────────────────────
 
-  Future<void> open(int i, {bool keepUndo = false}) async {
+  Future<void> open(int i) async {
     Sync.restart();
     server.run++;
+    server.closing = true;
+    await pumpEventQueue();
+    server.closing = false;
     phone.undo.clear();
     hand = i;
     phone.undo.clear();
