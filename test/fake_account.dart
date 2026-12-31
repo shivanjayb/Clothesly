@@ -132,7 +132,11 @@ class FakeAccount {
   http.Response _rows(http.Request request, String? me, Rows table, http.Response Function(Object?, [int]) json) {
     final owner = identical(table, tables['profiles']) ? 'id' : 'user_id';
     final id = request.url.queryParameters['id'];
-    final found = [for (final r in table) if (r[owner] == me && (id == null || !id.startsWith('eq.') || r['id'] == id.substring(3))) r];
+    final photo = request.url.queryParameters['image_url']?.substring(3); // after "eq."
+    final found = [
+      for (final r in table)
+        if (r[owner] == me && (id == null || !id.startsWith('eq.') || r['id'] == id.substring(3)) && (photo == null || r['image_url'] == photo)) r,
+    ];
     switch (request.method) {
       case 'GET':
         return json(_page(found, request.url.queryParameters));

@@ -88,10 +88,8 @@ class _Net extends FakeAccount {
 
   /// Photos that stay until the account is deleted, because the answer that names
   /// them got lost: another phone gave them to a piece, and this phone, not knowing
-  /// of them, replaced them or deleted the piece. Or this phone took them off a
-  /// piece, and another deleted it before this one could ask again.
+  /// of them, replaced them or deleted the piece.
   final unheard = <String>{};
-  final takenOff = <String, Set<String>>{}; // from which piece
   bool Function(String photo) knows = (_) => true;
 
   @override
@@ -101,13 +99,11 @@ class _Net extends FakeAccount {
     final storage = request.url.path.contains('/storage/');
     final it = '     ${request.method} ${request.url.pathSegments.last} ${request.url.queryParameters['id'] ?? ''} ${storage && request.method == 'POST' ? '' : request.body}';
     final id = request.url.queryParameters['id'];
-    if (request.method == 'DELETE') unheard.addAll(takenOff.remove(id) ?? const {});
-    final before = {
+    final unknown = {
       if (request.url.pathSegments.last == 'clothes' && request.method != 'GET')
         for (final c in clothes)
           if (id == 'eq.${c['id']}') ?c['image_url'] as String?,
-    };
-    final unknown = {...before}..removeWhere(knows);
+    }..removeWhere(knows);
     bool heard = false;
     try {
       final reply = await super.answer(request);
@@ -119,11 +115,7 @@ class _Net extends FakeAccount {
       if (request.method != 'GET') notes.add('$it: ${e.message}');
       rethrow;
     } finally {
-      if (!heard) {
-        bool left(String p) => !clothes.any((c) => c['image_url'] == p);
-        unheard.addAll(unknown.where(left));
-        (takenOff['$id'] ??= {}).addAll(before.where(left));
-      }
+      if (!heard) unheard.addAll(unknown.where((p) => !clothes.any((c) => c['image_url'] == p)));
     }
   }
 }

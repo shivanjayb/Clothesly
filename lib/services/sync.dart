@@ -661,7 +661,10 @@ class Sync {
         // Deleted on another phone, and deleting wins.
         final answer = _asked.remove(change['g']);
         _base[change['in']]?.removeWhere((r) => r['id'] == change['id']);
-        _drop([for (final c in _queue) if (c['g'] == change['g'] || c['id'] == change['id'] && c['in'] == change['in']) c]);
+        _drop([
+          for (final c in _queue)
+            if (c['g'] == change['g'] && c['do'] != 'unphoto' || c['id'] == change['id'] && c['in'] == change['in']) c,
+        ]);
         await _note();
         answer?.completeError(StateError('no longer there'));
         return;
@@ -715,6 +718,9 @@ class Sync {
           if (r['image_url'] == row) r['image_url'] = null;
         }
       case 'unphoto':
+        // Undo on another phone may have brought its piece back meanwhile.
+        final used = await _client.from('clothes').select('id').eq('image_url', row).limit(1).retry(enabled: false).timeout(rowLimit);
+        if (used.isNotEmpty) return;
         await OwnPhotos.remove(row).timeout(_photoLimit);
       case 'add':
         try {

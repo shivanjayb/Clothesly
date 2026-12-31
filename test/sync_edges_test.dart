@@ -457,6 +457,28 @@ void main() {
       await FakeAccount.signIn();
     });
 
+    test('stays when another phone brought the piece back meanwhile', () async {
+      final coat = await deleted(), url = coat['image_url'] as String;
+      server.add('Coat', id: 'back', photo: url); // it had deleted the piece too, and pressed Undo
+      await OwnPhotos.delete(url);
+      await Sync.tryAgain();
+      expect(server.photos.keys, [url]);
+      expect(Sync.state.value.waiting, 0);
+    });
+
+    test('goes too when another phone deleted the piece before this one could take it off', () async {
+      await signedIn();
+      await add('Coat', photo: jpg);
+      final coat = await piece('Coat');
+      server.online = false;
+      await db.updateCloth(coat, name: 'Coat', category: 'Top - Casual', weatherTags: const []);
+      server
+        ..online = true
+        ..clothes.clear();
+      await Sync.tryAgain();
+      expect(server.photos, isEmpty);
+    });
+
     test('comes back with Undo, also when another phone deleted it from the account', () async {
       final coat = await deleted();
       server.photos.clear();
