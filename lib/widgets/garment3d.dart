@@ -318,10 +318,14 @@ class _ModelPainter extends CustomPainter {
     final meshes = <int, ui.Vertices Function(Color)>{};
     ui.Vertices Function(Color) bent(int step) => meshes[step] ??= bend!.mesh(facing(step), x0: middle, floor: floor, scale: scale);
 
-    for (final part in parts) {
+    // Shadows fall on the wall, so behind everything.
+    for (final (part, layers) in [
+      for (final part in parts) (part, const ['shadow']),
+      for (final part in parts) (part, const ['cloth', 'hard']),
+    ]) {
       final pictures = models.turn(part.kind);
       if (pictures == null) continue;
-      for (final layer in const ['shadow', 'cloth', 'hard']) {
+      for (final layer in layers) {
         if (!pictures.steps[near].containsKey(layer)) continue;
         ui.Image? image;
         var step = near;
