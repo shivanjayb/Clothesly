@@ -320,16 +320,24 @@ void main() {
     await tester.tap(find.text('Add one by hand'));
     await wait(tester);
     expect(find.text('Add a photo'), findsOneWidget);
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20))); // the library, loaded outside the test's clock
-    await wait(tester);
-    final photos = tester.widgetList<GarmentPicture>(find.byType(GarmentPicture)).where((p) => p.imageUrl?.startsWith('http') ?? false);
-    expect(photos.map((p) => p.name).toSet(), hasLength(greaterThan(3)), reason: 'without a connection their drawings differ too');
     await tester.enterText(find.byType(TextField), 'Olive Jacket');
     await reveal(tester, find.text('Add to wardrobe'));
     await tester.tap(find.text('Add to wardrobe'));
     await wait(tester);
     expect(find.text('Added to your wardrobe'), findsOneWidget);
     expect(server.clothes.first['name'], 'Olive Jacket');
+  });
+
+  testWidgets('photos to choose from are told apart without a connection', (tester) async {
+    await show(tester);
+    await tester.tap(find.bySemanticsLabel('Add a piece'));
+    await wait(tester);
+    await tester.tap(find.text('Add one by hand'));
+    await wait(tester);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20))); // the library, loaded outside the test's clock
+    await wait(tester);
+    final photos = tester.widgetList<GarmentPicture>(find.byType(GarmentPicture)).where((p) => p.imageUrl?.startsWith('http') ?? false);
+    expect(photos.map((p) => p.name).toSet(), hasLength(greaterThan(3)), reason: 'without a connection their drawings differ');
   });
 
   testWidgets('saved looks open, and are deleted only when asked twice', (tester) async {
