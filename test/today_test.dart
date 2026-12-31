@@ -8,15 +8,20 @@ import 'package:image_picker_platform_interface/image_picker_platform_interface.
 import 'package:shivanjay/main.dart';
 import 'package:shivanjay/screens/forecast_screen.dart';
 import 'package:shivanjay/screens/home_screen.dart';
+import 'package:shivanjay/screens/signin_screen.dart';
+import 'package:shivanjay/services/auth_service.dart';
 import 'package:shivanjay/services/database_service.dart';
 import 'package:shivanjay/services/local_store.dart';
 import 'package:shivanjay/services/location_service.dart';
 import 'package:shivanjay/services/outfit_catalog.dart';
 import 'package:shivanjay/services/outfit_photos.dart';
+import 'package:shivanjay/services/sync.dart';
 import 'package:shivanjay/services/weather_service.dart';
 import 'package:shivanjay/theme/app_theme.dart';
 import 'package:shivanjay/widgets/controls.dart';
+import 'package:shivanjay/widgets/links.dart';
 import 'package:shivanjay/widgets/ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'fake_account.dart';
 import 'saved_forecast_test.dart' show forecastAnswer;
@@ -176,6 +181,20 @@ void main() {
       }, changing));
     }
   });
+
+  testWidgets('someone who chose to browse isn’t asked to sign in at every start', (tester) => http.runWithClient(() async {
+    await tester.runAsync(Supabase.instance.client.auth.signOut);
+    await tester.runAsync(AuthService.forgetPhone);
+    Sync.restart(); // the sign-out was another day
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.theme, home: const SignInScreen()));
+    await wait(tester);
+    expect(await DatabaseService.guestIsHere(), isFalse);
+    tester.widget<TextLink>(find.widgetWithText(TextLink, 'Browse as a guest', skipOffstage: false)).onTap();
+    await wait(tester);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(await DatabaseService.guestIsHere(), isTrue);
+    await end(tester);
+  }, net));
 
   testWidgets('a city typed in Profile counts when they go straight back to Today', (tester) => http.runWithClient(() async {
     server.profile(who)['location'] = null;

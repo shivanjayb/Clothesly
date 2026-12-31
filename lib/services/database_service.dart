@@ -24,13 +24,19 @@ class DatabaseService {
   /// Keeps the phone and the account the same from now on.
   static void start() => Sync.start(first: _moveGuest);
 
-  /// Whether a guest kept something on this phone, or was adding their first
-  /// clothes when it closed the app, and nobody was just signed out.
+  /// Remembers that someone chose to go on without an account, so the app doesn't
+  /// ask them again at every start.
+  static Future<void> browse() => LocalStore.write('guest', const <String, Object>{});
+
+  /// Whether someone uses this phone as a guest: they chose to, kept something, or
+  /// were adding their first clothes when it closed the app. Not when someone was
+  /// just signed out.
   static Future<bool> guestIsHere() async {
     if (isSignedIn) return false;
     final it = await Sync.current();
     return !Sync.state.value.signedOut &&
         (it.rows('clothes').isNotEmpty || it.rows('saved_looks').isNotEmpty || it.rows('profiles').first.length > 1 ||
+            await LocalStore.read('guest') != null ||
             await ScanQueue.waiting() > 0 ||
             await LocalStore.read('photo_use') != null); // of `photo_picker.dart`
   }
