@@ -64,6 +64,7 @@ void main() {
     await show(tester);
     expect(on(tester), isFalse);
     expect(find.text('Time'), findsNothing);
+    expect(find.textContaining('at about 7:30 AM'), findsOneWidget); // before anyone can see the clock
     expect(phone.asked, ['status']);
   });
 

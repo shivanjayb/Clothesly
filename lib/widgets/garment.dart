@@ -230,7 +230,7 @@ class GarmentCard extends StatelessWidget {
                             style: compact
                                 ? AppText.footnote(color: AppColors.ink, weight: FontWeight.w600)
                                 : AppText.callout(weight: FontWeight.w700),
-                            maxLines: compact ? 1 : 2,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis),
                         if (!compact) Text(type, style: AppText.footnote(), maxLines: 1, overflow: TextOverflow.ellipsis),
                       ],
