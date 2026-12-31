@@ -532,7 +532,7 @@ class AIService {
           if (cools && need == 0 && layer == null) wrong += 1;
           if (warms && body.isNotEmpty && body.first.warmth > 0) wrong += 0.5;
           // The headline asks for a waterproof layer, so one they have is worn.
-          if (rain && layer == null && layers.any((l) => l.waterproof && !l.wrong)) wrong += 1;
+          if (rain && layer == null && layers.any((l) => l.waterproof && !l.wrong)) wrong += 1.2;
           if (need > 1 && !training && layer == null && layers.any((l) => !l.wrong)) wrong += 1;
           if (training && feels >= -8 && (layer?.warmth ?? 0) > 1) wrong += 0.5;
           if (training && layer != null && street(layer) && !layers.every(street)) wrong += 1;

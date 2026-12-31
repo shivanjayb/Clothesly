@@ -252,7 +252,10 @@ void main() {
     });
 
     test('suits the plan and the weather', () async {
-      expect(await why([...tops, ...pants], occasion: Occasion.workout), contains('running shoes would complete'));
+      const training = [('Black joggers', 'Pants'), ('Navy track pants', 'Pants')];
+      expect(await why([...tops, ...training], occasion: Occasion.workout), contains('running shoes would complete'));
+      // Shoes alone don't make jeans and chinos right for training.
+      expect(await why([...tops, ...pants], occasion: Occasion.workout), isNot(contains('would complete')));
       final hot = await why([...tops, ...shoes], temp: 33);
       expect(hot, isNot(contains('wool')));
     });

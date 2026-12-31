@@ -347,7 +347,8 @@ def dye(pieces, shoes, rng, used, wedding):
 
 # ─── The collection ──────────────────────────────────────────────────────────
 
-BANDS = [(-24, 11), (-14, 12), (-5, 13), (3, 12), (9, 14), (13, 14), (17, 14), (21, 14), (25, 14), (29, 14), (34, 12), (39, 13)]  # air, looks wanted
+BANDS = [(-24, 11), (-14, 12), (-5, 13), (3, 12), (9, 14), (13, 14), (17, 14), (21, 14), (25, 14), (29, 14), (34, 12), (39, 13),
+         (6, 7)]  # air, looks wanted; last, what falls between the big coats and the light ones
 MORE = dict(everyday=1.35, office=1.25, travel=.9, workout=.8, party=1.2, wedding=1.2)
 
 

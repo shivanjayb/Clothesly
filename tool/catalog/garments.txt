@@ -125,7 +125,7 @@ pointelle knit top | W | 15..24 | cotton | regular | 2 | b | ecd | CR RO LA PB |
 metallic knit top | W | 11..24 | viscose | regular | 4 | g | p | BK CA CR PL |
 cotton crewneck pullover | A | 11..19 | cotton | relaxed | 2 | sl | ecth | CH NA CR SA OL |
 thermal running top | A | -30..14 | recycled polyester | regular | 1 | a | g | NA BK CO TE | photo=thermal running top
-fleece-lined training top | A | -40..6 | recycled polyester | regular | 1 | a | g | NA CO PL CH |
+insulated training top | A | -40..6 | recycled polyester | regular | 1 | a | g | NA CO PL CH |
 half-zip running pullover | A | 2..15 | recycled polyester | regular | 1 | a | g | BK CO TE PL CH |
 seamless knit training top | W | 5..17 | nylon | regular | 1 | a | g | BK PL SA CO |
 thermal ski top | A | -40..4 | merino wool | regular | 1 | ao | t | BK NA TE | warm
