@@ -318,6 +318,9 @@ class _RailState extends State<Rail> with TickerProviderStateMixin {
       child: LayoutBuilder(builder: (context, box) {
         _width = box.maxWidth;
         _bleed = _bleedOf(context, _width);
+        // How many on each side can be seen (see `_RailDelegate`). Only those are
+        // there, or a long rail would hold every photo of it in memory.
+        final reach = ((_width / 2 + _bleed + widget.pieceWidth) / (0.30 * widget.pieceWidth)).ceil();
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
@@ -336,7 +339,9 @@ class _RailState extends State<Rail> with TickerProviderStateMixin {
                   for (var i = 0; i < shown.count; i++)
                     KeyedSubtree(
                       key: ValueKey((shown.lineKey, i)),
-                      child: shown.builder(context, i, _turnOf(i), i == _focus, () => _goTo(i)),
+                      child: (i - _focus).abs() > reach
+                          ? const SizedBox.shrink()
+                          : shown.builder(context, i, _turnOf(i), i == _focus, () => _goTo(i)),
                     ),
                 ],
               ),

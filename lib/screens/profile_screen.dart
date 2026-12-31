@@ -247,18 +247,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
       actions: [AlertAction(unsent == 0 && !scan ? 'Sign out' : 'Sign out anyway', true, destructive: true)],
     );
     if (confirmed != true || !mounted) return;
+    final navigator = Navigator.of(context);
     try {
       await AuthService().signOut();
-      _leave();
+      _leave(navigator);
     } catch (_) {
       if (mounted) setState(() => _prefsError = "Couldn't sign out. Check your connection and try again.");
     }
   }
 
-  /// Back to sign in, with nothing of the account left behind it.
-  void _leave() {
-    if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
+  /// Back to sign in, with nothing of the account left behind it, also when they
+  /// went to another tab meanwhile.
+  void _leave(NavigatorState navigator) {
+    if (!navigator.mounted) return;
+    navigator.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const SignInScreen()),
       (route) => false,
     );
@@ -273,13 +275,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       actions: const [AlertAction('Delete my account', true, destructive: true)],
     );
     if (sure != true || !mounted) return;
+    final navigator = Navigator.of(context);
     setState(() {
       _deleting = true;
       _accountError = null;
     });
     try {
       await AuthService().deleteAccount();
-      _leave();
+      _leave(navigator);
     } catch (_) {
       if (mounted) setState(() => _accountError = "Couldn't delete your account. Check your connection and try again.");
     } finally {

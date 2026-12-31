@@ -49,8 +49,13 @@ Future<void> writeBytes(String name, Uint8List bytes) async {
     final path = await _path(name);
     final part = File('$path.part');
     await part.parent.create(recursive: true);
-    await part.writeAsBytes(bytes, flush: true);
-    await part.rename(path);
+    try {
+      await part.writeAsBytes(bytes, flush: true);
+      await part.rename(path);
+    } catch (_) {
+      await part.delete().then<void>((_) {}, onError: (_) {}); // or a full phone would only get fuller
+      rethrow;
+    }
   });
 }
 
