@@ -655,7 +655,7 @@ void main() {
           'lace-up boots', 'desert boots', 'combat boots', 'hiking boots', 'snow boots', 'charro boots', 'huaso boots', 'Mongolian gutal boots', //
           'Thigh-high boots', 'Cowboy boots', 'tassel loafers', 'black Oxford shoes', 'monk-strap shoes', 'boat shoes', 'High heels', 'slingback heels',
           'heeled sandals', 'wedge sandals', 'strappy flat sandals', 'sport sandals', 'Kolhapuri chappals', 'Omani leather sandals', 'Mary Jane flats',
-          'pointed flats', 'Punjabi jutti', 'mojari shoes', 'espadrilles', 'velvet slippers', 'leather clogs', 'zori', 'geta',
+          'pointed flats', 'Punjabi jutti', 'mojari shoes', 'espadrilles', 'velvet slippers', 'leather clogs', 'zori sandals', 'geta sandals',
         ],
       }.entries) {
         for (final name in names) {
@@ -665,10 +665,10 @@ void main() {
     });
 
     test('only a plain flared skirt hangs as the model of one', () {
-      for (final name in ['skirt', 'Pleated midi skirt', 'A-line wool skirt', 'corduroy skirt', 'Tartan skirt']) {
+      for (final name in ['skirt', 'Velvet midi skirt', 'A-line wool skirt', 'corduroy skirt', 'Tartan skirt']) {
         expect(GarmentModel.of(name, 'Pants'), GarmentModel.skirt, reason: name);
       }
-      for (final name in ['denim skirt', 'satin slip skirt', 'pencil skirt', 'linen wrap skirt', 'tiered maxi skirt', 'leather-look skirt', 'tulle skirt', 'sequin skirt', 'tennis skirt', 'Mini skirt', 'Kilt']) {
+      for (final name in ['denim skirt', 'satin slip skirt', 'pencil skirt', 'linen wrap skirt', 'Pleated midi skirt', 'tiered maxi skirt', 'leather-look skirt', 'tulle skirt', 'sequin skirt', 'tennis skirt', 'Mini skirt', 'Kilt']) {
         expect(GarmentModel.of(name, 'Pants'), isNull, reason: name);
       }
       expect(GarmentModel.of('batik sarong skirt', 'Traditional'), isNull);
@@ -688,7 +688,7 @@ void main() {
         ('Belted Coat', 'Outerwear', GarmentModel.coat), // belt
         ('Cap Sleeve T-shirt', 'T-shirt', GarmentModel.tee), // cap
         ('Grey Waistcoat', 'Top', null), // coat
-        ('Pleated Skirt', 'Pants', GarmentModel.skirt),
+        ('Pleated Skirt', 'Pants', null), // the model of a skirt has no pleats
         ('Down Jacket', 'Outerwear', GarmentModel.jacket),
         ('Baseball Cap', 'Accessory', GarmentModel.cap),
         ('Raincoat', 'Outerwear', GarmentModel.coat),

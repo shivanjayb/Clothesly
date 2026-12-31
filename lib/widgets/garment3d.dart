@@ -42,7 +42,7 @@ final _shelved = [
   (GarmentModel.tallboot, _tallBoot, RegExp(r'thigh|over[- ]the[- ]knee|cowboy|\bgutal\b|heel|lace')),
   (GarmentModel.boot, _boot, RegExp(r'lace|combat|hik|snow|desert|chukka|work|western|cowboy|military|platform|wedge|stiletto|sock|\bch?arro\b|\bhuaso\b')),
   (GarmentModel.sneaker, RegExp(r'sneaker|running|trainer|canvas|^\s*shoes\s*$'), null),
-  (GarmentModel.sandal, RegExp(r'sandal|\bslides?\b'), RegExp(r'heel|wedge|platform|sport|strap|hik|gladiator|thong|toe|omani|ahenema')),
+  (GarmentModel.sandal, RegExp(r'sandal|\bslides?\b'), RegExp(r'heel|wedge|platform|sport|strap|hik|gladiator|thong|toe|zori|geta|kolhapuri|omani|ahenema')),
   (GarmentModel.pump, RegExp(r'\bheel(s|ed)?\b|\bpumps?\b'), RegExp(r'high|stiletto|slingback|strap|platform|wedge|peep|mule')),
   (GarmentModel.flat, RegExp(r'\bflats\b|ballet|ballerina'), RegExp(r'pointed|mary jane|strap')),
   (GarmentModel.loafer, RegExp(r'loafer|driving'), RegExp(r'platform|chunky|tassel')),
@@ -50,10 +50,10 @@ final _shelved = [
 final _padded = RegExp(r'puffer|quilted|parka|(?<!button[- ])\bdown\b');
 
 // Close to a model by name only: a skirt isn't trousers, nor a sharara suit a
-// blazer. The skirt there is a model of is a plain one that flares to the calf.
+// blazer. The skirt there is a model of is plain and flared.
 final _unlike = RegExp(r'skirt|kilt\b');
 final _otherSkirt = RegExp(
-    r'\b(mini|maxi|long|pencil|tube|bodycon|tulle|tutu|sequin(ned|s)?|denim|jean|leather|faux|tennis|golf|sports?|skort|tiered|ruffled?|wrap|sarong|slip|satin|bubble|asymmetric|prairie|gypsy|patchwork|hula|grass|lace|mesh)\b');
+    r'\b(mini|maxi|long|pencil|tube|bodycon|tulle|tutu|sequin(ned|s)?|denim|jean|leather|faux|tennis|golf|sports?|skort|tiered|ruffled?|pleated|wrap|sarong|slip|satin|bubble|asymmetric|prairie|gypsy|patchwork|hula|grass|lace|mesh)\b');
 final _unlikeTraditional =
     RegExp(r'\b(suit|jacket|overcoat|blouse|dress|gown|salwar$|sharovary|salvar|salong|vyshyvanka|kosovorotka|collarless|romanian)');
 
