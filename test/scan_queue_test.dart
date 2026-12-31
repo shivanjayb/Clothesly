@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shivanjay/services/database_service.dart';
 import 'package:shivanjay/services/garment_reader.dart';
 import 'package:shivanjay/services/garment_reader_queue.dart';
 import 'package:shivanjay/services/local_store.dart';
@@ -206,6 +207,26 @@ void main() {
     expect(top.width, inInclusiveRange(38, 48));
     expect(bottom.width, inInclusiveRange(18, 28));
     expect(await ScanQueue.waiting(), 2);
+  });
+
+  test('closed just after a piece was added: it isn’t added twice', () async {
+    final q = ScanQueue(reader: reader());
+    await q.add([red]);
+    await done(q);
+    await q.change(q.pieces.first);
+    final before = await LocalStore.read('scan/list');
+    expect(await q.saveAll(), (added: 2, failed: 0));
+    final wardrobe = await DatabaseService().clothesOnPhone();
+    expect(wardrobe.map((c) => c['name']).toSet(), {'Red t-shirt', 'Navy jeans'});
+    // As it was before the list knew.
+    await LocalStore.write('scan/list', before);
+    for (final p in (before! as Map)['pieces'] as List) {
+      await LocalStore.writeBytes('scan/${(p as Map)['id']}.jpg', red);
+    }
+    expect(await ScanQueue.waiting(), 0);
+    final again = ScanQueue(reader: reader());
+    await again.load();
+    expect(again.isEmpty, isTrue);
   });
 
   group('nothing is lost', () {

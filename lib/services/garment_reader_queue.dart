@@ -14,6 +14,7 @@ import 'local_store.dart';
 import 'own_photos.dart';
 import 'photo_analysis.dart' show PhotoProblem, rgbToLab;
 import 'style_rules.dart' show styleColors;
+import 'sync.dart';
 
 /// One piece waiting to be added, as found or as the person changed it.
 class ScanPiece {
@@ -106,6 +107,7 @@ class ScanQueue extends ChangeNotifier {
   Iterable<ScanPhoto> get problems => photos.where((p) => p.problem != null);
 
   static Future<void> _toWardrobe(ScanPiece p) async => DatabaseService().addCloth(
+        id: p.id.length == 36 ? p.id : null, // shorter in a list from an older version of the app
         name: p.name.trim(),
         category: '${p.type} - ${p.style}',
         photo: await compute(_forCard, p.photo),
@@ -142,8 +144,6 @@ class ScanQueue extends ChangeNotifier {
     if (!_gone) notifyListeners();
   }
 
-  static final _random = Random();
-  static String _newId() => '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${_random.nextInt(1 << 30).toRadixString(36)}';
   static String _file(String id) => '$_folder/$id.jpg';
 
   // ─── What waits on the phone ───────────────────────────────────────────────
@@ -167,7 +167,13 @@ class ScanQueue extends ChangeNotifier {
       }
       await LocalStore.delete(key);
     }
-    return mine.isEmpty ? null : {for (final k in ['pieces', 'photos']) k: [for (final l in mine) ...l[k] as List]};
+    if (mine.isEmpty) return null;
+    final all = {for (final k in ['pieces', 'photos']) k: [for (final l in mine) ...l[k] as List]};
+    if (all['pieces']!.isEmpty) return all;
+    // A piece keeps its id in the wardrobe, so one that was added just before the app was closed isn't added twice.
+    final added = {for (final c in await DatabaseService().clothesOnPhone()) c['id']};
+    all['pieces']!.removeWhere((row) => row is Map && added.contains(row['id']));
+    return all;
   }
 
   /// Before the first change here: one list for what is this person's, and
@@ -260,7 +266,7 @@ class ScanQueue extends ChangeNotifier {
   Future<void> add(List<Uint8List> files) async {
     if (files.isEmpty) return;
     await _loading; // or the list on the phone would lose what is still loading
-    final fresh = [for (final f in files) ScanPhoto(_newId(), f)];
+    final fresh = [for (final f in files) ScanPhoto(Sync.newId(), f)];
     photos.addAll(fresh);
     _changed();
     await _keep(files: {for (final p in fresh) p.id: p.file});
@@ -287,7 +293,7 @@ class ScanQueue extends ChangeNotifier {
             ? [
                 for (final f in await reader.read(next.file))
                   ScanPiece(
-                    id: _newId(), photo: f.photo, type: f.type, kind: f.kind, colour: f.colour, sure: f.sure,
+                    id: Sync.newId(), photo: f.photo, type: f.type, kind: f.kind, colour: f.colour, sure: f.sure,
                     style: garmentKinds.where((k) => k.name == f.kind).firstOrNull?.style ?? 'Casual', //
                   ),
               ]
@@ -318,7 +324,7 @@ class ScanQueue extends ChangeNotifier {
   }
 
   static Future<ScanPiece> _whole(ScanPhoto photo) async =>
-      ScanPiece(id: _newId(), photo: await OwnPhotos.shrink(photo.file), type: 'T-shirt', checked: true);
+      ScanPiece(id: Sync.newId(), photo: await OwnPhotos.shrink(photo.file), type: 'T-shirt', checked: true);
 
   /// The photo as it is becomes a piece, for the person to name. Null when it
   /// isn't a photo at all.
@@ -372,7 +378,7 @@ class ScanQueue extends ChangeNotifier {
     final halves = await compute(_halves, (piece.photo, at, piece.colour));
     final i = pieces.indexOf(piece);
     if (halves == null || i < 0) return;
-    final top = piece.half(_newId(), 'Top', 'shirt', halves.$1), bottom = piece.half(_newId(), 'Pants', 'trousers', halves.$2);
+    final top = piece.half(Sync.newId(), 'Top', 'shirt', halves.$1), bottom = piece.half(Sync.newId(), 'Pants', 'trousers', halves.$2);
     pieces.replaceRange(i, i + 1, [top, bottom]);
     await _keep(files: {top.id: top.photo, bottom.id: bottom.photo});
     _forget(piece.id);

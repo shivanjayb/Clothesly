@@ -281,7 +281,9 @@ class DatabaseService {
 
   /// Add a new clothing item. [photo] is the person's own, from `OwnPhotos.shrink`.
   /// Without [wait] it doesn't stay for the account's answer, for adding many.
+  /// [id] is a random UUID, for a caller who has to know the piece again.
   Future<void> addCloth({
+    String? id,
     required String name,
     required String category,
     Uint8List? photo,
@@ -303,6 +305,7 @@ class DatabaseService {
         Sync.add('clothes', [
           {
             ..._new(me),
+            'id': ?id,
             'name': name,
             'category': category,
             'image_url': path ?? imageUrl,
