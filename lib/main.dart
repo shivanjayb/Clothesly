@@ -49,7 +49,7 @@ class ClotheslyApp extends StatelessWidget {
   /// The morning reminder opened the app, so a guest goes to Today too.
   final bool fromReminder;
 
-  /// A guest who kept something on this phone goes straight back to it.
+  /// A guest goes straight back to what they had.
   final bool guest;
   const ClotheslyApp({super.key, this.guest = false, this.fromReminder = false});
 

@@ -7,6 +7,7 @@ import '../services/weather_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/hour_line.dart';
+import '../widgets/keeps_up.dart';
 import '../widgets/motion.dart';
 import '../widgets/showroom.dart';
 import '../widgets/sync_line.dart';
@@ -21,7 +22,7 @@ class ForecastScreen extends StatefulWidget {
   State<ForecastScreen> createState() => _ForecastScreenState();
 }
 
-class _ForecastScreenState extends State<ForecastScreen> {
+class _ForecastScreenState extends State<ForecastScreen> with KeepsUp {
   final _db = DatabaseService();
   final _weatherService = WeatherService();
 
@@ -38,6 +39,9 @@ class _ForecastScreenState extends State<ForecastScreen> {
     _loadAll();
   }
 
+  @override
+  void loadAgain() => _loadAll();
+
   Future<void> _loadAll({bool refresh = false}) async {
     setState(() {
       _loading = true;
@@ -53,6 +57,7 @@ class _ForecastScreenState extends State<ForecastScreen> {
         _weather = weather;
       });
       WindowWeather.show(weather.condition);
+      keepUp(weather);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -334,7 +339,7 @@ class _WearTips extends StatelessWidget {
         for (final (i, d) in weather.daily.indexed)
           () {
             // The rain chance covers today only.
-            final tip = wearTip(d, rainChance: i == 0 ? weather.rainChance : 0, snowChance: i == 0 ? weather.snowChance : 0);
+            final tip = i == 0 ? wearTipToday(weather) : wearTip(d);
             return ListRow(
               leading: ExcludeSemantics(child: IconTile(tip.icon, color: tip.color)),
               title: '${d.day} · up to ${formatTemp(d.maxTemp, useCelsius: celsius)}',

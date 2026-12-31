@@ -116,6 +116,15 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
+  void _browse() {
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+    DatabaseService.browse().ignore();
+    goToApp(context);
+  }
+
   void _goToCreate() {
     Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const CreateAccountScreen()));
   }
@@ -203,7 +212,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         Center(
                           child: TextLink(
                             'Browse as a guest',
-                            onTap: () => canGoBack ? Navigator.of(context).maybePop() : goToApp(context),
+                            onTap: _browse,
                           ),
                         ),
                         const SizedBox(height: Space.lg),

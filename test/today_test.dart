@@ -6,15 +6,22 @@ import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:shivanjay/main.dart';
+import 'package:shivanjay/screens/forecast_screen.dart';
 import 'package:shivanjay/screens/home_screen.dart';
+import 'package:shivanjay/screens/signin_screen.dart';
+import 'package:shivanjay/services/auth_service.dart';
 import 'package:shivanjay/services/database_service.dart';
 import 'package:shivanjay/services/local_store.dart';
 import 'package:shivanjay/services/location_service.dart';
 import 'package:shivanjay/services/outfit_catalog.dart';
 import 'package:shivanjay/services/outfit_photos.dart';
+import 'package:shivanjay/services/sync.dart';
 import 'package:shivanjay/services/weather_service.dart';
 import 'package:shivanjay/theme/app_theme.dart';
 import 'package:shivanjay/widgets/controls.dart';
+import 'package:shivanjay/widgets/links.dart';
+import 'package:shivanjay/widgets/ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'fake_account.dart';
 import 'saved_forecast_test.dart' show forecastAnswer;
@@ -111,6 +118,100 @@ void main() {
       await end(tester);
     }, net));
   });
+
+  group('what was kept before', () {
+    IconCircleButton heart(WidgetTester tester) => tester.widget(find.byWidgetPredicate(
+        (w) => w is IconCircleButton && w.semanticLabel.contains('look'), skipOffstage: false));
+    AppButton own(WidgetTester tester) => tester.widget(find.byWidgetPredicate(
+        (w) => w is AppButton && const ['I own this', 'In your wardrobe'].contains(w.label), skipOffstage: false));
+
+    testWidgets('still has its heart after another tab', (tester) => http.runWithClient(() async {
+      await add([('Grey Tee', 'T-shirt - Casual'), ('Navy Jeans', 'Pants - Casual')]);
+      await today(tester);
+      heart(tester).onPressed!();
+      await wait(tester);
+      await today(tester);
+      expect(heart(tester).semanticLabel, 'Remove from saved looks', reason: 'a second tap would keep the same look twice');
+      heart(tester).onPressed!();
+      await wait(tester);
+      expect(heart(tester).semanticLabel, 'Save this look');
+      expect(await DatabaseService().getLooks(), isEmpty);
+      await end(tester);
+    }, net));
+
+    testWidgets('is not offered to the wardrobe again', (tester) => http.runWithClient(() async {
+      await today(tester);
+      expect(own(tester).label, 'I own this');
+      own(tester).onPressed!();
+      await wait(tester);
+      await today(tester);
+      expect(own(tester).label, 'In your wardrobe');
+      expect(await DatabaseService().getClothes(), hasLength(1));
+      await end(tester);
+    }, net));
+  });
+
+  group('a screen left open', () {
+    var degrees = 18;
+    http.Client changing() => MockClient((r) async => http.Response(r.url.host == 'wttr.in' ? forecastAnswer(now: degrees) : '{}', 200));
+
+    for (final (name, screen) in [('Today', HomeScreen(onNavTap: (_) {})), ('Forecast', ForecastScreen(onNavTap: (_) {}))]) {
+      testWidgets('$name shows the weather of the morning after', (tester) => http.runWithClient(() async {
+        degrees = 18;
+        await tester.pumpWidget(MaterialApp(theme: AppTheme.theme, home: Scaffold(body: screen)));
+        await wait(tester);
+        expect(find.text('18°'), findsWidgets);
+        for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        degrees = 7;
+        await WeatherService.forget(); // as if hours had passed
+        for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await wait(tester);
+        expect(find.text('18°'), findsNothing);
+        expect(find.text('7°'), findsWidgets);
+        degrees = 25;
+        await WeatherService.forget();
+        await tester.pump(const Duration(hours: 3)); // never closed, and the next hours begin
+        await wait(tester);
+        expect(find.text('25°'), findsWidgets);
+        await end(tester);
+      }, changing));
+    }
+  });
+
+  testWidgets('someone who chose to browse isn’t asked to sign in at every start', (tester) => http.runWithClient(() async {
+    await tester.runAsync(Supabase.instance.client.auth.signOut);
+    await tester.runAsync(AuthService.forgetPhone);
+    Sync.restart(); // the sign-out was another day
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.theme, home: const SignInScreen()));
+    await wait(tester);
+    expect(await DatabaseService.guestIsHere(), isFalse);
+    tester.widget<TextLink>(find.widgetWithText(TextLink, 'Browse as a guest', skipOffstage: false)).onTap();
+    await wait(tester);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(await DatabaseService.guestIsHere(), isTrue);
+    await end(tester);
+  }, net));
+
+  testWidgets('a city typed in Profile counts when they go straight back to Today', (tester) => http.runWithClient(() async {
+    server.profile(who)['location'] = null;
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.theme, home: const MainShell()));
+    await wait(tester);
+    expect(find.text('Where are you?'), findsOneWidget);
+    await tester.tap(find.text('Profile'));
+    await wait(tester, 24);
+    final city = find.byWidgetPredicate((w) => w is AppTextField && w.label == 'City', skipOffstage: false);
+    await tester.enterText(find.descendant(of: city, matching: find.byType(EditableText, skipOffstage: false), skipOffstage: false), 'Oslo');
+    await tester.tap(find.text('Today'));
+    await wait(tester, 24);
+    expect(server.profile(who)['location'], 'Oslo');
+    expect(find.text('Where are you?'), findsNothing);
+    expect(find.text('18°'), findsWidgets);
+    await end(tester);
+  }, net));
 
   testWidgets('a photo Android brought back shows on Today once it is saved', (tester) => http.runWithClient(() async {
     final photo = img.Image(width: 30, height: 40);

@@ -96,6 +96,7 @@ class AuthService {
     await RecentLooks.forget();
     await ScanQueue.throwAway();
     await LocalStore.delete('photo_use'); // of `photo_picker.dart`
+    await LocalStore.delete('guest'); // the next person is asked again
   }
 
   /// Deletes the account with everything saved in it, then signs out. Photos go

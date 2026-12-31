@@ -277,7 +277,7 @@ class AIService {
       final rain = likely ? 'Rain is likely ($chance%)' : 'There’s rain around';
       parts.add(umbrella != null
           ? '$rain, so take your ${umbrella.item['name']}.'
-          : accessories.any((p) => p.name.contains('umbrella'))
+          : (weather.windKmh ?? 0) >= kTooWindy || accessories.any((p) => p.name.contains('umbrella'))
               ? '$rain.'
               : '$rain. You don’t have an umbrella in your wardrobe yet.');
     }

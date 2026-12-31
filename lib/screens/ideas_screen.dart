@@ -65,6 +65,7 @@ class _IdeasScreenState extends State<IdeasScreen> {
   void initState() {
     super.initState();
     _load();
+    _kept.fill().ignore();
   }
 
   Future<void> _load() async {
@@ -285,13 +286,16 @@ class _IdeasScreenState extends State<IdeasScreen> {
       );
 }
 
-/// What was kept from this page, so a look opened again still says so. By name,
-/// because the same look can come with other shoes for another occasion.
+/// What is kept already, here or before, so a look opened again still says so. By
+/// name, because the same look can come with other shoes for another occasion.
 class _Kept {
   final saved = <String>{}, owned = <String>{};
 
-  static String piece(Map<String, dynamic> p) => '${Catalog.typeOf(p)} ${p['name']}';
-  static String look(CatalogLook look, _Pieces pieces) => [look.id, ...pieces.map(piece)].join(', ');
+  Future<void> fill() async {
+    final (looks, clothes) = await (DatabaseService().getLooks(), DatabaseService().getClothes()).wait;
+    saved.addAll(looks.map((l) => SavedLook.wearing(l.pieces)));
+    owned.addAll(clothes.map((p) => SavedLook.wearing([p])));
+  }
 }
 
 /// A name for a look, from its main piece: "Navy Oxford shirt with stone chinos".
@@ -440,7 +444,7 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
         occasion: widget.occasion,
         pieces: widget.pieces,
       );
-      widget.kept.saved.add(_Kept.look(widget.look, widget.pieces));
+      widget.kept.saved.add(SavedLook.wearing(widget.pieces));
     } catch (_) {
       error = "Couldn't save this look. Please try again.";
     }
@@ -466,7 +470,7 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
         imageSource: piece['image_source'] as String?,
         weatherTags: Catalog.weatherTagsFor(Catalog.typeOf(piece)),
       );
-      widget.kept.owned.add(_Kept.piece(piece));
+      widget.kept.owned.add(SavedLook.wearing([piece]));
     } catch (_) {
       error = "Couldn't add “${piece['name']}” to your wardrobe. Please try again.";
     }
@@ -481,7 +485,7 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final pieces = widget.pieces;
     final item = pieces[_front];
-    final saved = widget.kept.saved.contains(_Kept.look(widget.look, pieces)), owned = widget.kept.owned.contains(_Kept.piece(item));
+    final saved = widget.kept.saved.contains(SavedLook.wearing(pieces)), owned = widget.kept.owned.contains(SavedLook.wearing([item]));
     final size = MediaQuery.sizeOf(context);
     final width = min(size.width * 0.5, 230.0);
     final onModel = LookPicture.onModel(pieces);
