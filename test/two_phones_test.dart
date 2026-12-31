@@ -163,6 +163,7 @@ class _Day {
     server.closing = true;
     await pumpEventQueue();
     server.closing = false;
+    Sync.restart(); // what was still running may have opened the list of the phone put down
     phone.undo.clear();
     hand = i;
     phone.undo.clear();

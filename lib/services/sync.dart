@@ -62,7 +62,13 @@ class Sync {
   static Sync? _now;
 
   final String id;
-  Sync._(this.id);
+  Sync._(this.id) : _before = _forgotten[id] ?? 0;
+
+  static final _forgotten = <String, int>{}; // how often each one's things were deleted here
+  final int _before;
+
+  /// Whether everything of theirs was deleted from this phone since this was opened.
+  bool get isForgotten => _before != (_forgotten[id] ?? 0);
 
   late final Future<void> _opened = _open();
   bool _isOpen = false; // widget tests can't wait again for something that ended outside their clock
@@ -400,6 +406,7 @@ class Sync {
 
   /// Deletes everything [id] has on this phone.
   static Future<void> forget(String id) async {
+    _forgotten.update(id, (n) => n + 1, ifAbsent: () => 1);
     if (_now?.id == id) _now!._close();
     if (id != guest) await LocalStore.delete('account/last');
     // The copy first: left alone, it would have changes sent again that were sent long ago.

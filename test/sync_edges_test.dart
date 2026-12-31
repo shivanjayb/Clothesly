@@ -361,6 +361,46 @@ void main() {
     }
   });
 
+  test('a guest’s clothes stay on the phone when they sign out as these move in', () async {
+    realPhone(slow: const Duration(milliseconds: 4));
+    await add('Coat', photo: jpg);
+    await FakeAccount.signIn();
+    Future<void>? leaving;
+    void leave() {
+      if (Sync.opened?.id == ann && Sync.opened!.rows('clothes').isNotEmpty) leaving ??= AuthService().signOut();
+    }
+
+    Sync.changes.addListener(leave);
+    await db.bringGuestStyle().onError((_, _) => false);
+    Sync.changes.removeListener(leave);
+    await leaving!;
+    expect([...await names(), for (final c in server.clothes) c['name']], ['Coat']);
+    expect(await OwnPhotos.onPhone((await piece('Coat'))['image_url'] as String), isNotNull);
+  });
+
+  test('a guest’s clothes go to one account when another signs in right after', () async {
+    realPhone(slow: const Duration(milliseconds: 4));
+    await add('Coat', photo: jpg);
+    await FakeAccount.signIn();
+    Future<void>? next;
+    void other() { // the moment the first account's list has it
+      if (Sync.opened?.id == ann && Sync.opened!.rows('clothes').isNotEmpty) next ??= FakeAccount.signIn(ben);
+    }
+
+    Sync.changes.addListener(other);
+    await db.bringGuestStyle().onError((_, _) => false);
+    Sync.changes.removeListener(other);
+    await next!;
+    for (final who in [ben, ann]) {
+      await FakeAccount.signIn(who);
+      await db.bringGuestStyle();
+      await Sync.finish();
+      await Sync.finish(); // photos nobody uses go last
+    }
+    expect(server.clothes.single['user_id'], ann);
+    expect(server.photos.keys, [server.clothes.single['image_url']]);
+  });
+
   for (final ended in [false, true]) {
     test('weeks offline, and the session ${ended ? 'can’t be renewed' : 'is renewed'}: nothing is lost', () async {
       final auth = Supabase.instance.client.auth;

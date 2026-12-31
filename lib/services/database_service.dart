@@ -213,8 +213,9 @@ class DatabaseService {
       }
       rethrow;
     }
-    // They signed out meanwhile, which took the account's list with it.
-    if (!identical(await Sync.current(), me)) return;
+    // They signed out meanwhile, which took the account's list with it. When the
+    // session only ended, that list stays: a second one would go to whoever is next.
+    if (me.isForgotten) return;
     await Sync.forget(Sync.guest); // so it can't follow the next person who signs in here
   }
 
