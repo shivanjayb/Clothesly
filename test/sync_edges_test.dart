@@ -342,6 +342,90 @@ void main() {
     });
   });
 
+  for (final ended in [false, true]) {
+    test('weeks offline, and the session ${ended ? 'can’t be renewed' : 'is renewed'}: nothing is lost', () async {
+      final auth = Supabase.instance.client.auth;
+      server
+        ..add('Coat', id: 'c')
+        ..add('Hat', id: 'h');
+      await signedIn();
+      server.online = false;
+      await rename(await piece('Coat'), 'Blue coat');
+      await add('Tee', photo: jpg);
+      await db.deleteCloth('h');
+      Sync.restart();
+      // Opened again after its hour was long over, still offline.
+      await auth.recoverSession(jsonEncode(FakeAccount.session(ann, left: const Duration(days: -40)))).then<void>((_) {}, onError: (_) {});
+      if (auth.currentUser != null) expect((await names()).toSet(), {'Blue coat', 'Tee'});
+      server
+        ..online = true
+        ..sessionEnded = ended;
+      await db.getClothes().onError((_, _) => const []);
+      await Sync.tryAgain().onError((_, _) {});
+      if (ended) {
+        expect({for (final c in server.clothes) c['name']}, {'Coat', 'Hat'});
+        server.sessionEnded = false;
+      }
+      await FakeAccount.signIn();
+      await db.getClothes();
+      await Sync.tryAgain();
+      expect((await names()).toSet(), {'Blue coat', 'Tee'});
+      expect({for (final c in server.clothes) c['name']}, {'Blue coat', 'Tee'});
+      expect(server.photos, hasLength(1));
+    });
+  }
+
+  group('a phone whose clock was years', () {
+    for (final (wrong, by) in [('behind', const Duration(days: 4000)), ('ahead', const Duration(days: -4000))]) {
+      test('$wrong while it was offline still sends everything', () async {
+        server.add('Coat', id: 'c', photo: '$ann/coat.jpg');
+        server.add('Hat', id: 'h');
+        server.photos['$ann/coat.jpg'] = jpg;
+        await signedIn();
+        await offlineEdit(by, () async {
+          await rename(await piece('Coat'), 'Blue coat');
+          await db.updateCloth(await piece('Hat'), name: 'Hat', category: 'Accessory - Casual', weatherTags: const [], photo: jpg);
+          await add('Tee', photo: jpg);
+          await db.saveModel({'hair': 'long'});
+        });
+        // Meanwhile on the other phone, which knows what day it is.
+        server.edit(server.clothes.first, {'category': 'Outerwear - Formal'});
+        await Sync.tryAgain();
+        expect({for (final c in server.clothes) c['name']}, {'Blue coat', 'Hat', 'Tee'});
+        expect(server.clothes.first['category'], 'Outerwear - Formal');
+        expect(server.clothes[1]['category'], 'Accessory - Casual');
+        expect(server.photos.keys.toSet(), {for (final c in server.clothes) c['image_url']});
+        expect(server.profile()['model'], containsPair('hair', 'long'));
+        expect(Sync.state.value.waiting + Sync.state.value.refused, 0);
+        // The clock is right again, and its next edits count as new ones.
+        for (final c in server.clothes) {
+          for (final time in (c['edited_at'] as Map).values) {
+            expect(DateTime.parse('$time').isAfter(DateTime.now().add(const Duration(minutes: 1))), isFalse);
+          }
+        }
+        await rename(await piece('Blue coat'), 'Coat');
+        expect(server.clothes.first['name'], 'Coat');
+      });
+    }
+
+    test('ahead when the account began to fail doesn’t hold back the rest for years', () async {
+      server.add('Coat', id: 'c');
+      await signedIn();
+      server.refuse = (request, what) => what == 'PATCH clothes' && request.body.contains('Broken') ? http.Response('{}', 500, request: request) : null;
+      await rename(await piece('Coat'), 'Broken');
+      final doc = (await LocalStore.read('account/$ann') as Map).cast<String, dynamic>();
+      ((doc['queue'] as List).single as Map)
+        ..['tries'] = 100
+        ..['since'] = DateTime.now().add(const Duration(days: 4000)).toIso8601String();
+      Sync.restart();
+      await LocalStore.write('account/$ann', doc);
+      await Sync.current();
+      add('Tee').ignore();
+      await until(() => server.clothes.any((c) => c['name'] == 'Tee'));
+      expect(Sync.state.value.refused, 1);
+    });
+  });
+
   group('the photo of a deleted piece', () {
     Future<Map<String, dynamic>> deleted() async {
       await signedIn();

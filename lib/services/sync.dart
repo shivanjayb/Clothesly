@@ -673,7 +673,7 @@ class Sync {
           // The server's own trouble: later, but not for ever.
           final tries = change['tries'] = ((change['tries'] as int?) ?? 0) + 1;
           final since = DateTime.parse(change['since'] ??= DateTime.now().toIso8601String());
-          if (tries < _enough || DateTime.now().difference(since).inMinutes < 10) {
+          if (tries < _enough || DateTime.now().difference(since).inMinutes.abs() < 10) {
             _save().ignore();
             rethrow;
           }
