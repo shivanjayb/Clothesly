@@ -64,8 +64,8 @@ class _Reader implements GarmentReader {
 }
 
 void main() {
-  FoundPiece piece(String kind, String type, String colour, [double sure = 0.95]) =>
-      FoundPiece(photo: _photo, type: type, kind: kind, colour: colour, sure: sure);
+  FoundPiece piece(String kind, String type, String colour, [double sure = 0.95, List<String> maybe = const []]) =>
+      FoundPiece(photo: _photo, type: type, kind: kind, colour: colour, maybe: maybe, sure: sure);
 
   setUpAll(() {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -176,6 +176,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a color that could be two or three is asked for, one tap each', (tester) async {
+    ImagePickerPlatform.instance = _Camera(1);
+    final queue = ScanQueue(reader: _Reader([
+      [
+        piece('jeans', 'Pants', 'Navy', 0.95, ['Navy', 'Black', 'Charcoal']),
+        piece('hoodie', 'Hoodie', 'Red', 0.5, ['Red', 'Coral']),
+        piece('t-shirt', 'T-shirt', 'White'),
+      ],
+    ]));
+    await show(tester, queue);
+    await tap(tester, find.text('Choose from your photos'));
+    expect(find.textContaining('2 need a closer look.'), findsOneWidget);
+    expect(find.text('Which color is it?'), findsNWidgets(2));
+    expect(find.text('Not sure. Is this right?'), findsOneWidget, reason: 'the jeans are only unsure in color');
+    for (final pill in find.byType(ChoicePill).evaluate()) {
+      expect(pill.size!.height, greaterThanOrEqualTo(44));
+      expect(find.descendant(of: find.byWidget(pill.widget), matching: find.byType(ColourDot)), findsOneWidget);
+    }
+
+    await tap(tester, find.widgetWithText(ChoicePill, 'Black'));
+    expect(find.text('Black jeans'), findsOneWidget);
+    expect(find.textContaining('One needs a closer look.'), findsOneWidget);
+
+    // The color is settled, what it is isn't.
+    await tap(tester, find.widgetWithText(ChoicePill, 'Red'));
+    expect(find.text('Which color is it?'), findsNothing);
+    expect(find.text('Not sure. Is this right?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the sheet of a piece offers the close colors first', (tester) async {
+    ImagePickerPlatform.instance = _Camera(1);
+    await show(tester, ScanQueue(reader: _Reader([[piece('jeans', 'Pants', 'Navy', 0.95, ['Navy', 'Black'])]])));
+    await tap(tester, find.text('Choose from your photos'));
+    await tap(tester, find.text('Navy jeans'));
+    final sheet = find.byType(SingleChildScrollView);
+    final close = find.descendant(of: sheet, matching: find.byWidgetPredicate((w) => w is ChoicePill && w.dot != null));
+    expect(tester.widgetList<ChoicePill>(close).map((p) => (p.label, p.selected)), [('Navy', true), ('Black', false)]);
+    await tap(tester, close.last);
+    expect(tester.widgetList<ChoicePill>(close).map((p) => p.selected), [false, true], reason: 'they stay, to change it again');
+    await tap(tester, find.text('That’s right'));
+    expect(find.text('Black jeans'), findsOneWidget);
+    expect(find.text('Which color is it?'), findsNothing);
+    expect(find.text('Tap a piece to change anything that isn’t right.'), findsOneWidget);
+  });
+
   testWidgets('leaving asks first, and what is kept is there next time', (tester) async {
     ImagePickerPlatform.instance = _Camera(1);
     ScanQueue queue() => ScanQueue(reader: _Reader([[piece('t-shirt', 'T-shirt', 'White')]]));
@@ -243,7 +289,7 @@ void main() {
     await show(
       tester,
       ScanQueue(reader: _Reader([
-        [piece('embroidered kurta', 'Traditional', 'Burgundy', 0.4)],
+        [piece('embroidered kurta', 'Traditional', 'Burgundy', 0.4, ['Burgundy', 'Powder blue', 'Chocolate'])],
         const PhotoProblem('We found no clothes in this photo.'),
       ])),
       text: 2,

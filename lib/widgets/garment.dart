@@ -9,7 +9,10 @@ import 'package:flutter/material.dart';
 
 import '../services/catalog.dart';
 import '../services/color_harmony.dart';
+import '../services/garment_kinds.dart';
+import '../services/garment_reader_find.dart' show Lab, middleOf;
 import '../services/own_photos.dart';
+import '../services/photo_analysis.dart' show labToColor, rgbToLab;
 import '../theme/app_theme.dart';
 import 'garment3d.dart';
 
@@ -48,8 +51,52 @@ Color garmentColor(String name, String type) {
   };
 }
 
-/// Builds with the piece's own colour: the one in its name, or else the photo's
-/// once that is known.
+/// What a photo says about a piece's colour: the strongest one in it, null when
+/// it's mostly grey, and that of the cloth, when the piece is cut out on white.
+class PhotoColour {
+  final Color? strongest;
+  final Lab? cloth;
+  const PhotoColour(this.strongest, this.cloth);
+
+  /// Reads a tiny copy, as red, green, blue and alpha.
+  factory PhotoColour.of(ByteData rgba, int width) {
+    var r = 0.0, g = 0.0, b = 0.0, total = 0.0;
+    var sides = 0, white = 0;
+    final cloth = <Lab>[];
+    for (var i = 0; i < rgba.lengthInBytes; i += 4) {
+      final (pr, pg, pb) = (rgba.getUint8(i), rgba.getUint8(i + 1), rgba.getUint8(i + 2));
+      final strength = (max(pr, max(pg, pb)) - min(pr, min(pg, pb))) / 255;
+      final w = strength * strength;
+      (r, g, b, total) = (r + pr * w, g + pg * w, b + pb * w, total + w);
+      final x = i ~/ 4 % width, side = x == 0 || x == width - 1, empty = min(pr, min(pg, pb)) > 243;
+      if (side) sides++;
+      if (side && empty) white++;
+      if (!empty) cloth.add(rgbToLab(pr, pg, pb));
+    }
+    return PhotoColour(
+      total / (rgba.lengthInBytes / 4) < 0.004 ? null : Color.fromARGB(255, r ~/ total, g ~/ total, b ~/ total),
+      white > sides * 0.9 && cloth.length >= 20 ? middleOf(cloth) : null,
+    );
+  }
+
+  /// This cloth in good light, when it can be the colour the [name] says.
+  /// Photos show each colour darker and duller than its swatch, by as much as
+  /// [GarmentColour.seen] says. A name far from the photo is right and the photo
+  /// isn't: null then.
+  Color? as(Swatch name) {
+    final said = switch (name.name) { 'denim' => 'blue', 'grey' => 'gray', final n => n };
+    final colour = garmentColours.where((c) => c.name.toLowerCase() == said).firstOrNull;
+    final (cloth, swatch) = (this.cloth, swatchIn(said)?.color);
+    if (cloth == null || colour == null || swatch == null || colour.far(cloth) > 2.5) return null;
+    final to = rgbToLab((swatch.r * 255).round(), (swatch.g * 255).round(), (swatch.b * 255).round());
+    final seen = colour.seen;
+    // No darker than Black and no lighter than White, or the folds don't show.
+    return labToColor((cloth.$1 + to.$1 - seen.$1).clamp(14, 95), cloth.$2 + to.$2 - seen.$2, cloth.$3 + to.$3 - seen.$3);
+  }
+}
+
+/// Builds with the piece's own colour: the one in its name, as the photo shows
+/// it, or else the photo's once that is known.
 class GarmentTint extends StatefulWidget {
   final String name;
   final String type;
@@ -62,15 +109,20 @@ class GarmentTint extends StatefulWidget {
 
   /// The colour as known right now, without waiting for the photo.
   static Color of(String name, String type, String? imageUrl) =>
-      _colorInName(name) ?? _GarmentTintState._photos[imageUrl] ?? garmentColor(name, type);
+      tint(name, type, _GarmentTintState._photos[imageUrl]);
+
+  static Color tint(String name, String type, PhotoColour? photo) {
+    final said = swatchIn(name);
+    return said == null ? photo?.strongest ?? garmentColor(name, type) : photo?.as(said) ?? said.color;
+  }
 
   @override
   State<GarmentTint> createState() => _GarmentTintState();
 }
 
 class _GarmentTintState extends State<GarmentTint> {
-  static final _photos = <String, Color?>{};
-  Color? _photo;
+  static final _photos = <String, PhotoColour?>{};
+  PhotoColour? _photo;
 
   @override
   void initState() {
@@ -89,7 +141,7 @@ class _GarmentTintState extends State<GarmentTint> {
     _photo = null;
     if (url == null || url.isEmpty) return;
     if (!_photos.containsKey(url)) {
-      _photos[url] = await _mainColor(_provider(url));
+      _photos[url] = await _look(_provider(url));
       GarmentTint.known.value++;
     }
     if (mounted && url == widget.imageUrl) setState(() => _photo = _photos[url]);
@@ -100,8 +152,7 @@ class _GarmentTintState extends State<GarmentTint> {
     return CachedNetworkImageProvider(url, cacheManager: files, imageRenderMethodForWeb: _webRender(files));
   }
 
-  /// The strongest colour in a tiny copy of the photo; null when it's mostly grey.
-  static Future<Color?> _mainColor(ImageProvider provider) async {
+  static Future<PhotoColour?> _look(ImageProvider provider) async {
     final stream = ResizeImage(provider, width: 24).resolve(ImageConfiguration.empty);
     final done = Completer<ui.Image?>();
     final listener = ImageStreamListener(
@@ -114,17 +165,8 @@ class _GarmentTintState extends State<GarmentTint> {
     );
     stream.addListener(listener);
     try {
-      final data = await (await done.future)?.toByteData();
-      if (data == null) return null;
-      var r = 0.0, g = 0.0, b = 0.0, total = 0.0;
-      for (var i = 0; i < data.lengthInBytes; i += 4) {
-        final (pr, pg, pb) = (data.getUint8(i), data.getUint8(i + 1), data.getUint8(i + 2));
-        final strength = (max(pr, max(pg, pb)) - min(pr, min(pg, pb))) / 255;
-        final w = strength * strength;
-        (r, g, b, total) = (r + pr * w, g + pg * w, b + pb * w, total + w);
-      }
-      if (total / (data.lengthInBytes / 4) < 0.004) return null;
-      return Color.fromARGB(255, r ~/ total, g ~/ total, b ~/ total);
+      final image = await done.future, data = await image?.toByteData();
+      return data == null ? null : PhotoColour.of(data, image!.width);
     } catch (_) {
       return null; // colour is a nicety: keep the one from the name
     } finally {
@@ -134,7 +176,7 @@ class _GarmentTintState extends State<GarmentTint> {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<Color?>(
-        tween: ColorTween(end: _colorInName(widget.name) ?? _photo ?? garmentColor(widget.name, widget.type)),
+        tween: ColorTween(end: GarmentTint.tint(widget.name, widget.type, _photo)),
         duration: Motion.of(context, Motion.slow),
         builder: (context, tint, _) => widget.builder(context, tint!),
       );

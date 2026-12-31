@@ -1,8 +1,10 @@
+import 'dart:math';
+
 /// What `GarmentReader` can tell apart.
 ///
-/// `tool/garments/build.py` reads this list and builds the words into the
-/// sorting model, in this order: rebuild the model after changing [looksLike]
-/// or adding, removing or moving a line.
+/// `tool/garments/build.py` reads this list and [garmentColours] and builds the
+/// words into the sorting model, in this order: rebuild the model after changing
+/// [looksLike] or adding, removing or moving a line.
 class GarmentKind {
   final String name; // what people call it
   final String type; // one of `Catalog.types`, or empty when it isn't something to wear
@@ -111,4 +113,58 @@ const garmentKinds = [
   GarmentKind('something else', '', '', 'cardboard box'),
   GarmentKind('something else', '', '', 'cup of coffee'),
   GarmentKind('something else', '', '', 'dog'),
+];
+
+/// A color a piece can have, by the name the app gives it.
+class GarmentColour {
+  final String name; // as in `styleColors` or `everydayColours`
+  final String looksLike; // words the model compares the picture with, one or more
+  final (double, double, double) seen; // Lab of such cloth in photos, darker and duller than its swatch
+  final double common; // 0 for the color most clothes have, less for rarer ones
+  const GarmentColour(this.name, this.looksLike, this.seen, this.common);
+
+  /// Two photos of a bright color differ more than two of a quiet one.
+  double get spread => 3 + 0.15 * sqrt(seen.$2 * seen.$2 + seen.$3 * seen.$3);
+
+  /// How unlike cloth of this color [lab] is: 1 is an ordinary difference
+  /// between two photos.
+  double far((double, double, double) lab) => sqrt(
+      pow((lab.$1 - seen.$1) / 11, 2) + pow((lab.$2 - seen.$2) / spread, 2) + pow((lab.$3 - seen.$3) / spread, 2));
+}
+
+/// The two columns of numbers were measured, not chosen: tool/garments/README.md
+/// says how.
+const garmentColours = [
+  GarmentColour('Navy', 'navy blue|dark blue', (28, 4, -13), -0.2),
+  GarmentColour('Charcoal', 'charcoal gray|dark gray', (29, 1, -3), -0.5),
+  GarmentColour('Black', 'black', (15, 0, -1), 0.0),
+  GarmentColour('White', 'white', (79, 1, 1), -0.1),
+  GarmentColour('Powder blue', 'light blue|powder blue|pale blue', (69, -1, -12), -1.2),
+  GarmentColour('Cobalt', 'cobalt blue|royal blue', (33, 15, -37), -1.2),
+  GarmentColour('Emerald', 'emerald green|dark green', (43, -26, 8), -1.4),
+  GarmentColour('Lavender', 'lavender|light purple', (64, 12, -14), -1.6),
+  GarmentColour('Plum', 'plum|dark purple', (30, 21, -9), -1.6),
+  GarmentColour('Rose', 'dusty rose|rose pink', (55, 24, 1), -1.3),
+  GarmentColour('Burgundy', 'burgundy|dark red', (27, 27, 8), -1.2),
+  GarmentColour('Teal', 'teal|dark turquoise', (41, -14, -7), -1.4),
+  GarmentColour('Sage', 'sage green|pale green', (59, -7, 8), -1.3),
+  GarmentColour('Stone', 'stone colored|light taupe|light greige', (68, 1, 6), -0.6),
+  GarmentColour('Cream', 'cream colored|off-white|ivory', (77, 1, 9), -0.5),
+  GarmentColour('Camel', 'camel|tan', (58, 7, 20), -1.4),
+  GarmentColour('Olive', 'olive green|dark khaki green', (41, -5, 17), -1.0),
+  GarmentColour('Chocolate', 'dark brown|chocolate brown', (26, 8, 10), -1.4),
+  GarmentColour('Mustard', 'mustard yellow', (62, 5, 44), -1.6),
+  GarmentColour('Rust', 'rust colored|burnt orange', (43, 26, 26), -2.2),
+  GarmentColour('Coral', 'coral|salmon pink', (57, 31, 20), -1.3),
+  GarmentColour('Gray', 'gray|light gray', (54, 0, -2), -0.3),
+  GarmentColour('Beige', 'beige|khaki', (66, 2, 14), -0.6),
+  GarmentColour('Brown', 'brown', (35, 10, 14), -0.9),
+  GarmentColour('Turquoise', 'turquoise', (56, -21, -5), -1.7),
+  GarmentColour('Blue', 'blue', (42, 4, -23), -0.5),
+  GarmentColour('Green', 'green', (45, -21, 12), -1.2),
+  GarmentColour('Red', 'red', (40, 40, 20), -0.7),
+  GarmentColour('Pink', 'pink', (60, 22, 1), -0.8),
+  GarmentColour('Orange', 'orange', (55, 23, 34), -1.6),
+  GarmentColour('Yellow', 'yellow', (68, 2, 44), -1.2),
+  GarmentColour('Purple', 'purple', (40, 22, -24), -1.6),
 ];

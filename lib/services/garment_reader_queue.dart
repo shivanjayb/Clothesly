@@ -8,7 +8,7 @@ import 'color_harmony.dart' show everydayColours;
 import 'database_service.dart';
 import 'garment_kinds.dart';
 import 'garment_reader.dart';
-import 'garment_reader_find.dart' show colourName;
+import 'garment_reader_find.dart' show coloursLike;
 import 'garment_reader_phone.dart';
 import 'local_store.dart';
 import 'own_photos.dart';
@@ -22,6 +22,7 @@ class ScanPiece {
   final double sure; // 1 when the person entered it
   String type, style, kind;
   String? colour;
+  List<String> maybe; // names nearly as close as [colour], with it first; empty when it is clear
   String? ownName; // typed by hand; otherwise the name follows the color and the kind
   bool checked; // looked at by the person
   String? problem; // why it wasn't saved
@@ -32,6 +33,7 @@ class ScanPiece {
     this.style = 'Casual',
     this.kind = '',
     this.colour,
+    this.maybe = const [],
     this.ownName,
     this.sure = 1,
     this.checked = false,
@@ -48,21 +50,27 @@ class ScanPiece {
 
   /// Under this, more guesses are wrong than right
   /// (tool/garments/SOURCES.md).
-  bool get unsure => !checked && sure < 0.8;
+  bool get unsureKind => !checked && sure < 0.8;
+
+  bool get unsureColour => !checked && maybe.isNotEmpty;
+
+  bool get unsure => unsureKind || unsureColour;
 
   /// One of the two this turned out to be, which the person should check.
-  ScanPiece half(String id, String type, String kind, (Uint8List, String?) seen) =>
-      ScanPiece(id: id, photo: seen.$1, type: type, style: style, kind: kind, colour: seen.$2, sure: 0);
+  ScanPiece half(String id, String type, String kind, (Uint8List, List<String>) seen) => ScanPiece(
+        id: id, photo: seen.$1, type: type, style: style, kind: kind, colour: seen.$2.firstOrNull,
+        maybe: seen.$2.length > 1 ? seen.$2 : const [], sure: 0, //
+      );
 
   Map<String, Object?> toJson() => {
-        'id': id, 'type': type, 'style': style, 'kind': kind, 'colour': colour, 'name': ownName, 'sure': sure, 'checked': checked, //
+        'id': id, 'type': type, 'style': style, 'kind': kind, 'colour': colour, 'maybe': maybe, 'name': ownName, 'sure': sure, 'checked': checked, //
       };
 
   static ScanPiece? fromJson(Map<String, dynamic> row, Uint8List? photo) => photo == null || !Catalog.types.contains(row['type'])
       ? null
       : ScanPiece(
           id: '${row['id']}', photo: photo, type: '${row['type']}', style: '${row['style']}', kind: '${row['kind'] ?? ''}',
-          colour: row['colour'] as String?, ownName: row['name'] as String?,
+          colour: row['colour'] as String?, maybe: [...?(row['maybe'] as List?)?.whereType<String>()], ownName: row['name'] as String?,
           sure: (row['sure'] as num?)?.toDouble() ?? 0, checked: row['checked'] == true, //
         );
 }
@@ -287,7 +295,7 @@ class ScanQueue extends ChangeNotifier {
             ? [
                 for (final f in await reader.read(next.file))
                   ScanPiece(
-                    id: _newId(), photo: f.photo, type: f.type, kind: f.kind, colour: f.colour, sure: f.sure,
+                    id: _newId(), photo: f.photo, type: f.type, kind: f.kind, colour: f.colour, maybe: f.maybe, sure: f.sure,
                     style: garmentKinds.where((k) => k.name == f.kind).firstOrNull?.style ?? 'Casual', //
                   ),
               ]
@@ -354,6 +362,16 @@ class ScanQueue extends ChangeNotifier {
     await _keep();
   }
 
+  /// The person said which of [ScanPiece.maybe] it is. What the piece is may
+  /// still be a question.
+  Future<void> sayColour(ScanPiece piece, String colour) async {
+    piece
+      ..colour = colour
+      ..maybe = const [];
+    _changed();
+    await _keep();
+  }
+
   Future<void> remove(ScanPiece piece) async {
     pieces.remove(piece);
     _changed();
@@ -378,13 +396,13 @@ class ScanQueue extends ChangeNotifier {
     _forget(piece.id);
   }
 
-  /// Both pictures, each with the name of its own color where that can be told.
-  static ((Uint8List, String?), (Uint8List, String?))? _halves((Uint8List, double, String?) job) {
+  /// Both pictures, each with the names of its own color where that can be told.
+  static ((Uint8List, List<String>), (Uint8List, List<String>))? _halves((Uint8List, double, String?) job) {
     final whole = img.decodeJpg(job.$1);
     if (whole == null) return null;
     final y = (whole.height * job.$2).round().clamp(1, whole.height - 1);
     final cutOut = _isCutOut(whole); // only then are the points cloth and not the room
-    (Uint8List, String?) part(int from, int to) {
+    (Uint8List, List<String>) part(int from, int to) {
       final p = _trimmed(img.copyCrop(whole, x: 0, y: from, width: whole.width, height: to - from));
       final every = max(1, p.width * p.height ~/ 6000);
       final cloth = [
@@ -392,7 +410,7 @@ class ScanQueue extends ChangeNotifier {
           for (var i = 0; i < p.width * p.height; i += every)
             if (p.getPixel(i % p.width, i ~/ p.width) case final c when !_empty(c)) rgbToLab(c.r.toInt(), c.g.toInt(), c.b.toInt()),
       ];
-      return (img.encodeJpg(p, quality: 85, chroma: img.JpegChroma.yuv420), cutOut ? colourName(cloth) : job.$3);
+      return (img.encodeJpg(p, quality: 85, chroma: img.JpegChroma.yuv420), cutOut ? coloursLike(cloth) : [?job.$3]);
     }
 
     return (part(0, y), part(y, whole.height));

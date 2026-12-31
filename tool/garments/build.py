@@ -5,7 +5,8 @@
 
 Three come from Google and are used as they are or with smaller numbers; the one
 that names a piece is TinyCLIP's picture half, with the words of
-lib/services/garment_kinds.dart already compared, so no text model ships.
+lib/services/garment_kinds.dart already compared, so no text model ships. It
+gives a mark for each kind, then one for each color.
 Sources and licences are in SOURCES.md, which also goes into the app.
 """
 import argparse, hashlib, pathlib, re, urllib.request, zipfile
@@ -31,6 +32,8 @@ SHA = {  # so a changed file is noticed
 }
 TEMPLATES = ['a photo of a {}.', 'a {} on a white background.', 'a product photo of a {}.',
              'a photo of a person wearing a {}.', 'a folded {}.']
+# A color is compared as the color of any of these.
+THINGS = ['shirt', 't-shirt', 'pair of pants', 'dress', 'jacket', 'pair of shoes', 'skirt', 'sweater', 'hat', 'piece of clothing']
 
 
 def fetch(name, cache):
@@ -42,9 +45,14 @@ def fetch(name, cache):
     return f
 
 
-def kinds():
+def sentences():
+    """What stands for each kind and then each color, in the order of the lists."""
     text = (ROOT / 'lib/services/garment_kinds.dart').read_text()
-    return re.findall(r"^  GarmentKind\('([^']*)', '([^']*)', '([^']*)', '([^']*)'\)", text, re.M)
+    kinds = re.findall(r"^  GarmentKind\('([^']*)', '([^']*)', '([^']*)', '([^']*)'\)", text, re.M)
+    colours = re.findall(r"^  GarmentColour\('([^']*)', '([^']*)'", text, re.M)
+    assert kinds and colours
+    return [[t.format(k[3]) if k[0] != 'outfit' else k[3] for t in TEMPLATES] for k in kinds] + \
+           [[t.format(f'{w} {x}') for t in ('a {}', 'a photo of a {}.') for w in c[1].split('|') for x in THINGS] for c in colours]
 
 
 def smaller(source, target):
@@ -58,13 +66,13 @@ def smaller(source, target):
 # ─── TinyCLIP ────────────────────────────────────────────────────────────────
 
 def words(sd):
-    """One direction for each kind: the average of its sentences."""
+    """One direction for each kind and color: the average of its sentences."""
     import open_clip, torch, torch.nn.functional as F
     torch.set_num_threads(2)
     p = 'text_encoder_without_ddp.'
     g = lambda k: sd[p + k].float()
-    said = [t.format(k[3]) if k[0] not in ('outfit',) else k[3] for k in kinds() for t in TEMPLATES]
-    token = open_clip.SimpleTokenizer()(said)
+    groups = sentences()
+    token = open_clip.SimpleTokenizer()([s for g in groups for s in g])
     out = []
     with torch.no_grad():
         for at in range(0, len(token), 32):
@@ -74,8 +82,8 @@ def words(sd):
                 x = torch_block(x, sd, b, F, torch)
             x = F.layer_norm(x, x.shape[-1:], g('ln_final.weight'), g('ln_final.bias'))
             out.append(F.normalize(x[torch.arange(len(t)), t.argmax(-1)] @ g('text_projection'), dim=-1))
-        e = torch.cat(out).reshape(-1, len(TEMPLATES), 512).mean(1)
-        return F.normalize(e, dim=-1).numpy()
+        e = [part.mean(0) for part in torch.cat(out).split([len(g) for g in groups])]
+        return F.normalize(torch.stack(e), dim=-1).numpy()
 
 
 def blocks(sd, p):
@@ -99,7 +107,7 @@ def torch_block(x, sd, b, F, torch):
 
 def picture_half(sd, target):
     """The picture half in TensorFlow: 224 x 224 RGB from 0 to 255 in, how much
-    it is like each kind out (before softmax)."""
+    it is like each kind and color out (before softmax)."""
     import tensorflow as tf
     p = 'image_encoder_without_ddp.visual.'
     w = {k[len(p):]: v.float().numpy() for k, v in sd.items() if k.startswith(p)}

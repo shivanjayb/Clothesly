@@ -358,6 +358,8 @@ WORN = {
     'loafer': dict(low=True),
     'arch': dict(low=True),
     'pump': dict(low=True),
+    'boot': dict(low=True),
+    'tallboot': dict(low=True),
     'body': dict(),
 }
 # What a figure wears differently.
@@ -521,16 +523,16 @@ def shoes(fabric, sole_m):
 
 # ─── Shoes that aren't sneakers ──────────────────────────────────────────────
 
-DROP = .036                          # how far below the floor the ball of the foot goes in heels; the app lifts the model by it
+DROP = {'arch': .036, 'pump': .036, 'boot': .028, 'tallboot': .028}   # how far below the floor the ball of the foot goes in heels; the app lifts the model by it
 HAIRLINE = .0025                     # the grid shoes are cut from
 CUT = .210                           # where the bent feet join the body
 
 
 class Foot:
     """The model's right foot on a grid of its own, and how long and wide it is."""
-    def __init__(s):
-        s.lo = np.array([max(.004, ANKLE[0] - .075), ANKLE[1] - .205, -.022])
-        ax = [np.arange(l, h, HAIRLINE) for l, h in zip(s.lo, (ANKLE[0] + .085, ANKLE[1] + .105, .24))]
+    def __init__(s, top=.24, ahead=.205, side=0):
+        s.lo = np.array([max(.004, ANKLE[0] - .075 - side), ANKLE[1] - ahead, -.022])
+        ax = [np.arange(l, h, HAIRLINE) for l, h in zip(s.lo, (ANKLE[0] + .085 + side, ANKLE[1] + .105, top))]
         s.x, s.y, s.z = np.meshgrid(*ax, indexing='ij')
         s.d = s.near(np.stack([s.x, s.y, s.z], -1))
         slab = (s.d < 0) & (s.z > .006) & (s.z < .03)
@@ -570,42 +572,88 @@ def pitched(p, foot, angle):
     return turn(p, ANKLE[1], ANKLE[2], angle * bend) - [0, .012, 0] * bend[:, None]         # the heel stays under the leg
 
 
-def slope(foot, sole):
-    """The angle that takes the bottom of a shoe `sole` thick to DROP."""
+def slope(foot, sole, drop):
+    """The angle that takes the bottom of a shoe `sole` thick down to `drop`."""
     y = np.linspace(foot.toe - .01, foot.heel, 80); p = np.stack([y * 0, y, y * 0 - sole], 1)
     low, high = 0, .8
     for _ in range(30):
         mid = (low + high) / 2
-        low, high = (mid, high) if pitched(p, foot, mid)[:, 2].min() > -DROP else (low, mid)
+        low, high = (mid, high) if pitched(p, foot, mid)[:, 2].min() > -drop else (low, mid)
     return low
 
 
-def pair(ob, mat, thick=0, move=None):
+def pair(ob, mat, thick=0, move=None, level=1):
     """A right shoe, moved if need be, and its left one."""
     v = points(ob); f = [tuple(p.vertices) for p in ob.data.polygons]; n = len(v)
     if move: v = move(v)
     bpy.data.objects.remove(ob)
     new = new_mesh('pair', [tuple(p) for p in np.vstack([v, v * [-1, 1, 1]])], f + [tuple(i + n for i in reversed(t)) for t in f])
-    if thick: finish(new, mat, thick, 1)
+    if thick: finish(new, mat, thick, level)
     else: new.data.materials.append(mat); smooth(new)
     return new
 
 
-def other_shoes(kind):
+BOOTS = {'boot': .178, 'tallboot': .425}                 # and where they end
+
+
+def boots(kind, foot, leather, cut):
+    """Plain leather boots on a low heel. They hide the whole foot, so the model's own is left out under them."""
+    top_, drop, thick = BOOTS[kind], DROP[kind], .010
+    angle = slope(foot, thick, drop); bent = lambda v: pitched(v, foot, angle)
+    ax = foot.x[:, 0, 0], foot.y[0, :, 0], foot.z[0, 0]
+    rows = []
+    for k, z in enumerate(ax[2]):                                      # how wide and deep the leg is, from the ankle up
+        i, j = np.nonzero(foot.d[:, :, k] < 0)
+        if z > .095: rows.append((z, ax[0][i].min(), ax[0][i].max(), ax[1][j].min(), ax[1][j].max()))
+    r = np.array(rows); r[:, 1:] = ndimage.gaussian_filter1d(r[:, 1:], 5, axis=0, mode='nearest')
+    for i in range(len(r) - 2, -1, -1): r[i, 4] = max(r[i, 4], r[i + 1, 4] - (r[i + 1, 0] - r[i, 0]) * .22)      # leather does not go in over the heel
+    x0, x1, y0, y1 = (np.interp(foot.z, r[:, 0], r[:, k]) for k in (1, 2, 3, 4))
+    a, b = (x1 - x0) / 2 + .0042, (y1 - y0) / 2 + .0060
+    shaft = ((np.abs((foot.x - (x0 + x1) / 2) / a) ** 2.2 + np.abs((foot.y - (y0 + y1) / 2) / b) ** 2.2) ** (1 / 2.2) - 1) * np.minimum(a, b)
+    # Over the toes the leather runs down in one line, without the foot's own bumps.
+    L, end = foot.long, foot.toe - .019
+    h = np.interp(foot.y, (end, foot.ball, foot.toe + .52 * L), (.046, .056, .092)); w = foot.wide + .005
+    ahead = np.clip((foot.ball - foot.y) / (foot.ball - end), 0, 2)
+    vamp = ((np.abs((foot.x - foot.middle(np.maximum(foot.y, foot.toe + .02))) / w) ** 2.3 + (np.abs(foot.z) / h) ** 2.3 + ahead ** 2.6) ** (1 / 2.3) - 1) * w
+    low = np.min(np.where((foot.z > .004) & (foot.z < .030), foot.d, 9), 2, keepdims=True)                      # straight sides down to the sole
+    d = join(foot.d - .005, np.maximum(low - .005, foot.z - .020), .008)
+    d = join(join(d, np.maximum(vamp, foot.y - foot.toe - .50 * L), .020), np.maximum(shaft, (.070 - foot.z) * .6), .030)
+    d = ndimage.gaussian_filter(d, 2.2, mode='nearest')
+    up = pair(cut(np.maximum(d, -.004 - foot.z), 'upper', lambda v: v[:, 2] - top_), leather, .003, move=bent, level=0)
+    dark = material('sole', (.030, .025, .022), rough=.6, sheen=0)
+    flat = np.min(np.where((foot.z > -.001) & (foot.z < .009), d, 9), 2, keepdims=True)                          # the boot's outline on the floor
+    sole = pair(cut(np.maximum(flat - .0012, np.maximum(foot.z - .002, -thick - foot.z)), 'sole'), dark, move=bent)
+    # The heel stands straight down from the sloping sole.
+    bx = [ax[0], np.arange(ANKLE[1] - .02, foot.heel + .03, HAIRLINE), np.arange(-drop - .008, .03, HAIRLINE)]
+    X_, Y_, Z_ = np.meshgrid(*bx, indexing='ij'); c, s = np.cos(angle), np.sin(angle)
+    seat = bent(np.stack([ax[1] * 0, ax[1], ax[1] * 0 - .005], 1)); on = np.interp(Y_, seat[:, 1], seat[:, 2])
+    y = ANKLE[1] + (Y_ + .012 - ANKLE[1]) * c + (on - ANKLE[2]) * s                                             # where that was before the foot bent
+    out = ndimage.map_coordinates(flat[:, :, 0], [(X_ - ax[0][0]) / HAIRLINE, (y - ax[1][0]) / HAIRLINE], order=1, mode='nearest')
+    under = np.clip(on - Z_, 0, .03)
+    front_ = foot.heel - .30 * foot.long - .012 + under * .25
+    heel = np.maximum.reduce([out - .0022 + under * .04, front_ - Y_, -drop - Z_, Z_ - on])
+    block = pair(surface(heel.astype(np.float32), 'heel', step=HAIRLINE, lo=np.array([q[0] for q in bx])), dark)
+    return [up], [sole, block]
+
+
+def other_shoes(kind, angle=None, shelf=False):
     """What isn't a sneaker, round the bare foot: what is dyed, and what keeps its colour."""
-    foot = Foot(); leather = material('leather', (.80, .80, .80), rough=.42, sheen=0)
+    foot = Foot(.24 if kind != 'tallboot' else .50, .24 if kind in BOOTS else .205, .03 if kind == 'tallboot' else 0); leather = material('leather', (.80, .80, .80), rough=.42, sheen=0)
     cut = lambda d, name, c=None: surface(d.astype(np.float32), name, c, step=HAIRLINE, lo=foot.lo)
-    if kind in ('arch', 'pump'):
-        angle = slope(foot, .004); bent = lambda v: pitched(v, foot, angle)
+    if kind == 'arch' and angle is not None: bent = lambda v: pitched(v, foot, angle)
+    elif kind in ('arch', 'pump'):
+        drop = DROP[kind]; angle = slope(foot, .004, drop); bent = lambda v: pitched(v, foot, angle)
     if kind == 'arch':
         skin = material('skin', (.70, .70, .70), rough=.62, sheen=.04)
         return [pair(cut(foot.d, 'foot', lambda v: v[:, 2] - CUT), skin, move=bent)], []
+    if kind in BOOTS: return boots(kind, foot, leather, cut)
     if kind == 'sandal':
+        if shelf: foot.d = ndimage.gaussian_filter(foot.d, 3.2)                  # no instep to lie over there
         low = np.min(np.where((foot.z > .004) & (foot.z < .030), foot.d, 9), 2, keepdims=True)
         bed = pair(cut(np.maximum(low - .005, np.maximum(foot.z - .010, .001 - foot.z)), 'bed'), material('bed', (.30, .21, .15), rough=.6, sheen=0))
         def band(at_, half, lean):
             return pair(cut(foot.d - .0025, 'band', lambda v: np.maximum.reduce([np.abs(v[:, 1] - lean * (v[:, 2] - .03) - (foot.toe + at_ * foot.long)) - half, .004 - v[:, 2], v[:, 2] - .12])), leather, .003)
-        return [band(.30, .075 * foot.long, .25), band(.55, .055 * foot.long, -.15)], [bed]
+        return [band(.30, .075 * foot.long, .25), band(.49 if shelf else .55, .055 * foot.long, -.15)], [bed]
     y0, y1 = foot.toe, foot.heel; L = foot.long
     if kind == 'loafer':
         d = foot.last(.0045, .016, 2.6, .046)
@@ -625,13 +673,71 @@ def other_shoes(kind):
     up = pair(cut(np.maximum(d, -.004 - foot.z), 'upper', trim), leather, .0022, move=bent)
     # The heel, from under the sloping seat down to the floor.
     y = np.linspace(foot.ball, y1 + .004, 60); seat = bent(np.stack([y * 0, y, y * 0 - .002], 1))
-    ax = [np.arange(foot.middle(y1) - .035, foot.middle(y1) + .035, HAIRLINE), np.arange(ANKLE[1] - .06, y1 + .06, HAIRLINE), np.arange(-DROP - .01, .06, HAIRLINE)]
+    ax = [np.arange(foot.middle(y1) - .035, foot.middle(y1) + .035, HAIRLINE), np.arange(ANKLE[1] - .06, y1 + .06, HAIRLINE), np.arange(-drop - .01, .06, HAIRLINE)]
     X_, Y_, Z_ = np.meshgrid(*ax, indexing='ij'); back = seat[-1, 1] - .002
-    t = np.clip((Z_ + DROP) / DROP, 0, 1.3) ** 1.6; r = .0070 + .0110 * t; rear = back - .004 - .004 * (1 - t) ** 2
+    t = np.clip((Z_ + drop) / drop, 0, 1.3) ** 1.6; r = .0070 + .0110 * t; rear = back - .004 - .004 * (1 - t) ** 2
     heel = (((np.abs(X_ - foot.middle(y1)) / r) ** 2.4 + (np.abs(Y_ - rear + r) / r) ** 2.4) ** (1 / 2.4) - 1) * r
-    heel = np.maximum(heel, np.maximum(-DROP - Z_, Z_ - np.interp(Y_, seat[:, 1], seat[:, 2])))
+    heel = np.maximum(heel, np.maximum(-drop - Z_, Z_ - np.interp(Y_, seat[:, 1], seat[:, 2])))
     block = pair(surface(heel.astype(np.float32), 'heel', step=HAIRLINE, lo=np.array([a[0] for a in ax])), leather)
     return [up, block], []
+
+
+def shelf_shoes(kind):
+    """The same shoes for the shelf, where they are seen from close by: finer edges, and what makes a loafer one."""
+    if kind not in ('loafer', 'flat', 'pump'): return other_shoes(kind, shelf=True)
+    foot = Foot(ahead=.24); leather = material('leather', (.80, .80, .80), rough=.42, sheen=0); dark = material('sole', (.030, .025, .022), rough=.6, sheen=0)
+    cut = lambda d, name, c=None: surface(d.astype(np.float32), name, c, step=HAIRLINE, lo=foot.lo)
+    y0, y1, L = foot.toe, foot.heel, foot.long
+    tip, blunt, over, room = dict(loafer=(.018, 2.6, .050, .0050), flat=(.018, 2.1, .040, .0035), pump=(.026, 1.75, .037, .0035))[kind]
+    thick = .012 if kind == 'loafer' else .004
+    move, drop = None, 0
+    if kind == 'pump': drop = DROP[kind]; angle = slope(foot, thick, drop); move = lambda v: pitched(v, foot, angle)
+    h = np.interp(foot.y, (y0 - tip, foot.ball, y0 + .52 * L), (over * .8, over, over + .034)); w = foot.wide + room
+    ahead = np.clip((foot.ball - foot.y) / (foot.ball - y0 + tip), 0, 2)
+    toe = ((np.abs((foot.x - foot.middle(np.maximum(foot.y, y0 + .02))) / w) ** 2.3 + (np.abs(foot.z) / h) ** 2.3 + ahead ** blunt) ** (1 / 2.3) - 1) * w
+    low = np.min(np.where((foot.z > .004) & (foot.z < .030), foot.d, 9), 2, keepdims=True)
+    d = join(foot.d - room, np.maximum(low - room, foot.z - .020), .008)
+    d = ndimage.gaussian_filter(join(d, np.maximum(toe, foot.y - y0 - .50 * L), .016), 1.8, mode='nearest')
+    rim = dict(loafer=((-.1, .15), (.30, .110), (.40, .082), (.47, .062), (.62, .053), (.85, .056), (1.05, .064)),
+               flat=((-.1, .10), (.16, .085), (.24, .050), (.32, .036), (.50, .031), (.75, .036), (1.05, .050)),
+               pump=((-.1, .10), (.16, .085), (.24, .050), (.32, .035), (.50, .031), (.75, .040), (1.05, .056)))[kind]
+    from scipy.interpolate import PchipInterpolator
+    line = PchipInterpolator(*np.array(rim).T); top_ = lambda v: v[:, 2] - line(np.clip((v[:, 1] - y0) / L, -.1, 1.05))
+    up = pair(cut(np.maximum(d, -foot.z), 'upper', top_), leather, .0026, move=move)
+    flat = np.min(np.where((foot.z > -.001) & (foot.z < .009), d, 9), 2, keepdims=True)
+    out = flat - (.0022 if kind == 'loafer' else .0004)
+    if kind == 'loafer':
+        under = .006 * smoothstep((foot.y - y0 - .36 * L) / .012) * smoothstep((y0 + .68 * L - foot.y) / .004)
+        sole = pair(cut(np.maximum(out, np.maximum(foot.z - .002, under - thick - foot.z)), 'sole'), dark)
+        near = lambda v: np.interp(v[:, 1], foot.rows[:, 0], foot.rows[:, 1])
+        def strip(a, b, high, low_=0):                                                          # leather laid over leather
+            return pair(cut(d - .0022, 'strip', lambda v: np.maximum.reduce([v[:, 1] - y0 - b * L, y0 + a * L - v[:, 1], v[:, 2] - high, low_ - v[:, 2], top_(v) + .004])), leather, .0022)
+        dye = [up, strip(.395, .485, .12, .006)]
+        # The seam round the top of the toes.
+        b = tree(up); seam = material('seam', (.42, .42, .42)); m = foot.middle(foot.ball)
+        for side in (-1, 1):
+            pts = []
+            for t in np.linspace(-math.pi / 2, math.pi / 2, 60):
+                c, s = math.cos(t), math.sin(t); y = y0 + (.385 - .285 * max(c, 0) ** .7) * L
+                hit = b.ray_cast(Vector((side * (foot.middle(y) + (foot.wide - .010) * abs(s) ** .8 * math.copysign(1, s)), y, .2)), Vector((0, 0, -1)))[0]
+                if hit: pts.append(np.array(hit) + [0, 0, .0004])
+            pts = np.array(pts)
+            for _ in range(4): pts[1:-1] = (pts[:-2] + 2 * pts[1:-1] + pts[2:]) / 4
+            c = cord('seam', [tuple(p) for p in pts], .0011, seam, closed=False)
+            me = bpy.data.meshes.new_from_object(c.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(c)
+            o = bpy.data.objects.new('seam', me); bpy.context.collection.objects.link(o); dye.append(o)
+        return dye, [sole]
+    sole = pair(cut(np.maximum(out, np.maximum(foot.z - .001, -thick - foot.z)), 'sole'), dark, move=move)
+    if kind == 'flat': return [up], [sole]
+    # A slim heel that grows out of the whole seat.
+    ax = foot.x[:, 0, 0], foot.y[0, :, 0]; bx = [ax[0], np.arange(ANKLE[1] - .03, y1 + .03, HAIRLINE), np.arange(-drop - .008, .03, HAIRLINE)]
+    X_, Y_, Z_ = np.meshgrid(*bx, indexing='ij'); c, s = np.cos(angle), np.sin(angle)
+    seat = move(np.stack([ax[1] * 0, ax[1], ax[1] * 0 - .002], 1)); on = np.interp(Y_, seat[:, 1], seat[:, 2]); under = np.clip(on - Z_, 0, .05)
+    y = ANKLE[1] + (Y_ + .012 - ANKLE[1]) * c + (on - ANKLE[2]) * s
+    o = ndimage.map_coordinates(out[:, :, 0], [(X_ - ax[0][0]) / HAIRLINE, (y - ax[1][0]) / HAIRLINE], order=1, mode='nearest')
+    slim = .0135 * smoothstep(under / .030)
+    heel = np.maximum.reduce([o + slim, y1 - .24 * L - .012 + .018 * smoothstep(under / .026) - Y_, -drop - Z_, Z_ - on])
+    return [up, pair(surface(heel.astype(np.float32), 'heel', step=HAIRLINE, lo=np.array([q[0] for q in bx])), leather)], [sole]
 
 
 def dressed(kind, over):
@@ -891,13 +997,13 @@ def measure(out):
 def show(kinds, out, turns, only, scale):
     os.makedirs(out, exist_ok=True)
     for kind in kinds:
-        bpy.ops.wm.read_factory_settings(use_empty=True); studio(scale, BELOW if kind in ('arch', 'pump') else 0)
+        bpy.ops.wm.read_factory_settings(use_empty=True); studio(scale, BELOW if kind in DROP else 0)
         man = model(); behind = [man]
         if kind == 'body': dye, keep, behind = [man], [base()], []; measure(out)
         elif kind in HAIR: dye, keep = [hair(kind)], []
         elif kind == 'arch': dye, keep = other_shoes(kind); behind = [model(above=CUT)]; bpy.data.objects.remove(man)
-        elif kind == 'pump':
-            dye, keep = other_shoes(kind); behind = other_shoes('arch')[0] + [model(above=CUT)]; bpy.data.objects.remove(man)
+        elif kind in DROP:
+            dye, keep = other_shoes(kind); behind = other_shoes('arch', slope(Foot(), .010, DROP[kind]) if kind in BOOTS else None)[0] + [model(above=CUT)]; bpy.data.objects.remove(man)
         else:
             rough = [model(rough=True)]
             if kind not in ('sneaker', 'trousers', 'slacks', 'shorts', 'skirt', 'dress') and not WORN[kind].get('low'):   # arms go behind trousers too
