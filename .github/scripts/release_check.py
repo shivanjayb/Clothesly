@@ -320,8 +320,9 @@ def visit():
             time.sleep(15)  # it asks the weather service first
             weather = open_tab("Today", TODAY).words
             say(f"Today says: {weather}")
-            if weather == "Where are you?":
-                notes.append("Setting a city didn't bring a forecast, so the forecast wasn't checked")
+
+    if weather != "WEAR TODAY":
+        notes.append("The weather service gave no forecast, so Today with an outfit and the saved forecast weren't checked")
 
     with step("Open every tab"):
         say(f"Forecast says: {open_tab('Forecast', FORECAST).words}")
@@ -445,10 +446,13 @@ def scan(owned):
     press(wait_for("^Scan with photos$"))
     press(scroll_to("^Choose from your photos$"))
     # Android's own page, which looks different from one version to the next.
-    end, picked = time.time() + 90, False
+    end, picked, nodes = time.time() + 90, False, []
     time.sleep(5)
     while time.time() < end:
-        nodes = look()
+        try:
+            nodes = look(seconds=20)
+        except Broken:  # not our page, so not our fault
+            continue
         if ours(nodes):
             if picked:
                 break
