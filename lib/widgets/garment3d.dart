@@ -83,8 +83,35 @@ class _Layer {
 class _Turn {
   final Size size; // of the whole picture, in metres
   final List<Map<String, _Layer>> steps;
+  final List<_Edge>? edges; // of a jacket that is done up
   Uint8List? bytes;
-  _Turn(this.size, this.steps);
+  _Turn(this.size, this.steps, this.edges);
+}
+
+/// How wide a jacket is at each height: what edge() in tool/showroom/pack.py wrote.
+class _Edge {
+  final List<double> _all;
+  const _Edge(this._all);
+
+  static const _out = -.4; // a broad model goes past the picture's sides
+
+  /// Lines across the picture, from the top down: what is under this jacket is
+  /// only seen between their ends. They go right across down to the neck of
+  /// [over], are as wide as the jacket from there, and widen below its hem.
+  List<Rect> beside(_Over over) {
+    Rect line(double y, double left, double right) => Rect.fromLTRB(left, y, right, y);
+    final rows = [
+      for (var i = 3; i < _all.length; i += 2)
+        if (_all[0] + (i - 3) / 400 case final y when y >= over.neck) line(y, _all[i], _all[i + 1]),
+    ];
+    Rect across(double y) => line(y, _out, 1 - _out);
+    final low = over.to + .035;
+    return [
+      across(0), across(rows.first.top), ...rows, //
+      if (over.to < 1) ...[line(over.to, _all[1], _all[2]), line(low, _all[1] - .045, _all[2] + .045), across(low)],
+      across(1),
+    ];
+  }
 }
 
 typedef _Key = (String kind, int step, String layer, bool small);
@@ -123,7 +150,10 @@ class _Models extends ChangeNotifier {
               for (final MapEntry(key: layer, value: List l) in (step as Map<String, dynamic>).entries)
                 layer: _Layer(l[0] as int, l[1] as int, Rect.fromLTRB(d(l[2]), d(l[3]), d(l[4]), d(l[5]))),
             },
-        ]),
+        ], switch (value['edges']) {
+          final List l => [for (final e in l) _Edge([for (final v in e as List) d(v)])],
+          _ => null,
+        }),
     };
     notifyListeners();
   }
@@ -192,8 +222,13 @@ class _Models extends ChangeNotifier {
 }
 
 /// One model to draw: its pictures, its colour, the colour of the plain top a
-/// body has on, and whether it is under a blazer or coat.
-typedef _Part = ({String kind, Color? dye, Color? base, bool under});
+/// body has on, and what is worn over it.
+typedef _Part = ({String kind, Color? dye, Color? base, _Over? under});
+
+/// What is worn over a piece. It hides the piece in a band of the picture, and
+/// from [neck] down to there nothing of the piece may stick out beside it. All
+/// as parts of the height.
+typedef _Over = ({String kind, double from, double to, double neck});
 
 class _ModelPainter extends CustomPainter {
   final List<_Part> parts;
@@ -265,13 +300,10 @@ class _ModelPainter extends CustomPainter {
     // The body's own shape: one bend for all layers, so they stay in line.
     final bend = who == null ? null : _bendFor(who!, models);
     // A picture standing in for this angle is bent for its own.
+    double facing(int step) => step == near ? turn?.value ?? angle : step * 2 * pi / _steps;
+    final middle = frame.center.dx, floor = frame.bottom - _underFloor / whole.height * frame.height;
     final meshes = <int, ui.Vertices Function(Color)>{};
-    ui.Vertices Function(Color) bent(int step) => meshes[step] ??= bend!.mesh(
-          step == near ? turn?.value ?? angle : step * 2 * pi / _steps,
-          x0: frame.center.dx,
-          floor: frame.bottom - _underFloor / whole.height * frame.height,
-          scale: scale,
-        );
+    ui.Vertices Function(Color) bent(int step) => meshes[step] ??= bend!.mesh(facing(step), x0: middle, floor: floor, scale: scale);
 
     for (final part in parts) {
       final pictures = models.turn(part.kind);
@@ -311,11 +343,23 @@ class _ModelPainter extends CustomPainter {
           ..colorFilter = dye == null || !flat ? null : _filter(dye)
           ..color = Color.fromRGBO(0, 0, 0, layer == 'shadow' ? 0.34 : 1);
         canvas.save();
-        if (part.under) {
+        if (part.under case final over?) {
           canvas.clipRect(
-            Rect.fromLTRB(0, frame.top + _closed.$1 * frame.height, size.width, frame.top + _closed.$2 * frame.height),
+            Rect.fromLTRB(0, frame.top + over.from * frame.height, size.width, frame.top + over.to * frame.height),
             clipOp: ui.ClipOp.difference,
           );
+          if (models.turn(over.kind)?.edges?[step] case final edge?) {
+            final rows = [
+              for (final r in edge.beside(over))
+                if (step == near ? moved(r) : r case final at)
+                  Rect.fromLTRB(
+                    frame.left + at.left * frame.width, frame.top + at.top * frame.height, //
+                    frame.left + at.right * frame.width, frame.top + at.bottom * frame.height,
+                  ),
+            ];
+            final sides = [for (final r in rows) r.topRight, for (final r in rows.reversed) r.topLeft];
+            canvas.clipPath(Path()..addPolygon(bend?.bent(sides, facing(step), x0: middle, floor: floor, scale: scale) ?? sides, true));
+          }
         }
         if (flat) {
           canvas.drawImageRect(image, Offset.zero & Size(image.width.toDouble(), image.height.toDouble()), to, paint);
@@ -366,10 +410,6 @@ class _ModelPainter extends CustomPainter {
     }
     return null;
   }
-
-  /// Where a blazer and a coat are buttoned, from the lapels' end to above the
-  /// cuffs, as parts of the height. What is under them can't show there.
-  static const _closed = (0.398, 0.516);
 
   bool get _standing => parts.first.kind == 'sneaker' || parts.first.kind == 'cap';
 
@@ -480,7 +520,7 @@ class GarmentView extends StatelessWidget {
         size: Size.infinite,
         painter: model.stands ? const _ShelfPainter(0.72) : null,
         foregroundPainter: _ModelPainter(
-          [(kind: model.name, dye: tint, base: null, under: false)],
+          [(kind: model.name, dye: tint, base: null, under: null)],
           turn: turn,
           angle: angle,
           ratio: MediaQuery.devicePixelRatioOf(context),
@@ -577,15 +617,13 @@ class DressedModel extends StatelessWidget {
   final BodyModel? who;
   const DressedModel({super.key, required this.items, this.turn, this.who});
 
-  static const _order = ['sneaker', 'trousers', 'shorts', 'skirt', 'dress', 'kurta', 'tee', 'shirt', 'sweater', 'hoodie', 'jacket', 'blazer', 'coat'];
+  static const _order = ['sneaker', 'trousers', 'shorts', 'skirt', 'dress', 'kurta', 'tee', 'shirt', 'sweater', 'hoodie', 'zipup', 'denim', 'jacket', 'blazer', 'coat'];
 
   /// What a piece looks like when worn, or null when the model can't wear it.
   static String? _worn(Map<String, dynamic> item) {
     final name = (item['name'] ?? '').toString(), type = Catalog.typeOf(item);
     return switch (GarmentModel.of(name, type)) {
       GarmentModel.tee || GarmentModel.polo => 'tee',
-      GarmentModel.shirt || GarmentModel.denim => 'shirt',
-      GarmentModel.jacket || GarmentModel.zipup => 'jacket',
       GarmentModel.saree || GarmentModel.scarf || GarmentModel.cap => null,
       null when _skirt.hasMatch(name.toLowerCase()) => 'skirt',
       null => type == 'Shoes' && !name.toLowerCase().contains(RegExp('heel|sandal')) ? 'sneaker' : null,
@@ -596,9 +634,21 @@ class DressedModel extends StatelessWidget {
   static String _place(String worn) => switch (worn) {
         'sneaker' => 'feet',
         'trousers' || 'shorts' || 'skirt' => 'legs',
-        'jacket' || 'blazer' || 'coat' => 'over',
+        'jacket' || 'zipup' || 'denim' || 'blazer' || 'coat' => 'over',
         _ => 'body',
       };
+
+  /// Where each outer layer is done up, from where it opens to its hem or, on
+  /// a longer one, above its cuffs. What is under it can't show there.
+  static const _closed = {
+    'jacket': (0.262, 0.565), 'zipup': (0.312, 0.535), 'denim': (0.312, 0.535), 'blazer': (0.398, 0.516), 'coat': (0.398, 0.516), //
+  };
+
+  /// These end at the hips, higher than a top does: it is worn tucked in under them.
+  static const _short = {'zipup', 'denim', 'jacket'}, _tucked = {'tee', 'shirt', 'sweater', 'hoodie'};
+
+  /// Down to here a hood hangs out over a jacket's collar.
+  static const _underHood = 0.21;
 
   /// The pieces the model wears, one for each place.
   static List<Map<String, dynamic>> worn(List<Map<String, dynamic>> items) {
@@ -628,6 +678,19 @@ class DressedModel extends StatelessWidget {
             final over = a.over.compareTo(b.over);
             return over != 0 ? over : _order.indexOf(a.kind).compareTo(_order.indexOf(b.kind));
           });
+        final legs = parts.any((p) => _place(p.kind) == 'legs');
+        _Over? under(String kind, String? over) => switch (_closed[over]) {
+              // A gathered skirt is wider than a jacket's hem.
+              (_, final to) when kind == 'skirt' && _short.contains(over) => (kind: '$prefix$over', from: 0, to: to, neck: 0),
+              _ when _place(kind) != 'body' => null,
+              (final from, final to) => (
+                  kind: '$prefix$over',
+                  from: from,
+                  to: legs && _short.contains(over) && _tucked.contains(kind) ? 1 : to,
+                  neck: kind == 'hoodie' ? _underHood : 0,
+                ),
+              null => null,
+            };
         return CustomPaint(
           size: Size.infinite,
           painter: _ModelPainter(
@@ -637,16 +700,16 @@ class DressedModel extends StatelessWidget {
                 dye: body.skin ?? BodyModel.stone,
                 // Where a sleeve lets the plain top show, it passes for the shirt.
                 base: parts.where((p) => _place(p.kind) == 'body').firstOrNull?.dye,
-                under: false,
+                under: null,
               ),
               for (final (i, p) in parts.indexed)
                 (
                   kind: '$prefix${p.kind}',
                   dye: p.dye,
                   base: null,
-                  under: _place(p.kind) == 'body' && parts.skip(i + 1).any((o) => o.kind == 'blazer' || o.kind == 'coat'),
+                  under: under(p.kind, parts.skip(i + 1).lastOrNull?.kind),
                 ),
-              if (hair != null) (kind: '$prefix$hair', dye: body.hairColor, base: null, under: false),
+              if (hair != null) (kind: '$prefix$hair', dye: body.hairColor, base: null, under: null),
             ],
             turn: turn,
             ratio: MediaQuery.devicePixelRatioOf(context),

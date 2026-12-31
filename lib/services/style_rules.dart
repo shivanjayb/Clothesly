@@ -15,7 +15,7 @@ class StyleColor {
 const styleColors = [
   StyleColor('Navy', Color(0xFF2C3E6B), -0.3, dressy: true, base: true),
   StyleColor('Charcoal', Color(0xFF43464F), -0.2, dressy: true, base: true),
-  StyleColor('Black', Color(0xFF2B2D38), -0.4, dressy: true, base: true),
+  StyleColor('Black', Color(0xFF232325), -0.4, dressy: true, base: true),
   StyleColor('White', Color(0xFFF1F0EC), -0.4, dressy: true),
   StyleColor('Powder blue', Color(0xFFA9C4E4), -0.8, dressy: true),
   StyleColor('Cobalt', Color(0xFF2F56B8), -0.8),
