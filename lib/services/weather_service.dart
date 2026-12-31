@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' show max;
 import 'package:http/http.dart' as http;
 
+import '../theme/app_theme.dart' show isSnowy;
 import 'local_store.dart';
 import 'location_service.dart';
 
@@ -74,8 +75,9 @@ class WeatherData {
   /// The temperature to dress for: what it feels like, when that's known.
   double get wearTemp => feelsLike ?? temp;
 
-  /// The likelier of rain and snow: its name and its chance.
-  ({String name, int chance}) get falling => snowChance > rainChance
+  /// The likelier of rain and snow: its name and its chance. As likely as each
+  /// other, it's the one coming down now.
+  ({String name, int chance}) get falling => snowChance > rainChance || snowChance == rainChance && isSnowy(condition)
       ? (name: 'Snow', chance: snowChance.round())
       : (name: 'Rain', chance: rainChance.round());
 

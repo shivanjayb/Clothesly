@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -16,6 +17,7 @@ import 'package:shivanjay/services/stylist.dart';
 import 'package:shivanjay/services/wear_tips.dart';
 import 'package:shivanjay/services/weather_service.dart';
 import 'package:shivanjay/theme/app_theme.dart';
+import 'package:shivanjay/widgets/weather_tiles.dart';
 
 /// What the weather service says about a place whose clock is [ahead] of UTC:
 /// its own time with "now", and per hour slot the temperature, the chance of
@@ -185,6 +187,24 @@ void main() {
       answer = answerFrom(whereItIs(9), now: 26, temp: (_, _) => 26, uv: (h) => h == 4 ? 9 : 0);
       expect((await weatherIn('Somewhere')).uv, 9);
     });
+  });
+
+  testWidgets('the tiles fit the weather outside: cold air is never sticky, and drizzle is no dry day', (tester) async {
+    Future<List<String>> tiles(double feels, String sky, {double rain = 0}) async {
+      final weather = WeatherData(
+        temp: feels, condition: sky, description: '', cityName: 'Oslo', rainChance: rain, windKmh: 5, feelsLike: feels, humidity: 90, //
+      );
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: SingleChildScrollView(child: WhyTiles(weather: weather, feels: feels, celsius: true))),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      return [for (final t in tester.widgetList<Text>(find.byType(Text))) ?t.data];
+    }
+
+    expect(await tiles(30, 'Sunny'), containsAll(['Sticky: loose, breathable fabric', 'Should stay dry']));
+    expect(await tiles(8, 'Light drizzle'), containsAll(['Damp air', 'Rain today', 'There’s rain around right now']));
+    expect(await tiles(-20, 'Light snow'), containsAll(['Frosty air', 'Snow today', 'There’s snow around right now']));
+    expect(await tiles(8, 'Light drizzle', rain: 90), contains('Expect to get wet'));
   });
 
   group('a storm', () {

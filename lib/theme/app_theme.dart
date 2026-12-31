@@ -109,6 +109,10 @@ bool isRainy(String condition) {
   return c.contains('rain') || c.contains('drizzle') || c.contains('sleet') || _thunders(c) || (c.contains('shower') && !_snows(c));
 }
 
+/// Whether rain or snow comes down while the sky is called this.
+bool isWet(String condition) => isRainy(condition) || isSnowy(condition);
+bool isSnowy(String condition) => _snows(condition.toLowerCase());
+
 final _hazy = RegExp('fog|mist|haze|smoke|dust|sand|ash');
 bool _thunders(String c) => c.contains('thunder') || (c.contains('storm') && !RegExp('snow|sand|dust').hasMatch(c));
 bool _snows(String c) => c.contains('snow') || c.contains('sleet') || c.contains('ice') || c.contains('blizzard');

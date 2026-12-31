@@ -22,9 +22,9 @@ class WhyTiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tiles = [
-      _RainTile(name: weather.falling.name, chance: weather.falling.chance.toDouble()),
+      _RainTile(name: weather.falling.name, chance: weather.falling.chance.toDouble(), now: isWet(weather.condition)),
       if (weather.windKmh case final wind?) _WindTile(kmh: wind, metric: celsius),
-      if (weather.humidity case final humidity?) _humidity(humidity),
+      if (weather.humidity case final humidity?) _humidity(humidity, weather.wearTemp),
       if (weather.uv case final uv?) _uv(uv),
       if (weather.aqi case final aqi?) _air(aqi),
     ];
@@ -58,10 +58,13 @@ class WhyTiles extends StatelessWidget {
   }
 }
 
-Widget _humidity(double percent) => _Tile(
+// Moist air is only sticky when it's warm.
+String _damp(double feels) => feels >= 20 ? 'Sticky: loose, breathable fabric' : (feels > 0 ? 'Damp air' : 'Frosty air');
+
+Widget _humidity(double percent, double feels) => _Tile(
       title: 'Humidity',
       value: CountTo(percent, from: 0, format: (v) => '${v.round()}%', style: AppText.figure()),
-      note: percent >= 65 ? 'Sticky: loose, breathable fabric' : (percent < 30 ? 'Dry air' : 'Comfortable'),
+      note: percent >= 65 ? _damp(feels) : (percent < 30 ? 'Dry air' : 'Comfortable'),
     );
 
 Widget _uv(double index) => _Tile(
@@ -149,13 +152,14 @@ class _LoopState extends State<_Loop> with SingleTickerProviderStateMixin {
 class _RainTile extends StatelessWidget {
   final String name; // Rain or Snow
   final double chance;
-  const _RainTile({required this.name, required this.chance});
+  final bool now;
+  const _RainTile({required this.name, required this.chance, required this.now});
 
   @override
   Widget build(BuildContext context) => _Tile(
         title: '$name today',
         value: CountTo(chance, from: 0, format: (v) => '${v.round()}%', style: AppText.figure()),
-        note: chance > 60 ? (name == 'Snow' ? 'Wrap up and watch your step' : 'Expect to get wet') : (chance > 30 ? 'Might catch a ${name == 'Snow' ? 'flurry' : 'shower'}' : 'Should stay dry'),
+        note: chance > 60 ? (name == 'Snow' ? 'Wrap up and watch your step' : 'Expect to get wet') : (chance > 30 ? 'Might catch a ${name == 'Snow' ? 'flurry' : 'shower'}' : (now ? 'There’s ${name.toLowerCase()} around right now' : 'Should stay dry')),
         behind: _Loop((t) => _WaterPainter(t, chance / 100)),
       );
 }
