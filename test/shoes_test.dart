@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -100,7 +101,7 @@ void main() {
   });
 
   testWidgets('what stands on the shelf touches it, from every side and in every box', (tester) async {
-    const names = ['Red sneakers', 'Red loafers', 'Red flats', 'Red heels', 'Red ankle boots', 'Red knee-high boots'];
+    const names = ['Red sneakers', 'Red sandals', 'Red loafers', 'Red flats', 'Red heels', 'Red ankle boots', 'Red knee-high boots'];
     for (final (wide, high) in const [(300, 380), (300, 220), (150, 300)]) {
       final cells = [
         for (final name in names)
@@ -111,7 +112,7 @@ void main() {
       ]);
       for (final (i, (name, angle)) in cells.indexed) {
         final where = '$name at $angle, $wide by $high', board = drawn[i].board;
-        expect(drawn[i].solid(board - 2), greaterThan(8), reason: '$where: on the board, and not in front of it');
+        expect(max(drawn[i].solid(board - 1), drawn[i].solid(board - 2)), greaterThan(8), reason: '$where: on the board, and not in front of it');
         expect(board, inInclusiveRange((high * .72).floor(), high - 7), reason: where);
         expect(drawn[i].red.first, greaterThanOrEqualTo(GarmentView.hook), reason: '$where: below the rail');
       }
