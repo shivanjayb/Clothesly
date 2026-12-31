@@ -16,18 +16,19 @@ Copy each answer as it is. The names in bold are the ones in Play Console.
 
 `whats-new.txt` goes into **Release notes** when you make a release.
 
-The pictures come from the real app on sample data. Before a release, run `node tool/store/pictures.mjs` to make them again and look at each one: a screenshot has to show the app as it is. The descriptions for people who can't see them:
+The pictures come from the real app on sample data. Before a release, run `node tool/store/pictures.mjs` to make them again and look at each one: a screenshot has to show the app as it is. Google Play takes eight at most, and that is how many there are. The scan shows what the Android app really found in five library photos (`tool/store/scan/found.json`): read them again if the scan changes. The descriptions for people who can't see them:
 
 | Picture | Alt text |
 |---|---|
 | Feature graphic | Clothesly: three models dressed for a mild, a rainy and a hot day |
 | 1-today | Today: the weather and an outfit for it on a 3D model |
-| 2-pieces | One piece of the outfit hanging from a rail |
-| 3-rain | Today on a rainy morning, with an outfit for rain |
-| 4-wardrobe | The wardrobe: your clothes hanging on rails, by type |
-| 5-why | Why this outfit: temperature, rain, wind, humidity, UV and air quality |
-| 6-forecast | The forecast by the hour and for the next days |
-| 7-style | The colors and fits that suit you, in Profile |
+| 2-rain | Today on a rainy morning, with a rain jacket over a sweater |
+| 3-looks | Looks to try: whole outfits on the model, right for the day |
+| 4-scan | Clothes found in photos, each cut out and named, ready to check and add |
+| 5-wardrobe | The wardrobe: your clothes hanging on rails, by type |
+| 6-model | Your model: choose the figure, body shape, skin and hair |
+| 7-forecast | The forecast by the hour and for the next days |
+| 8-offline | Today without internet, with the last saved forecast |
 
 ## Store presence > Store settings
 
