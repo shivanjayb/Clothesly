@@ -85,20 +85,35 @@ class _Net extends FakeAccount {
   int run = 0; // goes up each time an app is opened
   bool Function() dead = () => false;
 
+  /// Photos another phone gave a piece, which were still there when this phone,
+  /// not knowing of them, replaced them or deleted the piece, and the answer that
+  /// names them got lost. They stay until the account is deleted.
+  final unheard = <String>{};
+  bool Function(String photo) knows = (_) => true;
+
   @override
   Future<http.Response> answer(http.Request request) async {
     final mine = run;
     if (dead()) throw const SocketException('closed');
     final storage = request.url.path.contains('/storage/');
     final it = '     ${request.method} ${request.url.pathSegments.last} ${request.url.queryParameters['id'] ?? ''} ${storage && request.method == 'POST' ? '' : request.body}';
+    final before = {
+      if (request.url.pathSegments.last == 'clothes' && request.method != 'GET')
+        for (final c in clothes)
+          if (request.url.queryParameters['id'] == 'eq.${c['id']}') ?c['image_url'] as String?,
+    }..removeWhere(knows);
+    bool heard = false;
     try {
       final reply = await super.answer(request);
+      heard = !dead() && run == mine;
       if (request.method != 'GET') notes.add('$it: ${reply.statusCode}');
       if (run != mine || dead()) throw const SocketException('closed');
       return reply;
     } on SocketException catch (e) {
       if (request.method != 'GET') notes.add('$it: ${e.message}');
       rethrow;
+    } finally {
+      if (!heard) unheard.addAll(before.where((p) => !clothes.any((c) => c['image_url'] == p)));
     }
   }
 }
@@ -108,6 +123,10 @@ class _Phone {
   String? who; // signed in
   bool online = true;
   final undo = <Map<String, dynamic>>[]; // deleted, with Undo still showing
+
+  /// Where a guest's things were going when the app was closed. The rest goes to
+  /// the same account: with another, some of them could be asked for in both.
+  String? into;
 }
 
 class _Day {
@@ -145,6 +164,7 @@ class _Day {
     phone.disk = disk.memory = _Disk(phone.disk._files);
     server
       ..dead = (() => (disk.memory! as _Disk).dead)
+      ..knows = ((photo) => utf8.decode(phone.disk['account/${photo.split('/').first}.json'] ?? Uint8List(0)).contains(photo))
       ..online = true;
     await session(phone.who);
     server.online = phone.online;
@@ -181,6 +201,7 @@ class _Day {
     phone.disk.full = false;
     if (kill) {
       final closed = phone.disk.dead;
+      if (closed && phone.who != null) phone.into = phone.who;
       await open(hand); // without Undo
       return worked && !closed ? true : null;
     }
@@ -295,6 +316,7 @@ class _Day {
   Future<void> leave() async {
     switch (r.nextInt(3)) {
       case 0 when phone.who != null: // the app asks first when something is only on this phone
+        await Sync.emptyBin();
         final left = await Sync.finish(limit: const Duration(milliseconds: 200));
         if (left.waiting + left.refused > 0 || phone.undo.isNotEmpty) return;
         final who = phone.who!;
@@ -307,11 +329,11 @@ class _Day {
         phone.undo.clear();
         await session(null);
       default:
-        final who = [ann, ann, ann, ben][r.nextInt(4)];
+        final any = [ann, ann, ann, ben][r.nextInt(4)], who = phone.into ?? any;
         log.add('${hand + 1}: signs in as ${who == ann ? 'ann' : 'ben'}');
         phone.undo.clear();
         await session(who);
-        await go('move in', db.bringGuestStyle);
+        if (await go('move in', db.bringGuestStyle) ?? false) phone.into = null;
     }
     await pumpEventQueue();
   }
@@ -385,7 +407,7 @@ class _Day {
       ..refuse = null;
     for (var round = 0; round < 3; round++) {
       for (final i in [0, 1]) {
-        for (final who in [ann, ben]) {
+        for (final who in phones[i].into == ben ? [ben, ann] : [ann, ben]) {
           phones[i]
             ..online = true
             ..who = who;
@@ -435,7 +457,8 @@ class _Day {
     expect(shape((await Sync.current()).rows('saved_looks')), shape(server.looks.where((r) => r['user_id'] == who)));
     expect(shape((await Sync.current()).rows('profiles')), shape([server.profile(who)]));
     final used = {for (final c in mine) if (c['image_url'] case final String url) url};
-    expect(server.photos.keys.where((k) => k.startsWith('$who/')).toSet(), used, reason: 'photos in the account');
+    bool counts(String k) => k.startsWith('$who/') && (used.contains(k) || !server.unheard.contains(k));
+    expect(server.photos.keys.where(counts).toSet(), used, reason: 'photos in the account');
     expect({for (final k in phone.disk.keys) if (k.startsWith('photos/$who/')) k.substring(7)}, used, reason: 'photos on the phone');
     expect(phone.disk.keys.where((k) => k.contains('guest') && k.startsWith('photos/')), isEmpty, reason: 'a guest’s photos');
   }

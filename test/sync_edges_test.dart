@@ -365,6 +365,14 @@ void main() {
       expect(server.photos, isEmpty);
     });
 
+    test('goes before they sign out', () async {
+      await deleted();
+      expect(server.photos, hasLength(1));
+      await AuthService().signOut();
+      expect(server.photos, isEmpty);
+      await FakeAccount.signIn();
+    });
+
     test('comes back with Undo, also when another phone deleted it from the account', () async {
       final coat = await deleted();
       server.photos.clear();

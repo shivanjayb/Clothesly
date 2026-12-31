@@ -292,6 +292,13 @@ class Sync {
   /// The photos [ops] take out of the bin, to put back when they couldn't be stored.
   List<String> _binOf(List<Json> ops) => [for (final op in ops) if (op['do'] == 'unphoto' && _bin.contains(op['id'])) op['id'] as String];
 
+  /// Undo is gone, so the photos only it could need go too.
+  Future<void> _emptyBin() async {
+    final used = {for (final r in rows('clothes')) r['image_url']};
+    _bin.removeWhere(used.contains);
+    await change([for (final p in _bin) removePhoto(p)], wait: false).catchError((_) {});
+  }
+
   // ─── On the phone ──────────────────────────────────────────────────────────
 
   String get _name => 'account/$id';
@@ -313,11 +320,7 @@ class Sync {
     for (final change in _queue.where((c) => c['held'] == 'busy')) {
       _retry(change);
     }
-    if (_bin.isNotEmpty) {
-      final used = {for (final r in rows('clothes')) r['image_url']};
-      _bin.removeWhere(used.contains);
-      await change([for (final p in _bin) removePhoto(p)], wait: false).catchError((_) {});
-    }
+    await _emptyBin();
     // Not when the file was damaged: a photo may be all that is left of a piece.
     if (whole) {
       final used = {..._photosShown(), ..._bin, for (final r in _base['clothes'] ?? const <Json>[]) '${r['image_url']}', for (final c in _queue) ..._photosOf(c)};
@@ -515,6 +518,14 @@ class Sync {
     // The 3D model too, while the database has no column for it.
     final kept = !me._isGuest && about?[_modelHere] == true && about?['model'] != null ? 1 : 0;
     return (waiting: now.waiting + kept, refused: now.refused, failing: now.failing, signedOut: now.signedOut);
+  }
+
+  /// Before signing out: nobody else could delete these photos from the account.
+  static Future<void> emptyBin() async {
+    final me = await current();
+    if (me._bin.isEmpty) return;
+    await me._emptyBin();
+    await finish(limit: const Duration(seconds: 3));
   }
 
   /// Stops sending, and comes back once nothing is under way.

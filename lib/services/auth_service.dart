@@ -70,6 +70,7 @@ class AuthService {
   /// wasn't sent yet: ask first when `Sync.finish` says something waits.
   Future<void> signOut() async {
     final id = client.auth.currentUser?.id;
+    if (id != null) await Sync.emptyBin().onError((_, _) {});
     final leaving = client.auth.signOut(); // forgets the session at once, then tells the server
     leaving.ignore();
     if (id != null) await Sync.forget(id);
