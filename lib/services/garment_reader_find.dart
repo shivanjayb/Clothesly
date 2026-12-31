@@ -584,9 +584,9 @@ double _toLine((double, double) p, (double, double) a, (double, double) b) {
   return _dist(p, (a.$1 + dx * t, a.$2 + dy * t));
 }
 
-Lab? _middle(List<Lab> all) => all.length < 20 ? null : _median(all);
+Lab? _middle(List<Lab> all) => all.length < 20 ? null : middleOf(all);
 
-Lab _median(List<Lab> all) {
+Lab middleOf(List<Lab> all) {
   double median(double Function(Lab) of) => (all.map(of).toList()..sort())[all.length ~/ 2];
   return (median((c) => c.$1), median((c) => c.$2), median((c) => c.$3));
 }
@@ -973,16 +973,11 @@ List<double> _shares(Iterable<double> marks) {
 /// like. Either alone is wrong a good deal more often.
 List<String> coloursLike(List<Lab> all, [List<double>? marks]) {
   if (all.isEmpty) return const [];
-  final (l, a, b) = _median(all);
-  final score = <double>[];
-  for (final (i, c) in garmentColours.indexed) {
-    final (cl, ca, cb) = c.seen;
-    // Two photos of a bright color differ more than two of a quiet one.
-    final wide = 3 + 0.15 * sqrt(ca * ca + cb * cb);
-    final far = pow((l - cl) / 11, 2) + pow((a - ca) / wide, 2) + pow((b - cb) / wide, 2);
-    score.add(c.common - far / 2 - 2 * log(wide) + (marks == null ? 0 : 1.2 * marks[i]));
-  }
-  final p = _shares(score);
+  final middle = middleOf(all);
+  final p = _shares([
+    for (final (i, c) in garmentColours.indexed)
+      c.common - pow(c.far(middle), 2) / 2 - 2 * log(c.spread) + (marks == null ? 0 : 1.2 * marks[i]),
+  ]);
   final order = [for (var i = 0; i < p.length; i++) i]..sort((x, y) => p[y].compareTo(p[x]));
   final close = p[order.first] >= 0.6 ? 1 : max(2, order.take(3).where((i) => p[i] > 0.1).length);
   return [for (final i in order.take(close)) garmentColours[i].name];

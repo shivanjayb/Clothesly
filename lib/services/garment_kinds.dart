@@ -1,3 +1,5 @@
+import 'dart:math';
+
 /// What `GarmentReader` can tell apart.
 ///
 /// `tool/garments/build.py` reads this list and [garmentColours] and builds the
@@ -120,6 +122,14 @@ class GarmentColour {
   final (double, double, double) seen; // Lab of such cloth in photos, darker and duller than its swatch
   final double common; // 0 for the color most clothes have, less for rarer ones
   const GarmentColour(this.name, this.looksLike, this.seen, this.common);
+
+  /// Two photos of a bright color differ more than two of a quiet one.
+  double get spread => 3 + 0.15 * sqrt(seen.$2 * seen.$2 + seen.$3 * seen.$3);
+
+  /// How unlike cloth of this color [lab] is: 1 is an ordinary difference
+  /// between two photos.
+  double far((double, double, double) lab) => sqrt(
+      pow((lab.$1 - seen.$1) / 11, 2) + pow((lab.$2 - seen.$2) / spread, 2) + pow((lab.$3 - seen.$3) / spread, 2));
 }
 
 /// The two columns of numbers were measured, not chosen: tool/garments/README.md
