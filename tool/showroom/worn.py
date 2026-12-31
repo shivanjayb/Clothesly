@@ -16,7 +16,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from scipy import ndimage
 from skimage.measure import marching_cubes
-from garments import (material, smooth, finish, cord, ring_surface, sheet, tree, front, relax, resample, open_loops, new_mesh)
+from garments import (material, mask, ribbed, smooth, finish, cord, ring_surface, sheet, tree, front, relax, resample, open_loops, new_mesh)
 
 # ─── The model ───────────────────────────────────────────────────────────────
 
@@ -340,6 +340,8 @@ WORN = {
     'sweater': dict(ease=((1.45, .012), (1.30, .017), (1.10, .024), (.86, .010)), fall=.10, arm=(.015, .020, .010), cuff=2.02, hem=.845, neck=(.080, 1.450, 1.518), trim=.009, knit=True),
     'hoodie': dict(ease=((1.45, .016), (1.30, .024), (1.10, .034), (.88, .014)), fall=.08, arm=(.021, .027, .012), cuff=2.04, hem=.830, neck=(.080, 1.452, 1.520), hood=True, pouch=True),
     'jacket': dict(ease=((1.45, .018), (1.30, .026), (1.10, .034), (.90, .014)), fall=.06, arm=(.020, .024, .012), cuff=2.02, hem=.795, neck=(.074, 1.465, 1.522), stand=.055, zip=True, quilt=.075),
+    'zipup': dict(ease=((1.45, .014), (1.30, .020), (1.10, .030), (.945, .030), (.905, .008), (.80, .006)), fall=.10, arm=(.017, .020, .009), cuff=2.02, hem=.865, neck=(.074, 1.465, 1.522), stand=.046, zip=True, rib=.052, stiff=1.6, grow=.024, opens=(1.315, .046)),
+    'denim': dict(ease=((1.45, .013), (1.30, .017), (1.10, .022), (.93, .017), (.80, .013)), fall=.12, arm=(.015, .015, .015), cuff=2.00, hem=.870, neck=(.074, 1.462, 1.522), collar=True, band=.045, buttons=5, stiff=2, opens=(1.325, .050)),
     'blazer': dict(ease=((1.45, .017), (1.30, .021), (1.10, .020), (.78, .034)), fall=.22, arm=(.019, .019, .019), cuff=1.94, hem=.765, neck=(.076, 1.455, 1.520), lapel=True, buttons=2, stiff=3),
     'coat': dict(ease=((1.45, .022), (1.30, .028), (1.10, .032), (.80, .044), (.45, .070)), fall=.10, arm=(.026, .028, .026), cuff=2.02, hem=.470, neck=(.078, 1.455, 1.520), lapel=True, buttons=3, stiff=3, long=True),
     'kurta': dict(ease=((1.45, .008), (1.30, .014), (1.10, .022), (.80, .026), (.50, .045)), fall=.08, arm=(.012, .018, .018), cuff=1.96, hem=.500, neck=(.068, 1.468, 1.522), stand=.026, buttons=4, long=True, slit=.74),
@@ -358,6 +360,8 @@ FITS = {
         'sweater': dict(fall=.22, neck=(.076, 1.432, 1.505)),
         'hoodie': dict(fall=.14, neck=(.074, 1.440, 1.508)),
         'jacket': dict(fall=.14, neck=(.068, 1.452, 1.510)),
+        'zipup': dict(fall=.18, neck=(.068, 1.452, 1.510)),
+        'denim': dict(fall=.28, neck=(.068, 1.450, 1.510)),
         'blazer': dict(fall=.42, neck=(.070, 1.440, 1.508)),
         'coat': dict(fall=.26, neck=(.072, 1.440, 1.508)),
         'kurta': dict(fall=.26, neck=(.062, 1.455, 1.510)),
@@ -426,6 +430,33 @@ def smoothstep(t):
     t = np.clip(t, 0, 1); return t * t * (3 - 2 * t)
 
 
+def sleeved(v): return (at(ARM, v) < at(HIPS, v)) & (np.abs(v[:, 0]) > SHOULDER[0] * .9)
+
+
+def edges(v, g):
+    """How far each point is from the hem or its cuff, in metres."""
+    return np.where(sleeved(v), (g['cuff'] - by_arm(v)) * np.linalg.norm(WRIST - ELBOW), v[:, 2] - g['hem'])
+
+
+def lines(ob, value, keep=None):
+    """Where `value`, one number per point, passes 0 on a piece: loops of points for a seam."""
+    v = points(ob); c = value(v)
+    v2, f = trimmed(v, [tuple(p.vertices) for p in ob.data.polygons], c)
+    tmp = new_mesh('tmp', [tuple(p) for p in v2], f); out = []
+    for l in open_loops(tmp):
+        on = np.abs(value(l)) < .0016
+        if keep is not None: on &= keep(l)
+        i = np.flatnonzero(~on)
+        if len(i): l, on = np.roll(l, -i[0], 0), np.roll(on, -i[0])                        # begins at a gap, or goes all round
+        for run in np.split(np.arange(len(l)), np.flatnonzero(np.diff(on.astype(int))) + 1):
+            if on[run[0]] and len(run) > 6:
+                p = l[run].copy()
+                for _ in range(5): p[1:-1] = (p[:-2] + 2 * p[1:-1] + p[2:]) / 4
+                out.append((p, not len(i)))
+    bpy.data.objects.remove(tmp)
+    return out
+
+
 def settle(ob, over, kind, frames=20):
     """Lets the cloth drop onto the model, a little long at the waist and elbows so that it folds there."""
     g = WORN[kind]; s = bpy.context.scene
@@ -439,6 +470,7 @@ def settle(ob, over, kind, frames=20):
         t = by_arm(v); arm = np.abs(v[:, 0]) > np.interp(z, (.80, 1.30), (.215, .195)) * SHOULDER[0] / .202
         calm = np.where(arm, 1 - smoothstep((t - .25) / .5), smoothstep((z - 1.16) / .14))
         held = smoothstep((z - 1.40) / .06) * (np.abs(v[:, 0]) < .17)
+        if r := g.get('rib') or g.get('band'): held = np.maximum(held, smoothstep((r - edges(v, g)) / .02 + .5))   # the cloth between gathers on it
     for i in range(len(v)):
         if held[i] > 0: pins.add([i], float(held[i]), 'REPLACE')
         taut.add([i], float(calm[i]), 'REPLACE')
@@ -482,7 +514,7 @@ def dressed(kind, over):
     """Builds one layer; `over` is what it lies on."""
     g = WORN[kind]; grey = (.80, .80, .80)
     fabric = material('fabric', grey, bump='knit' if g.get('knit') else 'weave')
-    rib = material('rib', (.76,) * 3, bump='rib'); shade = material('inner', (.62,) * 3)
+    rib = material('rib', (.76,) * 3, bump='rib'); shade = material('inner', (.62,) * 3); deep = material('seam', (.38,) * 3)
     metal = material('metal', (.62, .62, .64), rough=.22, sheen=0); dark = material('dark', (.10, .095, .09), rough=.35, sheen=0)
     pearl = material('pearl', (.82, .80, .76), rough=.25, sheen=0)
     if g.get('feet'): return shoes(material('canvas', grey, bump='weave'), material('sole', (.86, .85, .82), rough=.5, sheen=0))
@@ -519,22 +551,49 @@ def dressed(kind, over):
         finish(ob, fabric, .0024, 1); return dye, keep
     neck = max(open_loops(ob), key=lambda l: l[:, 2].mean())
     low = g['hem']
+    # A jacket done up to the chest: how far each side of the middle its front lies, by height.
+    parted = 0
+    if o := g.get('opens'):
+        end, half_ = o; top_ = g['neck'][1]
+        lip = lambda z: half_ * np.clip((np.asarray(z) - end) / (top_ - end), 0, 1.6) ** .9
+        parted = math.asin(min(1, half_ * .98 / np.abs(neck[:, 0]).max())); opened = lambda v: np.where(v[:, 1] < 0, np.minimum(lip(v[:, 2]) - np.abs(v[:, 0]), v[:, 2] - end), -1)
+    def seam(value, keep=None):
+        for p, loop in lines(ob, value, keep): dye.append(cord('seam', p, .0019, deep, closed=loop))
+    if b := g.get('band'):                                             # sewn like a jean jacket: waistband, cuffs, yoke, two seams down from each pocket
+        seam(lambda v: b - edges(v, g))
+        cap_ = SHOULDER[0] * .90
+        seam(lambda v: np.abs(v[:, 0]) - cap_ - .16 * np.clip(1.36 - v[:, 2], 0, 1) ** 1.6, lambda v: v[:, 2] > 1.305)
+        yoke = lambda v: 1.335 - v[:, 2] - np.where(v[:, 1] > 0, .015, 0)
+        inside_ = lambda v: (np.abs(v[:, 0]) < cap_ - .002) & (np.abs(v[:, 0]) > np.where(v[:, 1] < 0, .016, -1))
+        seam(yoke, inside_)
+        for x0, x1 in ((.052, .040), (.125, .098)):
+            seam(lambda v: np.abs(v[:, 0]) - (x1 + (x0 - x1) * (v[:, 2] - low) / (1.30 - low)), lambda v: (v[:, 1] < 0) & (v[:, 2] < 1.335) & (v[:, 2] > low + b))
+        seam(lambda v: np.abs(v[:, 0]) - (.060 + .060 * (v[:, 2] - low) / (1.32 - low)), lambda v: (v[:, 1] > .02) & (v[:, 2] < 1.32) & (v[:, 2] > low + b))
+        for sx in (-1, 1):
+            p = sheet('flap', bvh, [(sx * .0885 - .040, sx * .0885 + .040, z) for z in np.linspace(1.292, 1.337, 8)], 14, .004); finish(p, fabric, .004); dye.append(p)
+            if q := front(bvh, sx * .0885, 1.302, .010): button(q, .0055, metal)
     if t := g.get('trim'): dye.append(cord('neck', relax(resample(neck, 120)[0], 5), t, rib))
     if h := g.get('stand'):
-        ring, at, c = resample(relax(neck, 6), 96); k = np.abs(at) > .10; ring, at = ring[k], at[k]
+        ring, at, c = resample(relax(neck, 6), 96); k = np.abs(at) > max(.10, parted); ring, at = ring[k], at[k]
         ring = ring[np.argsort(np.where(at < 0, at + 2 * math.pi, at))]; rows = []                 # open in front, whole at the back
-        for t in np.linspace(0, 1, 5):
+        for t in np.linspace(-.18 if parted else 0, 1, 6 if parted else 5):
             r = ring.copy(); r[:, 2] += h * t; r[:, :2] = c[:2] + (ring[:, :2] - c[:2]) * (1 - .10 * t); rows.append(r)
+        if parted: keep += [cord('zip', [r[i] for r in rows[1:]], .0032, dark, closed=False) for i in (0, -1)]
         p = ring_surface('stand', rows, closed=False); finish(p, fabric, .012 if g.get('quilt') else .003, 2); dye.append(p)
     if g.get('collar'):
-        ring, at, c = resample(relax(neck, 6), 120); k = np.abs(at) > .07; ring, at = ring[k], at[k]
+        ring, at, c = resample(relax(neck, 6), 120); k = np.abs(at) > max(.07, parted); ring, at = ring[k], at[k]
         o = np.argsort(np.where(at < 0, at + 2 * math.pi, at)); ring, at = ring[o], at[o]
-        f = (1 + np.cos(at)) / 2; out = ring[:, :2] - c[:2]; out /= np.linalg.norm(out, axis=1)[:, None]; tip = f ** 6; rows = []
+        f = (1 + np.cos((np.abs(at) - parted) * math.pi / (math.pi - parted))) / 2; out = ring[:, :2] - c[:2]; out /= np.linalg.norm(out, axis=1)[:, None]; tip = f ** 6; rows = []
         for t in np.linspace(0, 1, 4):
             r = ring.copy(); r[:, 2] += .032 * t * (1 - .35 * f); rows.append(r)
         for t in np.linspace(.12, 1, 6):
             r = rows[3].copy(); r[:, :2] += out * ((.010 + .016 * t + .014 * tip * t)[:, None])
             r[:, 2] += .006 * math.sin(min(1, t * 3) * math.pi / 2) - (.036 + .030 * tip) * t; r[:, 0] += np.sign(ring[:, 0]) * .020 * tip * t; rows.append(r)
+        if parted:                                                     # its fold is sewn shut near the ends, or you see through under it
+            for i in (5, -6):
+                end_ = new_mesh('end', [tuple(r[i]) for r in rows] + [tuple(rows[0][i] - [0, 0, .03]), tuple(rows[-1][i] - [0, 0, .02])], [(*range(len(rows)), len(rows) + 1, len(rows))])
+                end_.data.materials.append(shade); dye.append(end_)
+            r = rows[0].copy(); r[:, :2] += out * .011; r[:, 2] -= .013; rows.insert(0, r)          # and starts under the cloth
         p = ring_surface('collar', rows, closed=False); finish(p, fabric, .003, 2); dye.append(p)
     if g.get('hood'):
         ring, at, c = resample(relax(neck, 6), 72); back = (1 - np.cos(at)) / 2; rows = []
@@ -569,17 +628,28 @@ def dressed(kind, over):
             rows.append(r[b][np.argsort(np.where(at[b] < 0, at[b] + 2 * math.pi, at[b]))])
         p = ring_surface('collar', rows, closed=False); finish(p, fabric, .004, 2); dye.append(p)
     if n := g.get('buttons'):
-        lap = g.get('lapel'); z0, z1 = (1.115, 1.115 - .11 * (n - 1)) if lap else (1.40, low + .06 if kind == 'shirt' else 1.18)
+        lap = g.get('lapel'); z0, z1 = (1.115, 1.115 - .11 * (n - 1)) if lap else (end - .012, low + .022) if parted else (1.40, low + .06 if kind == 'shirt' else 1.18)
         if not lap:
-            p = sheet('placket', bvh, [(-.014, .014, z) for z in np.linspace(1.425, low + .004 if kind == 'shirt' else 1.15, 50)], 5, .003); finish(p, fabric, .003); dye.append(p)
+            p = sheet('placket', bvh, [(-.014, .014, z) for z in np.linspace(end - .001 if parted else 1.425, low + .004 if kind == 'shirt' or parted else 1.15, 50)], 5, .003); finish(p, fabric, .003); dye.append(p)
         for z in np.linspace(z0, z1, n):
-            if q := front(bvh, .010 if lap else 0, z, .005): button(q, .009 if lap else .0055, dark if lap else pearl)
+            if q := front(bvh, .010 if lap else 0, z, .005): button(q, .009 if lap else .0075 if parted else .0055, dark if lap else metal if parted else pearl)
     if g.get('zip'):
-        path = [p for p in (front(bvh, 0, z, .004) for z in np.linspace(1.43, low + .01, 60)) if p]
+        path = [p for p in (front(bvh, 0, z, .004) for z in np.linspace(end if parted else 1.43, low + .01, 60)) if p]
+        if parted:                                                     # runs smoothly, over its tape, and up both sides of the opening
+            keep.append(cord('tape', [p + Vector((0, .003, 0)) for p in path], .0042, dark, closed=False))
+            ys = np.array([p.y for p in path]); ys = np.convolve(np.pad(ys, 12, 'edge'), np.ones(25) / 25, 'valid'); path = [Vector((0, float(np.clip(y, p.y - .006, p.y + .001)), p.z)) for y, p in zip(ys, path)]
+            for sx in (-1, 1):
+                up = [front(bvh, sx * float(lip(z)), z, .003) for z in np.linspace(end, neck[np.argmin(np.abs(neck[:, 0] - sx * half_) + (neck[:, 1] > 0)), 2] + .002, 24)]
+                keep.append(cord('zip', [p for p in up if p], .0032, dark, closed=False))
+            keep.append(cord('pull', [path[0] + Vector((0, -.004, .002)), path[0] + Vector((0, -.006, -.020))], .0034, metal, closed=False))
         keep.append(cord('zip', path, .0042, dark, closed=False))
-    if g.get('lapel'):                                                 # open at the chest, so what is under it shows
+    if g.get('lapel') or parted:                                                 # open at the chest, so what is under it shows
         v = points(ob); v, f = trimmed(v, [tuple(p.vertices) for p in ob.data.polygons], opened(v))
         ob.data = bpy.data.meshes.new('open'); ob.data.from_pydata([tuple(p) for p in v], [], [tuple(int(i) for i in t) for t in f]); tidy(ob)
+    if r := g.get('rib'):
+        co = points(ob); e = edges(co, g); wrist = sleeved(co)
+        round_ = np.where(wrist, np.arctan2(np.abs(co[:, 0]) - WRIST[0], -(co[:, 1] - WRIST[1])) * .040, np.arctan2(co[:, 0], -co[:, 1]) * .165)
+        mask(ob, 'rib', np.clip((r - e) / .006 + .5, 0, 1)); mask(ob, 'across', round_ * .8); ribbed(fabric)
     finish(ob, fabric, .0024, 1)
     return dye, keep
 

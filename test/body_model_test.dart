@@ -141,6 +141,16 @@ void main() {
       }
     });
 
+    test('an outline is bent just as the picture in it is', () {
+      final bend = Bend.of(Outline.listFrom(outlines['w_'] as List), Proportions.of(BodyShape.oval), 1.5)!;
+      final (:from, :to) = bend.points(.7, x0: 100, floor: 900, scale: 500);
+      final corners = [for (var row = 1; row < 36; row += 7) for (var k = 0; k < Bend.across; k += 4) (row * Bend.across + k) * 2];
+      final bent = bend.bent([for (final v in corners) Offset(from[v], from[v + 1])], .7, x0: 100, floor: 900, scale: 500);
+      for (final (i, v) in corners.indexed) {
+        expect((bent[i] - Offset(to[v], to[v + 1])).distance, lessThan(.01));
+      }
+    });
+
     test('the plain model is left as it was drawn', () {
       final rows = Outline.listFrom(outlines['on_'] as List);
       expect(Bend.of(rows, const Proportions(), 0), isNull);

@@ -976,6 +976,7 @@ String? colourName(List<Lab> all) {
 }
 
 final _named = [
+  ('Black', rgbToLab(43, 45, 56)), // black cloth in blue daylight
   for (final c in styleColors) (c.name, rgbToLab((c.color.r * 255).round(), (c.color.g * 255).round(), (c.color.b * 255).round())),
   for (final c in everydayColours) (c.name, rgbToLab((c.color.r * 255).round(), (c.color.g * 255).round(), (c.color.b * 255).round())),
 ];

@@ -327,6 +327,31 @@ class Bend {
         );
   }
 
+  /// Where points of the unbent picture go: what [mesh] does to its pixels.
+  List<Offset> bent(List<Offset> points, double angle, {required double x0, required double floor, required double scale}) {
+    final (:from, :to) = this.points(angle, x0: x0, floor: floor, scale: scale);
+    double along(int row, double x) {
+      final first = row * across * 2;
+      var k = first + 2;
+      while (k < first + (across - 1) * 2 && from[k] < x) {
+        k += 2;
+      }
+      return to[k - 2] + (to[k] - to[k - 2]) * (x - from[k - 2]) / (from[k] - from[k - 2]);
+    }
+
+    return [
+      for (final p in points)
+        () {
+          var row = 0;
+          while (row < _rows.length && from[(row + 1) * across * 2 + 1] > p.dy) {
+            row++;
+          }
+          final low = from[row * across * 2 + 1], high = from[(row + 1) * across * 2 + 1];
+          return Offset(lerpDouble(along(row, p.dx), along(row + 1, p.dx), (low - p.dy) / (low - high))!, p.dy);
+        }(),
+    ];
+  }
+
   /// The corners of those triangles, [across] in a row from the feet up.
   @visibleForTesting
   ({Float32List from, Float32List to}) points(double angle, {required double x0, required double floor, required double scale}) {

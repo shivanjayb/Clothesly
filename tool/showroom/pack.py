@@ -67,12 +67,28 @@ def model_sizes():
     return {f + k: size for f, hair in FIGURES.items() for k in kinds + hair}
 
 
+HEMS = {'zipup': .532, 'denim': .532, 'jacket': .562}                       # done up jackets, and how far down their hems are
+
+
+def edge(alpha, body, hem):
+    """How wide a jacket is, so that the app can keep what is under it from sticking out beside it: the height it
+    starts at, left and right of its hem without the sleeves, then left and right for every two hundredths of the
+    picture's height from its collar down to where it is closed. All as parts of the picture."""
+    a = np.asarray(alpha) > 60; h, w = a.shape
+    top = int(a.any(1).argmax())
+    # The hand in front of the hem has left a hole in it.
+    y = round(hem * h); runs, _ = ndimage.label((np.asarray(alpha)[y] > 20) | (body[y] > 20)); trunk = np.flatnonzero(runs == runs[w // 2])
+    sides = [trunk]
+    for y in np.arange(top, .33 * h, h / 200): sides.append(np.flatnonzero(a[round(y)]))
+    return [round(top / h, 4)] + [round(float(v), 3) for x in sides for v in (x[0] / w + .002, x[-1] / w - .002)]
+
+
 def pack(clothes, model, out):
     os.makedirs(out, exist_ok=True)
     book = {}
     for kind, size in (sizes() | model_sizes()).items():
         src = model if worn(kind) else clothes
-        blob, steps = bytearray(), []
+        blob, steps, edges = bytearray(), [], []
         for i in range(24):
             step = {}
             alpha = None
@@ -84,7 +100,8 @@ def pack(clothes, model, out):
                 if part == 'cloth' and worn(kind) and not kind.endswith('_body'):
                     skin = [os.path.join(src, f"{kind.split('_')[0]}_body_{p}_{i:02d}.png") for p in ('cloth', 'hard')]
                     if all(map(os.path.exists, skin)):
-                        im = met(im, np.max([np.asarray(Image.open(s).convert('RGBA'))[..., 3] for s in skin], 0).astype(int))
+                        body = np.max([np.asarray(Image.open(s).convert('RGBA'))[..., 3] for s in skin], 0).astype(int)
+                        im = met(im, body)
                 full = im.size
                 a = im.getchannel('A')
                 alpha = a if alpha is None else Image.fromarray(np.maximum(np.asarray(alpha), np.asarray(a)))
@@ -95,6 +112,7 @@ def pack(clothes, model, out):
                 blob += data
             if alpha is None: break
             if worn(kind) and not kind.endswith('_body'):
+                if kind.split('_')[1] in HEMS: edges.append(edge(alpha, body, HEMS[kind.split('_')[1]]))
                 steps.append(step); continue
             small = alpha.resize((round(size[0] * 90), round(size[1] * 90)), Image.LANCZOS)
             pad = 12
@@ -108,7 +126,7 @@ def pack(clothes, model, out):
         if len(steps) < 24:
             print('not finished:', kind, len(steps)); continue
         open(os.path.join(out, kind + '.bin'), 'wb').write(blob)
-        book[kind] = {'size': size, 'steps': steps}
+        book[kind] = {'size': size, 'steps': steps} | ({'edges': edges} if edges else {})
         print(kind, len(blob) // 1024, 'KB')
     outlines = {p: json.load(open(f)) for p in FIGURES if os.path.exists(f := os.path.join(model, p + 'outline.json'))}
     json.dump({'rail': .035, 'outlines': outlines, 'pieces': book}, open(os.path.join(out, 'showroom.json'), 'w'), separators=(',', ':'))

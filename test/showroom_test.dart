@@ -681,7 +681,7 @@ void main() {
           for (final h in f.hair)
             if (h.kind != null) '${f.prefix}${h.kind}',
           for (final w in [
-          'body', 'tee', 'shirt', 'sweater', 'hoodie', 'jacket', 'blazer', 'coat', 'dress', 'kurta', 'trousers', 'shorts', 'skirt', 'sneaker', //
+          'body', 'tee', 'shirt', 'sweater', 'hoodie', 'jacket', 'zipup', 'denim', 'blazer', 'coat', 'dress', 'kurta', 'trousers', 'shorts', 'skirt', 'sneaker', //
           ])
             '${f.prefix}$w',
         ],
@@ -735,9 +735,18 @@ void main() {
     testWidgets('puts outerwear over the shirt, whatever order they come in', (tester) async {
       await tester.pumpWidget(_app(DressedModel(items: [coat, sneakers, oxford, jeans])));
       expect(layers(tester), ['on_body', 'on_sneaker', 'on_trousers', 'on_shirt', 'on_coat']);
-      // A denim jacket is drawn like a shirt and still goes on top.
       await tester.pumpWidget(_app(DressedModel(items: [denim, _piece('Cream Hoodie', 'Hoodie - Casual')])));
-      expect(layers(tester), ['on_body', 'on_hoodie', 'on_shirt']);
+      expect(layers(tester), ['on_body', 'on_hoodie', 'on_denim']);
+    });
+
+    testWidgets('only a padded jacket is quilted', (tester) async {
+      for (final (name, kind) in [
+        ('Varsity Jacket', 'on_zipup'), ('Black Bomber Jacket', 'on_zipup'), ('Navy Rain Jacket', 'on_zipup'), ('Leather Jacket', 'on_zipup'), //
+        ('Denim Jacket', 'on_denim'), ('Olive Puffer Jacket', 'on_jacket'), ('Quilted Jacket', 'on_jacket'),
+      ]) {
+        await tester.pumpWidget(_app(DressedModel(items: [_piece(name, 'Outerwear - Casual'), jeans, tee])));
+        expect(layers(tester), ['on_body', 'on_trousers', 'on_tee', kind], reason: name);
+      }
     });
 
     testWidgets('is the person’s own model, and changes when that does', (tester) async {
