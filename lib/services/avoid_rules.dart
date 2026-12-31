@@ -1,6 +1,6 @@
 import 'package:flutter/painting.dart';
 
-import '../theme/app_theme.dart' show formatTemp, isRainy;
+import '../theme/app_theme.dart' show formatTemp, isRainy, isSnowy;
 import 'catalog.dart';
 import 'color_harmony.dart';
 import 'style_rules.dart';
@@ -34,14 +34,17 @@ class AvoidRule {
   final String what, why;
   final bool firm;
   final bool Function(String name, String type) _hits;
-  const AvoidRule._(this.what, this.why, this._hits, {this.firm = true});
+  final RegExp? like; // worn, these keep the line from being shown, though they are fine to wear
+  const AvoidRule._(this.what, this.why, this._hits, {this.firm = true, this.like});
 
-  factory AvoidRule._words(String what, String why, String words, {Set<String>? types}) {
+  factory AvoidRule._words(String what, String why, String words, {Set<String>? types, String? like}) {
     final find = RegExp(words);
-    return AvoidRule._(what, why, (name, type) => (types == null || types.contains(type)) && find.hasMatch(name));
+    return AvoidRule._(what, why, (name, type) => (types == null || types.contains(type)) && find.hasMatch(name),
+        like: like == null ? null : RegExp(like));
   }
 
   bool hits(Map<String, dynamic> item) => hitsPiece('${item['name']}', Catalog.typeOf(item));
+  bool _silly(Map<String, dynamic> item) => hits(item) || (like?.hasMatch('${item['name']}'.toLowerCase()) ?? false);
   bool hitsPiece(String name, String type) => _hits(name.toLowerCase(), type);
 }
 
@@ -69,20 +72,25 @@ class AvoidRules {
     return AvoidRules([
       if (feels < (occasion == Occasion.workout ? 8 : kCold)) // people train in shorts long before others wear them
         feels < 14
-            ? AvoidRule._words('Shorts and sandals', '$feel.', r'\bshorts\b|sandal|flip-?flop|chappal|espadrille')
+            ? AvoidRule._words('Shorts and sandals', '$feel.', r'\bshorts\b|sandal|flip-?flop|chappal|espadrille|huarache|\b(zori|geta)\b')
             : AvoidRule._words('Shorts', '$feel.', r'\bshorts\b'),
-      if (RegExp('snow|sleet|ice|blizzard|freezing').hasMatch(sky))
+      if (feels < 3 && occasion != Occasion.workout)
+        AvoidRule._words('Thin shoes', '$feel.',
+            r'canvas|ballet|mary jane|\bflats\b|\bmules\b' '${feels < -3 ? r'|\bheels\b|\bpumps\b|loafer' : ''}', types: feet),
+      if (sky.contains('freezing') || isSnowy(sky))
         AvoidRule._words('Shoes with smooth soles', 'The ground can be slippery in this weather.',
-            'heel|loafer|oxford|pump|ballet|slipper', types: feet),
-      if (isRainy(weather.condition) || chance > kLikelyRain)
+            r'\bheel|loafer|oxford|pump|ballet|\bflats\b|slipper', types: feet),
+      if (isRainy(sky) || isSnowy(sky) || chance > kLikelyRain)
         AvoidRule._words(
             'Suede and canvas shoes',
-            chance > kLikelyRain ? '$falls is likely, up to $chance%.' : 'There’s rain around right now.',
-            'suede|canvas|espadrille',
+            chance > kLikelyRain ? '$falls is likely, up to $chance%.' : 'There’s ${isRainy(sky) ? 'rain' : 'snow'} around right now.',
+            'suede|canvas|espadrille|desert boot|driving shoe', // the last two are nearly always suede
             types: feet),
       if (feels >= 24)
         AvoidRule._words('Heavy knits', '$feel.',
-            r'sweater|jumper|\bknit|\bwool|fleece|flannel|hoodie|cardigan|puffer|\bcoat|parka'),
+            r'sweater|jumper|pullover|turtleneck|cashmere|\bknit|\bwool|fleece|flannel|hoodie|sweatshirt|cardigan|puffer|\bcoat|parka|'
+            r'velvet|corduroy|tweed|leather (pants|trousers|skirt)',
+            types: const {..._upper, 'Pants', 'Accessory'}),
       if (uv >= 6 && feels >= 22)
         AvoidRule._('Dark tops in strong sun', 'UV reaches ${uv.round()}, and dark cloth soaks up the heat.',
             (name, type) => _upper.contains(type) && isDark(swatchIn(name)?.color), firm: false),
@@ -90,7 +98,7 @@ class AvoidRules {
         AvoidRule._words('Polyester and nylon', 'They trap sweat, and humidity is ${humidity.round()}%.', 'polyester|nylon|leather jacket'),
       if (feels >= kCold && feels < 24 && (weather.laterToday?.coldest.temp ?? feels) >= 12)
         AvoidRule._words('A thick coat', '$feel, so you would be too warm.', r'\bcoat|parka|puffer'),
-      if (wind >= 35) AvoidRule._words('Wide-brimmed hats', 'Wind is ${wind.round()} km/h.', r'\bhat\b|brim'),
+      if (wind >= 35) AvoidRule._words('Wide-brimmed hats', 'Wind is ${wind.round()} km/h.', r'\bhat\b|brim|sombrero|fedora'),
     ], _forOccasion(occasion));
   }
 
@@ -111,11 +119,16 @@ class AvoidRules {
       Occasion.office => [
           ripped('Too casual for most offices.'),
           AvoidRule._words('Gym clothes', 'Too casual for most offices.', r'training|\bgym|track|wicking|leggings'),
+          _dayOff('Too casual for most offices.'),
+          _nightOut,
         ],
       Occasion.formal => [
           ripped('Business calls for a clean, sharp look.'),
           sneakers('Leather shoes look sharper for business.'),
           AvoidRule._('T-shirts and hoodies', 'Too casual for business.', (_, type) => type == 'T-shirt' || type == 'Hoodie'),
+          AvoidRule._words('Jeans', 'Too casual for business.', 'jean|denim'),
+          _dayOff('Too casual for business.'),
+          _nightOut,
         ],
       Occasion.college => [
           stiff('You’ll be walking between classes.'),
@@ -125,7 +138,7 @@ class AvoidRules {
       Occasion.party => [fresh('You may be on your feet for hours.'), gym('Too plain for a party.')],
       Occasion.wedding => [
           AvoidRule._('Jeans and T-shirts', 'Too casual for a wedding.',
-              (name, type) => type == 'T-shirt' || type == 'Hoodie' || RegExp('jean|denim').hasMatch(name)),
+              (name, type) => type == 'T-shirt' || type == 'Hoodie' || RegExp(r'jean|denim|\bshorts\b|sweatshirt').hasMatch(name)),
           AvoidRule._('An all-white outfit', 'At many weddings, white is left to the couple.',
               (name, type) => _upper.contains(type) && RegExp('white|cream|ivory|kasavu').hasMatch(name), firm: false),
           sneakers('Too casual for a wedding.'),
@@ -136,9 +149,12 @@ class AvoidRules {
         ],
       Occasion.workout => [
           AvoidRule._words('Jeans', 'Denim doesn’t stretch, and it dries slowly.', 'jean|denim'),
-          AvoidRule._words('Thick cotton', 'It stays wet once you sweat.', 'cotton'),
+          AvoidRule._words('Thick cotton', 'It stays wet once you sweat.', 'cotton', like: 'hoodie|sweat(shirt|pants| shorts)'),
           AvoidRule._words('Boots and dress shoes', 'They give little cushioning when you train.',
-              'boot|sandal|heel|slipper|oxford|loafer', types: feet),
+              'boot|sandal|heel|slipper|oxford|loafer|brogue|derby|ballet|\\bflats\\b|pump', types: feet),
+          AvoidRule._('Dressy clothes', 'They don’t stretch or dry fast.', (name, type) =>
+              type == 'Traditional' || type == 'Dress' && !name.contains('tennis') ||
+              !feet.contains(type) && _dressy.hasMatch(name) && !name.contains('tennis')),
         ],
       Occasion.travel => [
           stiff('Travel days mean a lot of walking.'),
@@ -147,11 +163,17 @@ class AvoidRules {
     };
   }
 
+  static final _dressy = RegExp(r'blazer|blouse|flannel|linen|silk|satin|sequin|\blace|velvet|leather|cardigan|sweater|jumper|'
+      r'(dress|oxford|button.*) shirt|chino|trousers|dress pants|corduroy|skirt|\bsuit\b');
+  static AvoidRule _dayOff(String why) => AvoidRule._('Shorts and hoodies', why, (name, type) =>
+      type == 'Hoodie' || type != 'Shoes' && RegExp(r'\bshorts\b|hoodie|sweatshirt|graphic|jogger|sweatpants|\btank\b|flip-?flop').hasMatch(name));
+  static final _nightOut = AvoidRule._words('Party clothes', 'They stand out by day.', 'sequin|cocktail|velvet|lace top|evening|strappy heel');
+
   /// Two to four lines, leaving out anything [items] would contradict.
   List<AvoidLine> lines(List<Map<String, dynamic>> items, {Palette? palette}) {
     List<AvoidLine> open(List<AvoidRule> rules) => [
           for (final r in rules)
-            if (!items.any(r.hits)) (what: r.what, why: r.why),
+            if (!items.any(r._silly)) (what: r.what, why: r.why),
         ];
     final sky = open(weather).take(2).toList();
     final colors = [

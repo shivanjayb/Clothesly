@@ -17,6 +17,7 @@ class Tradition {
     'Ecuador', 'Colombia', 'Venezuela', 'Panama', 'Cuba', 'Chile', 'Argentina',
   };
 
+  static Iterable<Tradition> get all => _all;
   static Iterable<String> get places => _all.map((t) => t.place);
 
   /// The closest match for a place: its region first, then its country.

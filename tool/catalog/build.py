@@ -13,7 +13,7 @@ HERE = pathlib.Path(__file__).parent
 ROOT = HERE.parent.parent
 
 # Raise this whenever the data changes, or phones keep the copy they have.
-VERSION = 1
+VERSION = 2
 
 COLORS = dict(
     NA='Navy', CH='Charcoal', BK='Black', WH='White', PB='Powder blue', CO='Cobalt', EM='Emerald', LA='Lavender', PL='Plum',
@@ -264,6 +264,8 @@ def fits_together(top, bottom, dress, layers, shoes, occasion):
     under = top or dress
     reach = warm if 'warm' in under['_f'] or occasion == 'workout' else min(warm, 22 if len(layers) > 1 else 15)
     if dress: reach = min(warm, 17)
+    # A coat for deep cold does more than the caps above allow for.
+    if layers and layers[-1]['warmth'] >= 20 and under['low'] < 16: reach = max(reach, min(warm, 30 if len(layers) > 1 else 24))
     # Summer cloth stays summer cloth, whatever goes over it.
     if under['low'] >= 21: reach = min(reach, 6)
     elif under['low'] >= 16: reach = min(reach, 11)
@@ -345,7 +347,7 @@ def dye(pieces, shoes, rng, used, wedding):
 
 # ─── The collection ──────────────────────────────────────────────────────────
 
-BANDS = [(-24, 4), (-14, 7), (-5, 10), (3, 12), (9, 14), (13, 14), (17, 14), (21, 14), (25, 14), (29, 14), (34, 12), (39, 11)]  # air, looks wanted
+BANDS = [(-24, 11), (-14, 12), (-5, 13), (3, 12), (9, 14), (13, 14), (17, 14), (21, 14), (25, 14), (29, 14), (34, 12), (39, 13)]  # air, looks wanted
 MORE = dict(everyday=1.35, office=1.25, travel=.9, workout=.8, party=1.2, wedding=1.2)
 
 
@@ -489,7 +491,8 @@ def modern(garments):
             also = [o for o in also if o == occasion or all(o in g['occasions'] for g in add)]
             pieces = []
             for g in (*worn, f, *add):
-                leather = 'leather' in g['material'] and colors.get(f['id']) in g['colors'] and colors[f['id']]
+                shoe = colors.get(f['id']) or ('Black' if 'black' in f['name'] else 'Chocolate' if 'brown' in f['name'] else None)
+                leather = 'leather' in g['material'] and shoe in g['colors'] and shoe
                 suit = next((colors.get(l['id']) for l in st if 'suit' in l['name']), None) if 'waistcoat' in g['name'] else None
                 c = colors.get(g['id']) or (suit in g['colors'] and suit) or leather or (rng.choice([k for k in g['colors'] if STYLES[k]['base'] or k == 'White'] or g['colors']) if g['colors'] else None)
                 pieces.append(dict(garment=g['id'], **({'color': c} if c else {})))

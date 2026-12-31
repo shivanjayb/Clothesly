@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import '../theme/app_theme.dart' show formatTemp, isRainy;
+import '../theme/app_theme.dart' show formatTemp, isRainy, isSnowy;
 import 'about_rules.dart';
 import 'ai_service.dart' show RecommendationResult;
 import 'avoid_rules.dart';
@@ -38,7 +38,7 @@ class _Day {
 
   _Day._(this.weather, this.occasion, this.style, this.about, this.date, this.recent, this.feels, this.rules, this.guide,
       ({HourlyForecast? cooler, HourlyForecast? warmer}) later)
-      : wet = isRainy(weather.condition) || weather.falling.chance > kLikelyRain,
+      : wet = isRainy(weather.condition) || isSnowy(weather.condition) || weather.falling.chance > kLikelyRain,
         strongSun = (weather.uv ?? 0) >= 6 && feels >= 22,
         fit = FitGuide.of(style?.body) ?? guide.fit,
         palette = Palette.of(style),
@@ -72,6 +72,7 @@ class _Day {
 
   bool suits(CatalogGarment g) =>
       (occasion == Occasion.workout || feels < 27 || (weather.humidity ?? 0) < 65 || !RegExp('polyester|nylon').hasMatch(g.material)) &&
+      !(wet && g.type == 'Shoes' && g.rain == 0) &&
       !rules.firmly(g.name, g.type);
 
   static double _off(double air, int low, int high) =>
@@ -490,6 +491,7 @@ class Stylist {
     String cutWhy(CatalogGarment g) => day.cutToAskFor(g) == null ? '' : ' ${_upper(fit!.why)}.';
 
     final pieces = _dye(look, day, photos, now: true);
+    if (_tightsFor(look, pieces, day) case final p?) pieces.add(p);
     final worn = [for (final p in pieces) if (p.garment.type != 'Accessory') p];
     final layers = [for (final p in worn) if (p.garment.type == 'Outerwear') p];
     final shoes = worn.where((p) => p.garment.type == 'Shoes').firstOrNull;
@@ -503,13 +505,16 @@ class Stylist {
 
     if (local) {
       for (final (i, (:garment, :color)) in pieces.indexed) {
+        // The dress stays as it is worn there; only the way to it needs other shoes.
+        final barefoot = garment.type == 'Shoes' && RegExp(_bare).hasMatch(garment.name);
+        final onTheWay = !barefoot ? '' : feels < 10 ? 'It feels like $f' : day.wet ? 'It’s wet outside' : '';
         add(
           garment,
           color,
           i == 0
               ? '${theirs ? 'Traditional dress from ${look.place}, the background you told us about.' : 'Traditional dress from ${look.place}.'}'
                   '${flatters(color)}'
-              : 'Goes with it in ${look.place}.',
+              : 'Goes with it in ${look.place}.${onTheWay.isEmpty ? '' : ' $onTheWay, so wear closed shoes on the way.'}',
         );
       }
       if (feels < look.low) {
@@ -520,7 +525,7 @@ class Stylist {
       final sheds = warmer != null && layers.isNotEmpty && look.bareHigh > warmer.temp + feels - weather.wearTemp;
       String cloth(CatalogGarment g) => sheds
           ? 'Light enough for ${at(warmer)}. Keep the layer on until then.'
-          : _fabric(g, feels, f, weather, layered: layers.isNotEmpty);
+          : _fabric(g, feels, f, weather, layered: layers.isNotEmpty, training: occasion == Occasion.workout);
       final tights = pieces.any((p) => p.garment.name.contains('tights') && p.garment.type == 'Accessory');
       final neck = occasion == Occasion.workout ? null : necklineFor(style?.face);
       final top = worn.where((p) => p.garment.type != 'Pants' && p.garment.type != 'Outerwear').first;
@@ -529,10 +534,16 @@ class Stylist {
         final name = p.garment.name;
         final open = RegExp('short|skirt').hasMatch(name);
         final length = open
-            ? tights ? 'With tights it suits $f.' : feels >= kCold ? 'Warm enough for bare legs at $f.' : 'Comfortable at $f.'
+            ? tights
+                ? 'With tights it suits $f.'
+                : feels >= 28 ? 'Keeps you cool at $f.' : feels >= kCold ? 'Warm enough for bare legs at $f.' : 'Comfortable at $f.'
             : name.contains('cropped')
                 ? 'Comfortable at $f.'
-                : rainy ? 'Full length, because rain is $falls.' : 'Full length, and comfortable at $f.';
+                : rainy
+                    ? 'Full length, because rain is $falls.'
+                    : feels < 12
+                        ? 'Full length, because it feels like $f.'
+                        : feels < 28 ? 'Full length, and comfortable at $f.' : 'Full length, but light enough for $f.';
         final (b, c) = (p.color, swatch(top));
         final line = b != null && c != null && closeInTone(b.color, c.color);
         final color = b == null
@@ -574,7 +585,8 @@ class Stylist {
             add(garment, color, '${closed ? 'Closed shoes, because rain is $falls.' : 'Right for ${_dressedFor(occasion)}.'}$why');
           case 'Accessory':
             // Small things only when today has a use for them.
-            if (day.suits(garment) && feels >= garment.low - 4 && feels < garment.high + 4 && !(rainy && garment.rain == 0)) {
+            if (day.suits(garment) && feels >= garment.low - 4 && feels < garment.high + 4 && !(rainy && garment.rain == 0) &&
+                !(day.wet && RegExp(r'\b(hat|cap)\b').hasMatch(garment.name))) {
               add(garment, color, _finish(garment, matches: color != null && color == shoes?.color, suit: layers.isNotEmpty, f: f, day: day));
             }
           default:
@@ -586,9 +598,9 @@ class Stylist {
     }
 
     // Whatever else the air asks for.
-    if (rainy) {
+    if (rainy && occasion != Occasion.workout) {
       final chance = weather.rainChance.round();
-      extra('Accessory', 'Black umbrella', chance > 0 ? 'The chance of rain reaches $chance% today.' : 'It’s raining right now.');
+      extra('Accessory', 'Black umbrella', chance > 0 ? 'The chance of rain reaches $chance% today.' : 'There’s rain around right now.');
     }
     if ((weather.aqi ?? 0) > 100) {
       extra('Accessory', 'N95 mask', 'Air quality is ${aqiLabel(weather.aqi!).toLowerCase()} (AQI ${weather.aqi}), so cover up outdoors.');
@@ -604,7 +616,10 @@ class Stylist {
     } else if (feels < 8 && !local && !items.any((i) => '${i['name']}'.contains('scarf'))) {
       final has = _all.garments['wool-scarf'];
       final taken = {for (final p in worn) p.color};
-      final colour = has?.colors.where((c) => c.base && !taken.contains(c)).firstOrNull ?? styleColors.firstWhere((c) => c.name == 'Charcoal');
+      final free = [...?has?.colors.where((c) => c.base && !taken.contains(c))];
+      final colour = free.isEmpty
+          ? styleColors.firstWhere((c) => c.name == 'Charcoal')
+          : free[(_daily('${look.id} scarf') * free.length).floor() % free.length];
       if (has == null) {
         extra('Accessory', '${colour.name} wool scarf', 'At $f you’ll want this too.');
       } else {
@@ -644,7 +659,16 @@ class Stylist {
     );
   }
 
-  static String _fabric(CatalogGarment g, double feels, String f, WeatherData w, {required bool layered}) {
+  /// Tights for bare legs in the cold, when the look has none of its own.
+  CatalogPiece? _tightsFor(CatalogLook look, List<CatalogPiece> pieces, _Day day) {
+    if (!look.womens || look.place != null || day.feels >= 12 || day.occasion == Occasion.workout) return null;
+    bool any(bool Function(CatalogGarment) of) => pieces.any((p) => of(p.garment));
+    if (any((g) => RegExp('tights|gown').hasMatch(g.name)) || !any((g) => g.type == 'Dress' || g.name.contains('skirt'))) return null;
+    final g = _all.garments[day.feels >= 7 && look.body.first.formality >= 4 ? 'sheer-tights' : 'wool-tights'];
+    return g == null ? null : (garment: g, color: g.colors.firstOrNull);
+  }
+
+  static String _fabric(CatalogGarment g, double feels, String f, WeatherData w, {required bool layered, required bool training}) {
     final humid = (w.humidity ?? 0) >= 65;
     if (feels >= 24) {
       if (_breathes(g)) {
@@ -653,6 +677,9 @@ class Stylist {
             : 'It breathes, which helps at $f.';
       }
       return 'Light enough for $f.';
+    }
+    if (feels < 16 && feels < g.low) {
+      return layered ? 'A light base under your layer.' : training ? 'You’ll warm up once you start.' : 'Comfortable at $f.';
     }
     if (feels < 16 && layered) return 'Warm enough to wear under a layer at $f.';
     return feels < 16 ? 'Warm enough for $f.' : 'Comfortable at $f.';

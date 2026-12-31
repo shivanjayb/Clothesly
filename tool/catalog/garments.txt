@@ -57,6 +57,7 @@ Oxford shirt | M | 14..28 | cotton | - | 3 | cs | eocdvpt | WH PB CR | photo=oxf
 oversized Oxford shirt | W | 16..30 | cotton | relaxed | 3 | cms | eoct | WH PB RO | big
 poplin shirt | A | 18..60 | cotton | - | 4 | cm | oefcdpvw | WH PB LA RO NA |
 dress shirt | M | 14..60 | cotton | - | 4 | cg | ofwpvd | WH PB CR PL | photo=dress shirt
+linen dress shirt | M | 24..60 | linen | - | 4 | cm | ofwpvd | WH PB SA ST |
 twill dress shirt | M | 13..34 | cotton | - | 4 | c | ofw | WH PB LA |
 striped dress shirt | M | 14..36 | cotton | - | 4 | c | of | PB NA BU | pat
 pleated-front dress shirt | M | 14..60 | cotton | tailored | 5 | g | wp | WH |
@@ -87,6 +88,7 @@ puff-sleeve blouse | W | 18..34 | cotton | - | 3 | b | ecdv | WH CR SA CL PB |
 embroidered peasant blouse | W | 20..60 | cotton | relaxed | 2 | b | ecvt | WH CR RU TE |
 eyelet blouse | W | 23..60 | cotton | - | 3 | b | ecdvtw | WH CR PB RO |
 chiffon blouse | W | 19..60 | chiffon | relaxed | 4 | bg | odpv | CR RO LA TE PL | wet-
+sleeveless crepe blouse | W | 23..60 | crepe | - | 4 | cm | ofdpvw | EM CR NA RO |
 crepe blouse | W | 16..60 | crepe | - | 4 | cm | ofdpvw | BK NA CR BU PB |
 lace blouse | W | 17..38 | lace | - | 4 | bg | dpwv | CR BK BU RO | wet-
 peplum blouse | W | 16..32 | crepe | tailored | 4 | cg | ofdpvw | NA EM PL WH |
@@ -174,6 +176,8 @@ quilted jacket | A | 3..13 | recycled polyester | regular | 3 | c | eoct | NA OL
 packable down jacket | A | 0..11 | down | regular | 2 | om | ect | NA BK TE OL | adds=13 wind+
 down parka | A | -40..2 | down | relaxed | 2 | osm | ecot | BK OL NA CH | adds=26 wind+ wet+
 wool-lined parka | A | -18..5 | cotton | relaxed | 2 | o | ect | OL NA ST | adds=21 wind+
+long down coat | A | -40..2 | down | regular | 4 | cmbg | ofedwpvct | BK NA CH OL | adds=26 wind+ wet+
+insulated wool coat | A | -26..4 | wool | regular | 4 | cbg | ofedwpvc | CH NA CA BK | adds=24 wind+
 smart insulated parka | A | -40..3 | down | regular | 4 | cmg | ofedwpv | BK NA CH | adds=26 wind+ wet+
 wool coat | A | -10..9 | wool | - | 4 | cmbg | eocfwvdpt | CA ST CH CR NA BK | adds=17 photo=wool coat
 trench coat | A | 8..17 | cotton | regular | 4 | cm | eofdtwpv | ST CA NA OL | adds=9 wind+ wet+
@@ -201,12 +205,12 @@ double-breasted blazer | A | 9..24 | wool | tailored | 4 | cg | ofdpwv | NA BK C
 oversized blazer | W | 10..24 | wool | relaxed | 3 | sm | eodpcv | BK CH CA ST | adds=7 big
 jersey blazer | A | 11..25 | jersey | relaxed | 3 | m | otfepvd | NA BK CH | adds=6
 seersucker blazer | M | 23..34 | cotton | regular | 3 | c | owv | PB ST | adds=3 pat
-suit jacket | A | 9..38 | wool | - | 5 | c | fwo | NA CH BK ST BR CR CA | adds=8 set=suit photo=suit jacket
-linen suit jacket | A | 20..60 | linen | relaxed | 4 | bcm | wvfo | ST CR SA NA PB | adds=3 set=linen-suit
+suit jacket | A | 9..31 | wool | - | 5 | c | fwo | NA CH BK ST BR CR CA | adds=8 set=suit photo=suit jacket
+linen suit jacket | A | 20..38 | linen | relaxed | 4 | bcm | wvfo | ST CR SA NA PB | adds=3 set=linen-suit
 flannel suit jacket | A | -5..13 | wool flannel | regular | 5 | c | fwo | CH NA BR | adds=12 set=flannel-suit
 pinstripe suit jacket | A | 9..26 | wool | tailored | 5 | c | fo | NA CH | adds=8 set=pinstripe-suit pat
 double-breasted suit jacket | A | 7..24 | wool | tailored | 5 | cg | fw | NA CH BR | adds=8 set=db-suit
-dinner suit jacket | M | 5..38 | wool | tailored | 5 | g | wp | BK NA | adds=8 set=dinner-suit
+dinner suit jacket | M | 5..31 | wool | tailored | 5 | g | wp | BK NA | adds=8 set=dinner-suit
 
 [Pants]
 chinos | A | 5..31 | cotton | - | 3 | cms | eocdtvp | ST CA NA OL BR CR MU BK | photo=chinos
@@ -223,6 +227,7 @@ wide-leg linen trousers | W | 23..60 | linen | wide-leg | 3 | b | eodtvpw | CR S
 drawstring linen trousers | A | 25..60 | linen | relaxed | 2 | b | ectdvp | WH ST SA NA |
 tailored trousers | A | -40..34 | wool | - | 4 | cmg | ofwpv | BK ST NA CA CH CR BR | photo=tailored trousers
 summer tailored trousers | A | 24..60 | cotton blend | - | 4 | cmg | ofwpvd | NA ST CH CR BK |
+lightweight wool trousers | A | 20..60 | wool | - | 4 | cmg | ofwpvd | CH NA ST BR |
 pleated trousers | A | 5..28 | wool blend | relaxed | 4 | cm | odfpvw | CH ST BR NA CR | big
 suit trousers | A | -40..38 | wool | - | 5 | c | fwo | NA CH BK ST BR CR CA | set=suit
 linen suit trousers | A | 20..60 | linen | relaxed | 4 | bcm | wvfo | ST CR SA NA PB | set=linen-suit
@@ -344,9 +349,9 @@ suede loafers | A | 12..60 | suede | - | 3 | cbm | eodvtp | CA NA BR OL | wet-
 tassel loafers | M | 10..34 | leather | - | 4 | c | ofdwv | BK BR BU |
 driving shoes | M | 18..36 | suede | - | 3 | cb | etdv | NA CA BR | wet-
 boat shoes | A | 17..60 | leather | - | 2 | c | ect | BR NA CA |
-black Oxford shoes | M | -40..60 | leather | - | 5 | cg | fwo | - | photo=black oxford shoes stiff
+black Oxford shoes | M | -8..60 | leather | - | 5 | cg | fwo | - | photo=black oxford shoes stiff
 brogues | A | -5..30 | leather | - | 4 | c | ofwvp | BR BU CA BK | stiff
-derby shoes | M | -40..60 | leather | - | 4 | cmg | ofwvp | BK BR | stiff
+derby shoes | M | -8..60 | leather | - | 4 | cmg | ofwvp | BK BR | stiff
 monk-strap shoes | M | 0..34 | leather | - | 4 | cg | ofwdv | BR BK BU |
 patent dress shoes | M | 0..60 | patent leather | - | 5 | g | wp | BK |
 rubber-soled dress boots | M | -40..12 | leather | - | 4 | cmg | ofwdpve | BK BR |
@@ -364,7 +369,7 @@ sport sandals | A | 21..60 | nylon | - | 2 | os | ect | BK OL NA | wet- open
 strappy flat sandals | W | 22..60 | leather | - | 3 | bmg | edvptw | BK CA BR CR | wet- open
 heeled sandals | W | 18..60 | leather | - | 4 | gb | dpwv | BK CA CR RO | wet- open stiff
 wedge sandals | W | 21..60 | cork and leather | - | 3 | b | edvw | CA CR BR | wet- open
-black heels | W | -10..60 | leather | - | 4 | gcm | fwpo | - | photo=black heels stiff
+black heels | W | -3..60 | leather | - | 4 | gcm | fwpo | - | photo=black heels stiff
 block heels | W | 0..60 | leather | - | 4 | cbg | ofwpdv | NA CR BU BR | stiff
 kitten heels | W | 5..60 | leather | - | 4 | cg | ofdpwv | BK CR EM RO | stiff
 slingback heels | W | 10..60 | leather | - | 4 | cmg | ofdpwv | BK CR CA | stiff

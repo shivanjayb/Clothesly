@@ -104,8 +104,12 @@ IconData weatherIcon(String condition, {bool filled = true}) {
   return CupertinoIcons.sun_max_fill;
 }
 
+/// "Light snow showers" is snow, not rain.
+bool isSnowy(String condition) => RegExp('snow|sleet|ice|blizzard').hasMatch(condition.toLowerCase());
+
 bool isRainy(String condition) {
   final c = condition.toLowerCase();
+  if (isSnowy(c) && !c.contains('rain')) return false;
   return c.contains('rain') || c.contains('drizzle') || c.contains('shower') || c.contains('storm');
 }
 
