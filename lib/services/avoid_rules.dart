@@ -78,9 +78,9 @@ class AvoidRules {
         feels < 14
             ? AvoidRule._words('Shorts and sandals', '$feel.', r'\bshorts\b|sandal|flip-?flop|chappal|espadrille|huarache|\b(zori|geta)\b')
             : AvoidRule._words('Shorts', '$feel.', r'\bshorts\b'),
-      if (feels < 3 && occasion != Occasion.workout)
+      if (feels < 5 && occasion != Occasion.workout)
         AvoidRule._words('Thin shoes', '$feel.',
-            r'canvas|ballet|mary jane|\bflats\b|\bmules\b' '${feels < -3 ? r'|\bheels\b|\bpumps\b|loafer' : ''}', types: feet),
+            r'canvas|ballet|mary jane|\bflats\b|\bmules\b' '${feels < -3 ? r'|\bheels\b|\bpumps\b|loafer' : ''}${feels < -12 ? '|oxford|brogue|derby|monk|sneaker|trainer' : ''}', types: feet),
       if (sky.contains('freezing') || isSnowy(sky))
         AvoidRule._words('Shoes with smooth soles', 'The ground can be slippery in this weather.',
             r'\bheel|loafer|oxford|pump|ballet|\bflats\b|slipper', types: feet),
@@ -125,7 +125,7 @@ class AvoidRules {
         ],
       Occasion.office => [
           ripped('Too casual for most offices.'),
-          AvoidRule._words('Gym clothes', 'Too casual for most offices.', r'training|\bgym|track|wicking|leggings'),
+          AvoidRule._words('Gym clothes', 'Too casual for most offices.', r'training|\bgym|track|wicking|leggings|running (top|tee|t-shirt|shirt|shorts|jacket)'),
           _dayOff('Too casual for most offices.'),
           _nightOut,
         ],
@@ -145,7 +145,7 @@ class AvoidRules {
       Occasion.party => [fresh('You may be on your feet for hours.'), gym('Too plain for a party.')],
       Occasion.wedding => [
           AvoidRule._('Jeans and T-shirts', 'Too casual for a wedding.',
-              (name, type) => type == 'T-shirt' || type == 'Hoodie' || RegExp(r'jean|denim|\bshorts\b|sweatshirt').hasMatch(name)),
+              (name, type) => type == 'T-shirt' || type == 'Hoodie' || RegExp(r'jean|denim|\bshorts\b|sweatshirt|sweatpants|jogger|cargo|flip-?flop').hasMatch(name)),
           AvoidRule._('An all-white outfit', 'At many weddings, white is left to the couple.',
               (name, type) => _upper.contains(type) && RegExp('white|cream|ivory|kasavu').hasMatch(name), firm: false),
           sneakers('Too casual for a wedding.'),
@@ -156,9 +156,9 @@ class AvoidRules {
         ],
       Occasion.workout => [
           AvoidRule._words('Jeans', 'Denim doesn’t stretch, and it dries slowly.', 'jean|denim'),
-          AvoidRule._words('Thick cotton', 'It stays wet once you sweat.', 'cotton', like: 'hoodie|sweat(shirt|pants| shorts)'),
+          AvoidRule._words('Thick cotton', 'It stays wet once you sweat.', 'cotton', like: 'hoodie|sweat(shirt|pants| shorts)|jogger|cargo'),
           AvoidRule._words('Boots and dress shoes', 'They give little cushioning when you train.',
-              'boot|sandal|heel|slipper|oxford|loafer|brogue|derby|ballet|\\bflats\\b|pump', types: feet),
+              'boot|sandal|flip-?flop|heel|slipper|oxford|loafer|brogue|derby|ballet|\\bflats\\b|pump', types: feet),
           AvoidRule._('Dressy clothes', 'They don’t stretch or dry fast.', (name, type) =>
               type == 'Traditional' || type == 'Dress' && !name.contains('tennis') ||
               !feet.contains(type) && _dressy.hasMatch(name) && !name.contains('tennis')),
@@ -173,8 +173,8 @@ class AvoidRules {
   static final _dressy = RegExp(r'blazer|blouse|flannel|linen|silk|satin|sequin|\blace|velvet|leather|cardigan|sweater|jumper|'
       r'(dress|oxford|button.*) shirt|chino|trousers|dress pants|corduroy|skirt|\bsuit\b');
   static AvoidRule _dayOff(String why) => AvoidRule._('Shorts and hoodies', why, (name, type) =>
-      type == 'Hoodie' || type != 'Shoes' && RegExp(r'\bshorts\b|hoodie|sweatshirt|graphic|jogger|sweatpants|\btank\b|flip-?flop').hasMatch(name));
-  static final _nightOut = AvoidRule._words('Party clothes', 'They stand out by day.', 'sequin|cocktail|velvet|lace top|evening|strappy heel');
+      type == 'Hoodie' || name.contains('flip') || type != 'Shoes' && RegExp(r'\bshorts\b|hoodie|sweatshirt|graphic|jogger|sweatpants|\btank\b').hasMatch(name));
+  static final _nightOut = AvoidRule._words('Party clothes', 'They stand out by day.', 'sequin|cocktail|velvet|lace top|evening|strappy heel|leather (pants|trousers)|leather-look');
 
   /// Two to four lines, leaving out anything [items] would contradict.
   List<AvoidLine> lines(List<Map<String, dynamic>> items, {Palette? palette}) {

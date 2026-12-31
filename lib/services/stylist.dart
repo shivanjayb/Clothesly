@@ -72,7 +72,7 @@ class _Day {
 
   bool suits(CatalogGarment g) =>
       (occasion == Occasion.workout || feels < 27 || (weather.humidity ?? 0) < 65 || !RegExp('polyester|nylon').hasMatch(g.material)) &&
-      !(wet && g.type == 'Shoes' && g.rain == 0) &&
+      !(g.rain == 0 && (g.type == 'Shoes' ? wet : g.type == 'Outerwear' && wet && !isSnowy(weather.condition))) &&
       !rules.firmly(g.name, g.type);
 
   static double _off(double air, int low, int high) =>

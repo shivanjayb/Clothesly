@@ -125,6 +125,7 @@ pointelle knit top | W | 15..24 | cotton | regular | 2 | b | ecd | CR RO LA PB |
 metallic knit top | W | 11..24 | viscose | regular | 4 | g | p | BK CA CR PL |
 cotton crewneck pullover | A | 11..19 | cotton | relaxed | 2 | sl | ecth | CH NA CR SA OL |
 thermal running top | A | -30..14 | recycled polyester | regular | 1 | a | g | NA BK CO TE | photo=thermal running top
+fleece-lined training top | A | -40..6 | recycled polyester | regular | 1 | a | g | NA CO PL CH |
 half-zip running pullover | A | 2..15 | recycled polyester | regular | 1 | a | g | BK CO TE PL CH |
 seamless knit training top | W | 5..17 | nylon | regular | 1 | a | g | BK PL SA CO |
 thermal ski top | A | -40..4 | merino wool | regular | 1 | ao | t | BK NA TE | warm
@@ -227,7 +228,6 @@ wide-leg linen trousers | W | 23..60 | linen | wide-leg | 3 | b | eodtvpw | CR S
 drawstring linen trousers | A | 25..60 | linen | relaxed | 2 | b | ectdvp | WH ST SA NA |
 tailored trousers | A | -40..34 | wool | - | 4 | cmg | ofwpv | BK ST NA CA CH CR BR | photo=tailored trousers
 summer tailored trousers | A | 24..60 | cotton blend | - | 4 | cmg | ofwpvd | NA ST CH CR BK |
-lightweight wool trousers | A | 20..60 | wool | - | 4 | cmg | ofwpvd | CH NA ST BR |
 pleated trousers | A | 5..28 | wool blend | relaxed | 4 | cm | odfpvw | CH ST BR NA CR | big
 suit trousers | A | -40..38 | wool | - | 5 | c | fwo | NA CH BK ST BR CR CA | set=suit
 linen suit trousers | A | 20..60 | linen | relaxed | 4 | bcm | wvfo | ST CR SA NA PB | set=linen-suit
@@ -247,6 +247,7 @@ hiking pants | A | 2..28 | nylon | regular | 2 | o | t | OL ST CH NA | wind+
 insulated ski pants | A | -40..2 | waterproof nylon | relaxed | 1 | ao | t | BK NA CH | wind+ wet+
 track pants | A | 4..22 | recycled polyester | regular | 1 | as | gc | BK NA CH BU |
 running tights | A | -40..17 | nylon | regular | 1 | a | g | CH BK NA | photo=running tights
+insulated training tights | A | -40..6 | nylon | regular | 1 | a | g | BK CH NA |
 training joggers | A | -8..18 | recycled polyester | regular | 1 | a | g | BK CH NA OL |
 yoga leggings | W | 8..28 | nylon | high-waisted | 1 | a | g | BK PL SA TE NA |
 ponte leggings | W | -5..20 | viscose | high-waisted | 2 | sbl | eth | BK NA CH |

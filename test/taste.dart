@@ -53,7 +53,7 @@ const _realCoat = r'coat|parka|puffer|\bdown\b|shearling|insulated|sherpa|duffle
 const _lightCoat = 'raincoat|rain coat|trench|mac coat|evening coat';
 
 /// What is wrong with one piece by itself, on this day and for this plan.
-List<String> wrongWith(Item item, Occasion o, Air air, {bool traditional = false}) {
+List<String> wrongWith(Item item, Occasion o, Air air, {bool traditional = false, bool onTheWay = false}) {
   final n = nameOf(item), type = Catalog.typeOf(item), g = garmentOf(item), t = air.feels;
   final cloth = '$n ${g?.material ?? ''}'.toLowerCase(), later = air.later;
   final shoes = type == 'Shoes', outer = type == 'Outerwear', gym = o == Occasion.workout;
@@ -67,13 +67,13 @@ List<String> wrongWith(Item item, Occasion o, Air air, {bool traditional = false
   }
   if (traditional) {
     return [
-      if (shoes && _is(n, _open) && (t < 8)) 'open shoes in the cold: $n',
+      if (shoes && _is(n, _open) && t < 8 && !onTheWay) 'open shoes in the cold: $n',
       if (shoes && _is(cloth, 'straw|suede|velvet') && air.rain) 'shoes the rain spoils: $n',
     ];
   }
   return [
     // Too warm.
-    if (!shoes && (outer ? later : t) >= 24 && _is(cloth, _heavy) && !_is(n, 'raincoat|suit|blazer|trousers|tights|skirt')) 'too warm: $n',
+    if (!shoes && (outer ? later : t) >= 24 && _is(cloth, _heavy) && !_is(n, 'raincoat|suit|blazer|trousers|tights|skirt|merino t-shirt')) 'too warm: $n',
     if (!shoes && (outer ? later : t) >= 27 && _is(cloth, 'velvet|corduroy|flannel|tweed|moleskin|sherpa|fleece')) 'too warm: $n',
     if (!shoes && (outer ? later : t) >= 24 && _is(n, 'leather|biker')) 'too warm: $n',
     if (shoes && t >= 27 && _is(n, r'\bboots?\b') && !_is(n, 'rain boots')) 'too warm: $n',
@@ -96,7 +96,7 @@ List<String> wrongWith(Item item, Occasion o, Air air, {bool traditional = false
     ...switch (o) {
       Occasion.office || Occasion.formal => [
           if (_is(n, r'\bshorts\b|ripped|hoodie|sweatshirt|graphic|\btank\b|flip|jogger|sweatpant|track|leggings|sequin|cocktail|gown|'
-              r'velvet|dinner|lace top|cropped (white )?t|band t|strappy|biker|leather pants|leather-look|combat|ski |gym|training|running|raglan'))
+              r'velvet|dinner|lace top|cropped (white )?(t-?shirt|tee|top)|band t|strappy|biker|leather pants|leather-look|combat|ski |gym|training|running|raglan'))
             'wrong for the office: $n',
           if (o == Occasion.formal && (type == 'T-shirt' || _is(n, 'jean|denim|sneaker|trainer'))) 'wrong for business: $n',
         ],
@@ -111,7 +111,7 @@ List<String> wrongWith(Item item, Occasion o, Air air, {bool traditional = false
             'sportswear: $n',
         ],
       Occasion.workout => [
-          if (type == 'Dress' && !n.contains('tennis') || _is(n, 'jean|denim|blazer|blouse|dress shirt|silk|satin|sequin|lace|suit|leather pants|'
+          if (type == 'Dress' && !n.contains('tennis') || _is(n, 'jean|denim|blazer|blouse|leather|dress shirt|silk|satin|sequin|lace|suit|leather pants|'
               'heel|loafer|sandal|boot|chino|trousers|corduroy|skirt|flannel|cable|cardigan') && !_is(n, 'tennis') || _is(n, 'coat') && t > 0)
             'not for training: $n',
         ],
@@ -142,7 +142,7 @@ List<String> objections(
   bool has(String kind, [String words = '']) => (wardrobe ?? const []).any((i) => slot(i) == kind && _is(nameOf(i), words) && fine(i));
 
   if (items.isEmpty) return ['nothing at all'];
-  for (final i in items) {
+  for (final (n, i) in items.indexed) {
     final slotOf = slot(i);
     if (own && slotOf == 'Traditional') continue;
     final better = !own ||
@@ -152,7 +152,9 @@ List<String> objections(
           'Dress' => has('Top') && has('Pants'),
           _ => has(slotOf),
         };
-    if (better) wrong.addAll(wrongWith(i, o, air, traditional: traditional && !own));
+    if (better) wrong.addAll(wrongWith(i, o, air, traditional: traditional && !own,
+        // The dress stays as it is worn there, when closed shoes are advised for the way.
+        onTheWay: n < r.reasons.length && r.reasons[n].contains('closed shoes on the way')));
   }
 
   final names = [for (final i in items) nameOf(i)];
@@ -168,7 +170,7 @@ List<String> objections(
   final coat = layers.any((i) => _is(nameOf(i), _realCoat) && !(_is(nameOf(i), _lightCoat) && !nameOf(i).contains('insulated')));
   if (!traditional) {
     if (t < (gym ? 3 : 10) && layers.isEmpty && (!own || has('Outerwear'))) wrong.add('no layer');
-    if (t < (gym ? -8 : 0) && layers.isNotEmpty && !coat && !(gym && _is(names.join(), 'running jacket')) && (!own || has('Outerwear', _realCoat))) {
+    if (t < (gym ? -8 : 0) && layers.isNotEmpty && !coat && !(gym && _is(names.join(), 'running jacket')) && (!own || wardrobe.any((i) => slot(i) == 'Outerwear' && _is(nameOf(i), _realCoat) && !_is(nameOf(i), _lightCoat) && fine(i)))) {
       wrong.add('no real coat');
     }
     final bare = body.any((i) => Catalog.typeOf(i) == 'Dress' || nameOf(i).contains('skirt')) && !names.any((n) => n.contains('tights'));
@@ -207,7 +209,7 @@ List<String> objections(
     if (white && dressed && (womens ?? look?.womens ?? false)) wrong.add('a guest in white');
   }
 
-  return [...wrong, ..._untrue(r, air, own: own, layered: layers.isNotEmpty), ..._contradicted(r, air)];
+  return [...wrong, ..._untrue(r, air, own: own, layered: layers.isNotEmpty), ..._contradicted(r, air, training: gym)];
 }
 
 /// Reasons that aren't so.
@@ -239,7 +241,7 @@ List<String> _untrue(RecommendationResult r, Air air, {required bool own, requir
 }
 
 /// "What to skip" and the headline against what is worn.
-List<String> _contradicted(RecommendationResult r, Air air) {
+List<String> _contradicted(RecommendationResult r, Air air, {required bool training}) {
   final out = <String>[];
   Iterable<Item> of(Set<String> types) => r.items.where((i) => types.contains(Catalog.typeOf(i)));
   final shoes = of(const {'Shoes'}), upper = of(const {'Top', 'T-shirt', 'Hoodie', 'Outerwear', 'Dress', 'Traditional'});
@@ -277,6 +279,8 @@ List<String> _contradicted(RecommendationResult r, Air air) {
     final tip = todayHeadline(air.weather);
     if (_is(tip.toLowerCase(), 'closed shoes') && any(shoes, _open)) out.add('against the headline: open shoes');
     if (_is(tip.toLowerCase(), 'waterproof layer') && air.feels < 24 &&
+        !r.items.any((i) => Catalog.typeOf(i) == 'Outerwear' && garmentOf(i)?.rain == 2) && !training && // a rainy day's training is indoors, or in a light shell
+       
         !any(of(const {'Outerwear', 'Accessory'}), 'rain|waterproof|trench|wax|mac coat|parka|umbrella')) {
       out.add('against the headline: nothing for the rain');
     }

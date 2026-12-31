@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import '../theme/app_theme.dart' show formatTemp, isRainy;
+import '../theme/app_theme.dart' show formatTemp, isRainy, isSnowy;
 import 'about_rules.dart';
 import 'avoid_rules.dart';
 import 'catalog.dart';
@@ -78,8 +78,15 @@ class _Piece {
 
   bool get jacketOfSuit => RegExp(r'blazer|suit').hasMatch(name);
 
+  bool get bareLegs => type == 'Dress' && !name.contains('maxi') && !name.contains('gown') || name.contains('skirt') && !name.contains('maxi');
+  bool get print => RegExp(r'stripe|check|floral|print|plaid|tartan|flannel shirt|leopard|polka|graphic').hasMatch(name);
+
   static int _warmthOf(String name, String type) {
-    if (type == 'Outerwear') return RegExp(r'\bcoat|parka|puffer|\bdown\b|shearling').hasMatch(name) && !name.contains('rain') ? 2 : 1;
+    if (type == 'Outerwear') {
+      if (name.contains('linen')) return 0;
+      return RegExp(r'coat\b|parka|puffer|\bdown\b|shearling|sherpa').hasMatch(name) && !RegExp(r'\brain|trench|\bmac\b').hasMatch(name) ? 2 : 1;
+    }
+    if (type == 'Pants' || type == 'Shoes') return 0; // wool trousers don't stand in for a sweater
     if (type == 'Hoodie') return 1;
     return RegExp(r'sweater|sweatshirt|jumper|flannel|fleece|\bknit|\bwool|cardigan|thermal|turtleneck|pheran').hasMatch(name) ? 1 : 0;
   }
@@ -109,6 +116,7 @@ class _Look {
   final Harmony harmony;
   const _Look(this.body, this.layer, this.shoes, this.score, this.fault, this.harmony, {this.traditional = false});
 
+  Iterable<_Piece> get pieces => [...body, ?layer, ?shoes];
   bool get whole => switch (body) {
         [_Piece(type: 'Dress')] => true,
         [_Piece(type: 'Traditional') && final p] => !p.half && !p.lower,
@@ -155,6 +163,8 @@ class AIService {
     final chance = weather.rainChance.round();
     final likely = weather.rainChance > kLikelyRain;
     final rainy = isRainy(weather.condition) || likely;
+    final wet = rainy || isSnowy(weather.condition) || weather.snowChance > kLikelyRain;
+    final training = plans == Occasion.workout;
     final guide = AboutGuide.of(about, plans);
     final fit = FitGuide.of(body) ?? guide.fit;
     final rules = AvoidRules.of(weather: weather, feels: feels, occasion: plans, useCelsius: useCelsius);
@@ -166,17 +176,20 @@ class AIService {
     // How many warm things today asks for, counting a winter coat as two.
     final (:cooler, :warmer) = laterToday(weather, feels);
     String at(HourlyForecast h) => '${formatTemp(h.temp, useCelsius: useCelsius)} by ${h.time}';
-    final need = feels < 5 ? 3 : feels < 12 ? 2 : feels < kCold + guide.layerSooner ? 1 : 0;
+    final need = training // moving keeps you warm
+        ? (feels < -8 ? 3 : feels < 3 ? 2 : feels < 12 ? 1 : 0)
+        : feels < 5 ? 3 : feels < 12 ? 2 : feels < kCold + guide.layerSooner ? 1 : 0;
+    bool speaksAgainst(_Piece p) => rules.firmly(p.name, p.type) || wet && p.type == 'Shoes' && RegExp(_open).hasMatch(p.name);
 
     final pieces = [for (final e in wardrobe) _Piece(e)];
     for (final p in pieces) {
-      p.wrong = rules.firmly(p.name, p.type);
+      p.wrong = speaksAgainst(p);
       p.score = _score(p, style: style, feels: feels, rainy: rainy, palette: palette, guide: guide, rules: rules) +
           (_cutFor(fit, p) ? 0.4 : 0) +
           0.3 * _daily('${day.year}-${day.month}-${day.day} $style ${p.item['id'] ?? p.name}');
     }
-    final looks = _looks(pieces, style, need: need, rainy: rainy, cools: cooler != null, warms: warmer != null, guide: guide, heritage: heritage,
-        traditional: traditional || plans.traditional);
+    final looks = _looks(pieces, style, need: need, feels: feels, rainy: rainy, training: training, cools: cooler != null && !(training && cooler.temp >= 11),
+        warms: warmer != null, guide: guide, heritage: heritage, traditional: traditional || plans.traditional);
 
     final f = formatTemp(feels, useCelsius: useCelsius);
     final selected = <Map<String, dynamic>>[];
@@ -243,10 +256,17 @@ class AIService {
       return p;
     }
 
-    final umbrella = rainy
+    if (feels < 12 && !training && (look?.body.any((p) => p.bareLegs) ?? false)) extra('tights', 'So your legs stay warm.');
+    final umbrella = rainy && !training
         ? extra('umbrella|rain', likely ? 'The chance of rain reaches $chance% today.' : 'There’s rain around right now.')
         : null;
-    final warmAccessory = feels < 8 ? extra('beanie|scarf|glove', 'At $f you’ll want this too.') : null;
+    final cold = 'At $f you’ll want this too.';
+    // A beanie with a blazer only when there is no scarf.
+    final warmAccessory = feels >= 8
+        ? null
+        : training
+            ? extra('beanie|glove', cold)
+            : style == 'Formal' ? extra('scarf|glove', cold) ?? extra('beanie', cold) : extra('beanie|scarf|glove', cold);
     if ((weather.uv ?? 0) >= 6 && !rainy) extra('sunglass', 'UV is ${weather.uv!.round()} today.');
 
     // ─── Explanation built from the actual picks ──────────────────────────────
@@ -273,7 +293,7 @@ class AIService {
         parts.add('One line of color from top to bottom suits ${guide.oneColor}.');
       }
     }
-    if (rainy) {
+    if (rainy && !training) {
       final rain = likely ? 'Rain is likely ($chance%)' : 'There’s rain around';
       parts.add(umbrella != null
           ? '$rain, so take your ${umbrella.item['name']}.'
@@ -285,7 +305,7 @@ class AIService {
     final missing = look?.traditional == true
         ? null
         : _missing(pieces, style, need: need, rate: (p) {
-            p.wrong = rules.firmly(p.name, p.type);
+            p.wrong = speaksAgainst(p);
             p.score = _score(p, style: style, feels: feels, rainy: rainy, palette: palette, guide: guide, rules: rules);
           });
     if (missing != null) {
@@ -399,6 +419,8 @@ class AIService {
     'Sporty': {'Casual', 'Streetwear'},
   };
 
+  static const _open = r'sandal|flip-?flop|slides?\b|chappal|espadrille|huarache';
+
   static bool _farFrom(String style, _Piece p) => p.style != style && !(_near[style]?.contains(p.style) ?? false);
 
   /// How well one piece suits the day by itself.
@@ -450,7 +472,8 @@ class AIService {
   List<_Look> _looks(
     List<_Piece> pieces,
     String style, {
-    required int need, required bool rainy, required bool cools, required bool warms, required AboutGuide guide, //
+    required int need, required double feels, required bool rainy, required bool training, required bool cools, required bool warms, //
+    required AboutGuide guide,
     required Tradition? heritage, required bool traditional,
   }) {
     // The best few of each kind are plenty, and keep this quick on a phone.
@@ -477,19 +500,23 @@ class AIService {
     ];
     if (bodies.isEmpty) bodies.add((body: const [], traditional: false));
 
+    final rain = rainy && feels < 26 && !(training && need == 0); // rain that a jacket is worn for
+    final tights = pieces.any((p) => p.type == 'Accessory' && p.name.contains('tights'));
     final mixes = <_Look>[];
     for (final (:body, traditional: own) in bodies) {
       for (final layer in [null, ...layers]) {
         if (layer != null && body.contains(layer)) continue;
         // On a mild day only a jacket with a job to do comes along.
-        final handy = layer != null && (cools || rainy && layer.waterproof || style == 'Formal' && layer.jacketOfSuit && !own);
+        // In real heat neither a blazer nor a rain jacket has one.
+        final handy = layer != null &&
+            (cools || rain && layer.waterproof || style == 'Formal' && layer.jacketOfSuit && !own && feels < (layer.name.contains('linen') ? 31 : 27));
         if (layer != null && need == 0 && !handy) continue;
         for (final shoe in shoes.isEmpty ? const [null] : shoes) {
           final worn = [...body, ?layer, ?shoe];
           if (worn.isEmpty) continue;
           final under = body.fold(0, (n, p) => n + p.warmth);
           // A rain jacket is there for the rain, so over a warm sweater it isn't one layer too many.
-          final shell = rainy && layer != null && layer.waterproof;
+          final shell = rain && layer != null && layer.waterproof;
           final warmth = under + (layer == null || (need == 0 && handy) ? 0 : shell ? min(layer.warmth, max(0, need - under)) : layer.warmth);
           final harmony = Harmony.of([...body, ?layer].map((p) => p.color), shoes: shoe?.color);
           var total = 0.0, weights = 0.0, wrong = 0.0;
@@ -504,7 +531,13 @@ class AIService {
           if (cools && need == 0 && layer == null) wrong += 1;
           if (warms && body.isNotEmpty && body.first.warmth > 0) wrong += 0.5;
           // The headline asks for a waterproof layer, so one they have is worn.
-          if (rainy && layer == null && layers.any((l) => l.waterproof && !l.wrong)) wrong += 1;
+          if (rain && layer == null && layers.any((l) => l.waterproof && !l.wrong)) wrong += 1;
+          if (need > 1 && !training && layer == null && layers.any((l) => !l.wrong)) wrong += 1;
+          if (training && feels >= -8 && (layer?.warmth ?? 0) > 1) wrong += 0.5;
+          if (feels < 8 && !tights && body.any((p) => p.bareLegs)) wrong += 1.5;
+          if (feels < 0 && layer != null && layer.warmth < 2 && !training && layers.any((l) => l.warmth > 1 && !l.wrong)) wrong += 1;
+          if (worn.where((p) => p.print).length > 1) wrong += 0.5;
+          if (shoe != null && !training && (feels < -3 ? !shoe.name.contains('boot') : feels >= 27 && shoe.name.contains('boot'))) wrong += 0.5;
           final fault = (need - warmth).abs() + wrong;
           var score = total / weights + 1.2 * harmony.score - fault;
           if (guide.oneColor != null && harmony.tonal) score += 0.25;
@@ -519,7 +552,12 @@ class AIService {
     List<_Look> fair(Iterable<_Look> all) {
       if (all.isEmpty) return const [];
       final least = all.map((l) => l.fault).reduce(min);
-      return all.where((l) => l.fault <= least + 0.4).toList()..sort((a, b) => b.score.compareTo(a.score));
+      final right = all.where((l) => l.fault <= least + 0.4).toList();
+      // A little less right is still better than the same clothes again.
+      if (right.length < 6) {
+        right.addAll(all.where((l) => l.fault > least + 0.4 && l.fault <= least + 1 && !l.pieces.any((p) => p.wrong)));
+      }
+      return right..sort((a, b) => b.score.compareTo(a.score));
     }
 
     final own = fair(mixes.where((l) => l.traditional)), modern = fair(mixes.where((l) => !l.traditional));

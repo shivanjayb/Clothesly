@@ -265,7 +265,7 @@ def fits_together(top, bottom, dress, layers, shoes, occasion):
     reach = warm if 'warm' in under['_f'] or occasion == 'workout' else min(warm, 22 if len(layers) > 1 else 15)
     if dress: reach = min(warm, 17)
     # A coat for deep cold does more than the caps above allow for.
-    if layers and layers[-1]['warmth'] >= 20 and under['low'] < 16: reach = max(reach, min(warm, 30 if len(layers) > 1 else 24))
+    if layers and layers[-1]['warmth'] >= 20 and under['low'] < (16 if len(layers) > 1 else 12): reach = max(reach, min(warm, 30 if len(layers) > 1 else 24))
     # Summer cloth stays summer cloth, whatever goes over it.
     if under['low'] >= 21: reach = min(reach, 6)
     elif under['low'] >= 16: reach = min(reach, 11)
@@ -406,7 +406,8 @@ def modern(garments):
     used, dyed, chosen, names = collections.Counter(), collections.Counter(), {}, {'men': set(), 'women': set()}
     by = lambda kinds: [g for g in garments if g['type'] in kinds]
     tops, bottoms, dresses, layers, shoes, small = (by(k) for k in (TOPS, ['Pants'], ['Dress'], ['Outerwear'], ['Shoes'], ['Accessory']))
-    keys = {'men': [], 'women': []}
+
+    coats = {g['id'] for g in layers if g['warmth'] >= 20}
 
     for (air, want), occasion, who in itertools.product(BANDS, OCCASIONS.values(), ('men', 'women')):
         if occasion == 'home' and not -5 <= air <= 34: continue
@@ -416,10 +417,10 @@ def modern(garments):
         b = [g for g in b if g['low'] <= air < g['high']]
         l = [g for g in l if air < g['high']]
         outer = [g for g in l if g['low'] <= air]
-        coats = [g for g in outer if re.search('coat$|parka', g['name']) and g['formality'] >= 3]
+        over = [g for g in outer if re.search('coat$|parka', g['name']) and g['formality'] >= 3]
         stacks = [()] + [(g,) for g in outer]
         # A coat goes over a jacket that belongs to the look.
-        stacks += [(i, o) for i in l if re.search(TAILORED, i['name']) for o in coats if get_along(i, o)]
+        stacks += [(i, o) for i in l if re.search(TAILORED, i['name']) for o in over if get_along(i, o)]
         bodies = [(x, y, None) for x in t for y in b if get_along(x, y)] + [(None, None, x) for x in d]
 
         d_ids = {g['id'] for g in d}
@@ -427,14 +428,18 @@ def modern(garments):
         def covers(r):
             return r and r[0] <= air < r[1]
 
-        def near(key, all_keys):
+        def near(key):
+            if (key, who) in chosen: return True
             twice = 0
-            for k in all_keys:
-                same = len(key & k)
-                if same and same >= max(len(key), len(k)) - 1:
+            for (k, w), x in chosen.items():
+                # Only next to looks for the same air: a summer shirt isn't worn out by spring.
+                if w != who or not x['low'] <= air < x['high']: continue
+                a, b = key - coats, k - coats  # in deep cold everyone has the same coat on
+                same = len(a & b)
+                if same and same >= max(len(a), len(b)) - 1:
                     # Oxford shirt and chinos, Oxford shirt and jeans: two looks,
                     # but a third with the same shirt is one too many.
-                    if len(key) == len(k) == 2 and same == 1 and not d_ids & key: twice += 1
+                    if len(a) == len(b) == 2 and same == 1 and not d_ids & key: twice += 1
                     else: return True
                     if twice > (2 if len(have) + found_here > 4 else 5): return True
             return False
@@ -464,7 +469,7 @@ def modern(garments):
                         rain = 0 if any(g['rain'] == 0 for g in worn) or (y and short(y)) else 2 if any(g['rain'] == 2 for g in st) else 1
                         if dry < 2 and not rain and misses < 50 and air < 34: continue
                         key = frozenset(g['_f'].get('set') or g['id'] for g in worn if g is not f)  # a suit counts once
-                        if near(key, keys[who]): continue
+                        if near(key): continue
                         found = (x, y, z, st, f, r, rain, key)
                         break
                     if found: break
@@ -478,7 +483,6 @@ def modern(garments):
             named = [colors[g['id']] for g in worn if colors.get(g['id'])]
             if harmony(named) < .7: continue
             names[who].add(name)
-            keys[who].append(key)
             for g in (*worn, f): used[g['id']] += 1
             # The same look may suit other plans just as well.
             also = [o for o in OCCASIONS.values() if o == occasion or

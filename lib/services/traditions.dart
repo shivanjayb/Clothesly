@@ -111,7 +111,7 @@ final _all = [
   Tradition._('Oman', 'oman', const [], 'oman|omani'),
   Tradition._('Kuwait', 'kuwait', const [], 'kuwait|kuwaiti'),
   Tradition._('Qatar', 'qatar', const [], 'qatar|qatari'),
-  Tradition._('Jordan', 'jordan', const [], 'jordanian'),
+  Tradition._('Jordan', 'jordan', const [], 'jordan|jordanian'),
   Tradition._('Palestine', 'palestine|palestinian territory|palestinian territories|state of palestine', const [], 'palestine|palestinian'),
   Tradition._('Turkey', 'turkey|türkiye|turkiye', const [], 'turkey|turkish'),
   Tradition._('Egypt', 'egypt', const [], 'egypt|egyptian'),
