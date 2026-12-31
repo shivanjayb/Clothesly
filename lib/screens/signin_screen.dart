@@ -107,7 +107,7 @@ class _SignInScreenState extends State<SignInScreen> {
       if (mounted) await goToApp(context);
     } on AuthException catch (e) {
       if (!mounted) return;
-      setState(() => _formError = e.message);
+      setState(() => _formError = e is AuthRetryableFetchException ? "Couldn't sign in. Check your connection and try again." : e.message);
       HapticFeedback.heavyImpact();
     } catch (_) {
       if (mounted) setState(() => _formError = "Couldn't sign in. Check your connection and try again.");

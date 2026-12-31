@@ -99,7 +99,7 @@ class _ReminderCardState extends State<ReminderCard> with WidgetsBindingObserver
         InsetGroup(
           gutter: false,
           topGap: false,
-          footer: 'One notification a day at about this time. It opens Today.',
+          footer: 'One notification a day, at about ${_time.format(context)}. It opens Today.',
           children: [
             ListRow(
               title: 'Tell me when to get dressed',

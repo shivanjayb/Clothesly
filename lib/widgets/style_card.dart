@@ -90,7 +90,8 @@ class _Swatches extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: Space.xs),
-                      Text(c.name, style: AppText.caption()),
+                      // "Chocolate" is a little too long for a small phone, and must not break.
+                      FittedBox(fit: BoxFit.scaleDown, child: Text(c.name, style: AppText.caption(), softWrap: false)),
                     ],
                   ),
                 ),

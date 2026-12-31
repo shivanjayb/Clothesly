@@ -487,7 +487,10 @@ class AIService {
         for (final shoe in shoes.isEmpty ? const [null] : shoes) {
           final worn = [...body, ?layer, ?shoe];
           if (worn.isEmpty) continue;
-          final warmth = body.fold(0, (n, p) => n + p.warmth) + (layer == null || (need == 0 && handy) ? 0 : layer.warmth);
+          final under = body.fold(0, (n, p) => n + p.warmth);
+          // A rain jacket is there for the rain, so over a warm sweater it isn't one layer too many.
+          final shell = rainy && layer != null && layer.waterproof;
+          final warmth = under + (layer == null || (need == 0 && handy) ? 0 : shell ? min(layer.warmth, max(0, need - under)) : layer.warmth);
           final harmony = Harmony.of([...body, ?layer].map((p) => p.color), shoes: shoe?.color);
           var total = 0.0, weights = 0.0, wrong = 0.0;
           for (final p in worn) {
@@ -500,6 +503,8 @@ class AIService {
           // A layer for tonight, and nothing hot under one that comes off.
           if (cools && need == 0 && layer == null) wrong += 1;
           if (warms && body.isNotEmpty && body.first.warmth > 0) wrong += 0.5;
+          // The headline asks for a waterproof layer, so one they have is worn.
+          if (rainy && layer == null && layers.any((l) => l.waterproof && !l.wrong)) wrong += 1;
           final fault = (need - warmth).abs() + wrong;
           var score = total / weights + 1.2 * harmony.score - fault;
           if (guide.oneColor != null && harmony.tonal) score += 0.25;

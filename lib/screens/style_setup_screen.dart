@@ -55,6 +55,7 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
   late bool _byHand = !PhotoAnalysis.supported;
   _Part? _reading;
   final _problems = <_Part, String>{};
+  final _photographed = <_Part>{}; // now, rather than answered or read before
   bool _saving = false;
   String? _formError;
 
@@ -109,6 +110,7 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
         _body = read.shape;
         _measured = read.proportions;
       }
+      _photographed.add(part);
       HapticFeedback.mediumImpact();
     } on PhotoProblem catch (e) {
       _problems[part] = e.message;
@@ -307,7 +309,7 @@ class _StyleSetupScreenState extends State<StyleSetupScreen> {
           ],
           const SizedBox(height: Space.lg),
           AppButton(
-            label: found == null ? 'Add a photo' : 'Use another photo',
+            label: _photographed.contains(part) ? 'Use another photo' : 'Add a photo',
             icon: MediaQuery.textScalerOf(context).scale(10) > 14 ? null : CupertinoIcons.camera_fill,
             variant: ButtonVariant.tinted,
             loading: reading,

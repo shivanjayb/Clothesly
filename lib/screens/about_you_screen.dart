@@ -340,7 +340,7 @@ class _AboutYouScreenState extends State<AboutYouScreen> {
   /// Each page's question, and in one line why it is asked.
   static (String, String) _words(AboutStep step) => switch (step) {
         AboutStep.name => ('Nice to meet you', 'Your name is for saying hello. Your age nudges the style, and how early to add a layer.'),
-        AboutStep.gender => ('What’s your gender?', 'It decides which cuts to start from. You can change those in the last step.'),
+        AboutStep.gender => ('What’s your gender?', 'It decides which cuts to start from. You can change those in a later step.'),
         AboutStep.background => (
             'What’s your ethnicity?',
             'Used only to suggest traditional dress for weddings and festivals.',

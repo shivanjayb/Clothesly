@@ -466,6 +466,7 @@ class _PieceRow extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(width: Space.sm),
           IconCircleButton(icon: CupertinoIcons.xmark, semanticLabel: 'Remove ${name.isEmpty ? 'this piece' : name}', onPressed: onRemove),
         ],
       ),

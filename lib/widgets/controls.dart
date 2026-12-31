@@ -396,11 +396,11 @@ class _Alert<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final buttons = [
-      for (final a in actions)
+      for (final (i, a) in actions.indexed)
         AppButton(
           label: a.label,
           height: 48,
-          variant: a.destructive ? ButtonVariant.destructive : ButtonVariant.primary,
+          variant: a.destructive ? ButtonVariant.destructive : (i == 0 ? ButtonVariant.primary : ButtonVariant.tinted),
           onPressed: () => Navigator.pop(context, a.value),
         ),
       AppButton(

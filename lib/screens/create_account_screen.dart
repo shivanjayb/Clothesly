@@ -89,7 +89,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         setState(() => _awaitingConfirmation = true); // must confirm before signing in
       }
     } on AuthException catch (e) {
-      if (mounted) setState(() => _formError = e.message);
+      if (mounted) setState(() => _formError = e is AuthRetryableFetchException ? "Couldn't create your account. Check your connection and try again." : e.message);
       HapticFeedback.heavyImpact();
     } catch (_) {
       if (mounted) setState(() => _formError = "Couldn't create your account. Check your connection and try again.");
