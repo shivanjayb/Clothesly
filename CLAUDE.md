@@ -35,19 +35,19 @@ Only open source files the graph points you to.
 | `screens/about_you_screen.dart` | The questions after signing in, one to a page, all skippable; Profile opens single pages with `only:`. The two rows below are the last two of the eight |
 | `screens/style_setup_screen.dart` | Face photo, body photo, then the reading, every part of which can be changed |
 | `screens/your_model_screen.dart` | "Your model": figure, body shape, build, skin and hair with a live turning preview. Also from Profile and from the model on Today |
-| `screens/home_screen.dart` | "Today": weather and the outfit on the model, hours, headline, occasions, My clothes / Ideas (own clothes first, once they make an outfit), "Another outfit", save the look, its pieces on a `Rail`, "More looks to try", what to skip, why, next days |
+| `screens/home_screen.dart` | "Today": weather and the outfit on the model, hours, headline, occasions, My clothes / Ideas (own clothes first as soon as they make a whole outfit, `RecommendationResult.whole`, decided again on each load until the person picks), "Another outfit", save the look, its pieces on a `Rail`, "More looks to try", what to skip, why, next days. On a phone on its side the model stands beside the top row |
 | `screens/ideas_screen.dart` | "Looks to try": the outfit collection by occasion, weather and place, and a sheet to turn a look, save it or say "I own this". `LookPicture` shows any look: on the model, or piece by piece when the model can't wear all of it |
 | `screens/forecast_screen.dart` | Now, `HourLine`, daily range bars, what-to-wear tips |
-| `screens/wardrobe_screen.dart` | A wall for each type, saved looks, filter chips with Favorites, cards, sync line; the + (Scan with photos / Add one by hand); `showAddPieceSheet` |
-| `screens/scan_screen.dart` | Photograph many clothes, check each piece found, add them together. `openScan`, `scansWaiting`, `forgetScans` |
+| `screens/wardrobe_screen.dart` | A wall for each type, saved looks (also with an empty wardrobe), filter chips with Favorites, cards, sync line; the + (Scan with photos / Add one by hand); `showAddPieceSheet` |
+| `screens/scan_screen.dart` | Photograph many clothes, check each piece found, add them together. `openScan`, `scansWaiting` |
 | `screens/lost_photo.dart` | `bringBackPhoto`: Android may close the app while the camera is open; the next start goes back to what the photo was for |
 | `screens/rail_screen.dart` | Everything of one type on a `Rail` |
 | `screens/piece_screen.dart` | One piece to turn round, what goes with it, the one sheet to add or edit (`showPieceSheet`), and `Closet`: the clothes Wardrobe, a rail and a piece share (hearts, delete with rollback + Undo) |
 | `screens/looks_screen.dart` | Saved looks: open, turn, delete |
-| `screens/profile_screen.dart` | About you, colors and fits, your model, thermal slider, units, validated city + GPS location, morning reminder, privacy policy, sign in / out, delete account, or for a guest delete everything on this phone |
+| `screens/profile_screen.dart` | About you, colors and fits, your model, thermal slider, units, validated city + GPS location, morning reminder, privacy policy, licenses, sign in / out, delete account, or for a guest delete everything on this phone |
 | `services/database_service.dart`, `sync.dart`, `local_store.dart` | `DatabaseService`: clothes, favorites, `SavedLook`, answers, the model, batched seed. `Sync`: per account, the last copy from the server plus an ordered queue of changes. `LocalStore`: the documents and files under it |
 | `services/auth_service.dart`, `weather_service.dart`, `location_service.dart`, `reminder.dart` | `AuthService`; `WeatherService` (throws `WeatherException`, never fake data; offline it gives the last forecast with `savedAt`, which must be shown); `LocationService`; `Reminder` (native code of our own over `clothesly/reminder`, no package) |
-| `services/stylist.dart`, `outfit_catalog.dart` | `Stylist` (Ideas and Looks to try: picks from the collection, never from the wardrobe); `OutfitCatalog` (the collection) and `RecentLooks` (looks shown lately, on this phone only) |
+| `services/stylist.dart`, `outfit_catalog.dart` | `Stylist` (Ideas and Looks to try: picks from the collection, never from the wardrobe); `OutfitCatalog` (the collection) and `RecentLooks` (looks shown lately, on this phone only, cleared when someone leaves) |
 | `services/ai_service.dart` | My clothes: rule-based, the same all day until "Another outfit", honest reasoning. Names the one piece that would complete the most outfits, only when true |
 | `services/*_rules.dart`, `color_harmony.dart`, `traditions.dart`, `wear_tips.dart` | `style_rules` (palettes and fits), `about_rules` (what age, job, height and build change), `avoid_rules` (what to skip); dress of the background someone names, then of the region, then the country (`forFolkDays`: there wedding guests see a modern look first); one advice rule for Today and Forecast |
 | `services/style_profile.dart`, `body_model.dart`, `photo_analysis.dart` | `AboutYou`, `StyleProfile`; `BodyModel` (whom the 3D model looks like; every screen follows `BodyModel.current`), `Figure`, `Hair`, `Proportions` and `Bend`; `PhotoAnalysis` (face and body photos) |
@@ -63,10 +63,10 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 
 ## Offline and sync
 - Read and write clothes, looks and the profile only through `DatabaseService`. A read gives the phone's copy at once (`fresh: true` waits for the account). A write shows at once, is stored on the phone, then sent in order when online.
-- Ids are made on the phone, so a repeated insert can't duplicate. Per field the latest edit wins; deleting wins over editing.
+- Ids are made on the phone, so a repeated insert can't duplicate. Per field the latest edit wins; deleting wins over editing. Each setting of the 3D model (`profiles.model`) counts as its own field: save through `DatabaseService.saveModel` or `saveStyle`, which tell `Sync` what changed.
 - A change the account refuses never blocks the queue or disappears: `SyncLine` shows it with Try again and Discard.
 - Guests keep a full wardrobe, looks and answers on the phone, and these move into the account on sign-in. Ask for sign-in only where an account is needed.
-- Signing out warns about unsent changes, then clears that account from the phone. Nothing of one account may be shown to another.
+- Signing out warns about unsent changes and an unfinished scan, then clears that account from the phone. Anything new kept on the phone outside `Sync` must be cleared in `AuthService._forgetTraces` (sign out, account deletion, "Delete everything on this phone"); `test/leaving_test.dart` lists what is. Nothing of one account may be shown to another.
 - A saved forecast always says when it is from.
 - The app must run on a database without the newest migration. For `model` and `edited_at`, `sync.dart` says how.
 - Tests start with an empty phone in memory (`test/flutter_test_config.dart`); `test/fake_account.dart` is the account's side, with the rules of the migrations.
@@ -78,6 +78,7 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 - On the iPhone simulator Vision's face points are noise and it reads no bodies. `PhotoPoints` looks twice and refuses a face when the looks differ. CI checks the real points by running `PhotoPoints.swift` on a Mac (`.github/scripts/photos`).
 - ML Kit sends Google its own usage statistics, never the photo. Say so in the store privacy forms.
 - Trying clothes on your own photo is switched off: `kTryOnActive` stays false until the privacy policy says where such a photo goes.
+- What to suggest: `wears` in their style, else their gender, else the figure they picked for their model (`AboutYou.wears`). A `wears` that only followed the old gender or figure follows the new one.
 - Readings are estimates: always let the person change them, and say only what suits.
 - `image_picker` opens the system camera, so Android needs no camera permission. iOS has its usage strings.
 
@@ -92,8 +93,10 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 - `GarmentFinder` decides everything in Dart; `GarmentModels.kt` (channel `clothesly/garments`) only runs the four models in `android/app/src/main/assets/garments`. Android only: on iPhone and web `supported` is false, and people say what each photo shows.
 - `tool/garments/build.py` builds the models. The words in `garmentKinds` are built into `kind.tflite` in their order, so rebuild it after changing `looksLike` or adding, removing or moving a line. `tool/garments/SOURCES.md` has the sources, licenses and accuracy; measure again after changing a rule.
 - `.tflite` files must stay uncompressed (`noCompress`).
+- `GarmentModels.kt` keeps at most two models loaded (all four take about 190 MB) and closes them 20 seconds after the last photo and when the screen is destroyed.
+- `assets/licences/garments.txt` holds the notices of the models and of LiteRT's own parts, shown under Profile, Licenses, with the font's. A new bundled model, font or native library with a license needs its text there or in `main.dart`.
 - Under 0.8 sureness the app asks the person to check. Never hide that, and never call it AI.
-- Photos are read on the phone. Only the picture of a piece someone adds is saved; when a piece is added by hand (always, on iPhone), that picture is the whole photo, made smaller. Scans waiting on the phone go on sign-out and account deletion.
+- Photos are read on the phone. Only the picture of a piece someone adds is saved; when a piece is added by hand (always, on iPhone), that picture is the whole photo, made smaller. Scans waiting on the phone go on sign-out, account deletion and a guest's Delete everything on this phone.
 
 ## The outfit collection
 - Everything Ideas and Looks to try suggest comes from `tool/catalog` (its README says how to change it). Never edit `assets/catalog.json` or the rows in a migration by hand.
@@ -105,7 +108,7 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 - Our own models, made in Blender from `tool/showroom` (`pip install bpy pillow scipy scikit-image`). `garments.py` cuts, sews and hangs each piece and renders 24 steps of a turn in light grey; `worn.py --figure woman|man|neutral` a model (MakeHuman, CC0), its hair and each layer on it; `room.py` the wall and floor. Render with `--out` outside the project; full renders are slow, so try `--only 0 --scale .3` first.
 - `python pack.py CLOTHES MODEL ../../assets/showroom` packs those two folders of renders: a `.bin` of WebP pictures per kind (worn: `on_` neutral, `w_` woman, `m_` man) and `showroom.json`, which says where each picture is and goes. It writes that list anew, leaving out any kind without all 24 steps, so keep every render.
 - A step has `cloth` (dyed by the app in the piece's color), `hard` (hanger, buttons, zips: keeps its color) and `shadow` (hanging pieces and the model). A body's `cloth` is its skin and its `hard` the plain base layer.
-- A new kind needs an entry in `PIECES`, a value in `GarmentModel` and words in `GarmentModel.of`; to be worn, also `WORN` and `DressedModel`, rendered for all three figures. A skirt is only modeled worn. `of` returns null when no model is like the piece, and its picture hangs on a white card instead. Never show a model of something else.
+- A new kind needs an entry in `PIECES`, a value in `GarmentModel` and words in `GarmentModel.of`; to be worn, also `WORN` and `DressedModel`, rendered for all three figures. A jacket that ends at the hips also needs its hem in `HEMS` (`pack.py`) and its closed part in `DressedModel._closed`, or the top under it sticks out. A skirt is only modeled worn. `of` returns null when no model is like the piece, and its picture hangs on a white card instead. Never show a model of something else.
 - `outlines` in `showroom.json` says how wide and deep each figure is at every height. `Bend` makes one curve from it for the body and all its clothes, so never bend a layer by itself.
 - Bent pictures are drawn with `drawVertices`, where Impeller ignores a paint's color filter: dye through the vertex colors, and check drawing changes with `flutter test --enable-impeller` too.
 - The model shows what a piece is and its color, not the exact fit.
@@ -114,14 +117,15 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 - App ID `io.github.shivanjayb.clothesly` on both, permanent once released. Store signing comes from `android/key.properties`, which is never committed; without it the test key signs.
 - The app asks for the approximate location only. Precise location is in the debug manifest, for the emulator's GPS; don't add it to the main one, or Google Play wants a declaration.
 - On Android nothing is backed up or moved to a new phone, and only https works. `test/android_test.dart` keeps it so.
-- The reminder uses an inexact alarm, never an exact-alarm permission, and its text never mentions the weather, because nothing was fetched.
+- The reminder uses an inexact alarm, never an exact-alarm permission, and its text never mentions the weather, because nothing was fetched. Signing out, deleting the account or deleting everything on the phone turns it off.
 - New data collected or a new service called: update `docs/privacy.html`, `ios/Runner/PrivacyInfo.xcprivacy` and `store/play/data-safety.md` in the same change.
 - Accounts are deleted by `AuthService.deleteAccount`: photos first, then `delete_my_account()` in the database, which refuses while photos are left.
 - One Flutter codebase, native build for each. Flutter 3.50 or newer; Android minSdk 24; iOS 15. Plugins come through Swift Package Manager, so there is no Podfile.
 - `.github/workflows/apps.yml` builds both on every pull request, opens the app on an emulator and a simulator (`integration_test/app_test.dart`, sample data in `sample_backend.dart`) and uploads the APK and screenshots. `.github/scripts/check_android.py BUNDLE APK` checks 16 KB pages, the target SDK and the permissions.
 - Never run `flutter test`, `analyze` or `pub get` in the project while Gradle builds it: they rewrite `GeneratedPluginRegistrant.java` and the build fails.
 - Release builds must stay unshrunk (`isMinifyEnabled = false`): R8 removes constructors ML Kit finds by name, and the emulator test is a debug build, so it would not notice.
-- The device test also runs the native photo reading on library photos: a face, a body and, on Android, a pair of jeans (for iOS the face and body check runs on a Mac).
+- The device test also runs the native photo reading on two library photos and, on Android, every clothes model and two clothes photos. For iOS the face and body check runs on a Mac.
+- Native code called from Dart catches `Throwable`, not `Exception`: too little memory is an Error, and Flutter lets that close the app. `android/app/src/test` runs on a pretend phone: `./gradlew :app:testDebugUnitTest`.
 - System bars: use `AppTheme.systemBars`, never `SystemUiOverlayStyle.dark` (it paints Android's navigation bar black).
 - The app is always light, also on a phone in dark mode. Launch screens, `@color/canvas`, `web/` and `docs/style.css` match `AppColors.canvas`. `tool/icon.js` draws every icon; change it there and re-run.
 - A new permission needs its line in both `AndroidManifest.xml` and `Info.plist` (iOS refuses without a usage string), and in the list in `check_android.py`.

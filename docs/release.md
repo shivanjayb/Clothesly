@@ -67,7 +67,7 @@ ANDROID_HOME=~/Android/Sdk python3 .github/scripts/check_android.py build/app/ou
 ```
 The last line checks what Google Play checks: 16 KB memory pages, Android 16 (API 36) and the permissions. Raise the build number every time. Without `key.properties` the test key signs the bundle, and Google Play refuses it.
 
-Expect a download of roughly 80 MB on a phone, about twice what it was before the app could find clothes in photos (31 MB) and dress three models (18 MB). Google Play allows 200 MB; **App size** in Play Console has the exact number. Warn testers who pay for mobile data.
+Expect a download of 80 to 84 MB from Google Play, depending on the phone, about twice what it was before the app could find clothes in photos (31 MB) and dress three models (18 MB). Google Play allows 200 MB; **App size** in Play Console has the exact number. Warn testers who pay for mobile data. The APK holds all three kinds of phone and is about 196 MB, so share the Play link rather than the APK.
 
 ### 4. Fill in Play Console
 1. **Create app**: `Clothesly: weather outfits`, English (United States), App, Free.
