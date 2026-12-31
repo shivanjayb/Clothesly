@@ -283,31 +283,13 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
           (_, i) => Reveal(
             key: ValueKey('$_filter${visible[i]['id']}'),
             order: i.clamp(0, 4),
-            child: _PieceCard(closet: _closet, item: visible[i]),
+            child: RepaintBoundary(child: _PieceCard(closet: _closet, item: visible[i])),
           ),
         ),
     ];
   }
 
-  Widget _cards(int count, Widget Function(BuildContext, int) card) => SliverLayoutBuilder(
-        builder: (context, box) {
-          final across = cardsAcross(context, box.crossAxisExtent);
-          final width = (box.crossAxisExtent - 2 * Space.gutter - (across - 1) * Space.md) / across;
-          return SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            sliver: SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: across,
-                mainAxisSpacing: Space.md,
-                crossAxisSpacing: Space.md,
-                mainAxisExtent: pieceCardHeight(context, width),
-              ),
-              itemCount: count,
-              itemBuilder: card,
-            ),
-          );
-        },
-      );
+  Widget _cards(int count, Widget Function(BuildContext, int) card) => PictureCards(count, card, words: 40, ratio: 1.08);
 }
 
 class _PieceCard extends StatelessWidget {
@@ -476,7 +458,7 @@ class _WallsState extends State<_Walls> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const IgnorePointer(child: _LiveDot()),
+                    IgnorePointer(child: WhileSeen.child(const _LiveDot())),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
                       child: HintPill(

@@ -14,6 +14,17 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// someone signed in who has clothes, a saved look and answers.
 bool online = true;
 
+/// Clothes in the account besides the six named ones.
+int moreClothes = 0;
+bool photosOfClothes = false;
+
+const _colours = ['Navy', 'White', 'Olive', 'Burgundy', 'Black', 'Khaki', 'Gray', 'Cream'];
+const _kinds = [
+  ('Tee', 'T-shirt - Casual'), ('Polo', 'T-shirt - Casual'), ('Shirt', 'Top - Formal'), ('Hoodie', 'Hoodie - Casual'),
+  ('Sweater', 'Hoodie - Casual'), ('Denim Jacket', 'Outerwear - Casual'), ('Coat', 'Outerwear - Formal'), ('Jeans', 'Pants - Casual'),
+  ('Shorts', 'Pants - Casual'), ('Dress', 'Dress - Casual'), ('Sneakers', 'Shoes - Casual'), ('Cap', 'Accessory'), //
+];
+
 Future<http.Response> sampleInternet(http.Request request) async {
   if (!online) throw http.ClientException('offline');
   http.Response json(Object body) => http.Response(jsonEncode(body), 200, request: request, headers: {'content-type': 'application/json'});
@@ -53,6 +64,11 @@ Future<http.Response> sampleInternet(http.Request request) async {
           ('Khaki Chinos', 'Pants - Casual'), ('White Sneakers', 'Shoes - Casual'), ('Yellow Umbrella', 'Accessory'), //
         ].indexed)
           {'id': 's$i', 'user_id': 'me', 'name': name, 'category': category, 'image_url': null, 'weather_tags': ['any'], 'favorite': i == 0},
+        for (var i = 0; i < moreClothes; i++)
+          {
+            'id': 'm$i', 'user_id': 'me', 'image_url': photosOfClothes ? 'https://photos.test/$i.jpg' : null, 'weather_tags': ['any'], 'favorite': i % 9 == 0, //
+            'name': '${_colours[i % 8]} ${_kinds[i % 12].$1} $i', 'category': _kinds[i % 12].$2,
+          },
       ],
     'saved_looks' => [
         {

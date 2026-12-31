@@ -492,7 +492,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final low = media.size.height - media.padding.vertical - 2 * Space.md;
     final model = wide ? max(150.0, low) : (room * 0.74).clamp(300.0, 520.0);
     // On a short screen the wall has room for the weather, and the pieces go under it.
-    final short = wide || model + Space.lg < media.textScaler.scale(214) + max(3, items.length) * (media.size.width < 360 ? 60 : 48);
+    final short = wide || model + Space.lg < media.textScaler.scale(214) + max(3, items.length) * (media.size.width < 360 ? 60 : 44);
     final conditions = weather == null ? null : _Conditions(weather: weather, hour: _hour, celsius: _celsius, wide: wide);
     final pieces = _WearList(items: items, loading: _loadingRecommend, onTap: _showPiece);
     Widget words({required bool above, required bool below}) => Column(
@@ -643,12 +643,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xxxl + Space.sm, Space.gutter, Space.lg),
           child: Heading('Piece by piece', eyebrow: '${items.length} pieces', centered: true, style: AppText.title2()),
         ),
-        Rail(
+        WhileSeen((_, seen) => Rail(
           lineKey: '${_TodayMemory.occasion}/${_TodayMemory.shuffle}/${items.map((e) => e['id']).join()}',
           count: items.length,
           height: piece * 1.28,
           pieceWidth: piece,
-          wind: _weather?.windKmh ?? 6,
+          wind: seen ? _weather?.windKmh ?? 6 : 0,
           show: _show,
           onFocus: (i) => setState(() => _front = _show = i),
           builder: (_, i, turn, focused, bringForward) => Semantics(
@@ -663,7 +663,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               child: GarmentView(item: items[i], turn: turn),
             ),
           ),
-        ),
+        )),
         const SizedBox(height: Space.lg),
         PageDots(count: items.length, index: front),
         const SizedBox(height: Space.lg),
@@ -824,7 +824,7 @@ class _WearList extends StatelessWidget {
                 onTap: () => onTap(i),
                 semanticLabel: '${item['name']}. See why it was picked',
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
+                  constraints: const BoxConstraints(minHeight: 44), // taller rows would push the list off an ordinary phone
                   child: Row(
                     children: [
                       Container(

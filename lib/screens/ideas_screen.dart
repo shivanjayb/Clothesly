@@ -22,7 +22,7 @@ import '../widgets/motion.dart';
 import '../widgets/rail.dart';
 import '../widgets/showroom.dart';
 import '../widgets/ui.dart';
-import 'piece_screen.dart' show BackOnTop, cardsAcross;
+import 'piece_screen.dart' show BackOnTop, PictureCards;
 
 typedef _Pieces = List<Map<String, dynamic>>;
 
@@ -264,25 +264,7 @@ class _IdeasScreenState extends State<IdeasScreen> {
         child: Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: SurfaceCard(child: child)),
       );
 
-  Widget _grid(int count, Widget Function(BuildContext, int) card) => SliverLayoutBuilder(
-        builder: (context, box) {
-          final across = cardsAcross(context, box.crossAxisExtent);
-          final width = (box.crossAxisExtent - 2 * Space.gutter - (across - 1) * Space.md) / across;
-          return SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            sliver: SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: across,
-                mainAxisSpacing: Space.md,
-                crossAxisSpacing: Space.md,
-                mainAxisExtent: width * (across == 1 ? 0.9 : 1.3) + MediaQuery.textScalerOf(context).scale(62) + Space.xxl,
-              ),
-              itemCount: count,
-              itemBuilder: card,
-            ),
-          );
-        },
-      );
+  Widget _grid(int count, Widget Function(BuildContext, int) card) => PictureCards(count, card, words: 62, ratio: 1.3, alone: 0.9);
 }
 
 /// What was kept from this page, so a look opened again still says so. By name,

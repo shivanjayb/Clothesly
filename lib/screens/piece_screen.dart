@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SliverConstraints, SliverGridLayout;
 import 'package:flutter/services.dart';
 
 import '../services/catalog.dart';
@@ -354,10 +355,52 @@ class _BackButton extends StatelessWidget {
       );
 }
 
-/// How many picture cards go side by side. With large text a card needs the whole
-/// width, or its name is cut off.
-int cardsAcross(BuildContext context, double width) =>
-    MediaQuery.textScalerOf(context).scale(10) > 14 ? 1 : (width / 220).floor().clamp(2, 3);
+/// Picture cards side by side, down the page. With large text a card gets the
+/// whole width, or its name is cut off. A card is [ratio] times as high as it is
+/// wide, or [alone] times when it has the row for itself, and [words] more.
+class PictureCards extends StatelessWidget {
+  final int count;
+  final Widget Function(BuildContext, int) card;
+  final double words, ratio;
+  final double? alone;
+  const PictureCards(this.count, this.card, {super.key, required this.words, required this.ratio, this.alone});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = MediaQuery.textScalerOf(context);
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
+      sliver: SliverGrid.builder(
+        gridDelegate: _CardGrid(one: text.scale(10) > 14, words: text.scale(words) + Space.xxl, ratio: ratio, alone: alone ?? ratio),
+        itemCount: count,
+        itemBuilder: card,
+      ),
+    );
+  }
+}
+
+/// Knows the width by itself. A builder around the grid would build every card
+/// on the screen again with each step of a scroll.
+class _CardGrid extends SliverGridDelegate {
+  final bool one;
+  final double words, ratio, alone;
+  const _CardGrid({required this.one, required this.words, required this.ratio, required this.alone});
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints box) {
+    final across = one ? 1 : ((box.crossAxisExtent + 2 * Space.gutter) / 220).floor().clamp(2, 3);
+    final width = (box.crossAxisExtent - (across - 1) * Space.md) / across;
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: across,
+      mainAxisSpacing: Space.md,
+      crossAxisSpacing: Space.md,
+      mainAxisExtent: width * (across == 1 ? alone : ratio) + words,
+    ).getLayout(box);
+  }
+
+  @override
+  bool shouldRelayout(_CardGrid old) => old.one != one || old.words != words || old.ratio != ratio || old.alone != alone;
+}
 
 /// Height of a picture card [width] wide, with room for its words.
 double pieceCardHeight(BuildContext context, double width) =>
