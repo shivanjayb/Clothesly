@@ -16,7 +16,7 @@ Copy each answer as it is. The names in bold are the ones in Play Console.
 
 `whats-new.txt` goes into **Release notes** when you make a release.
 
-The pictures come from the real app on sample data: `node tool/store/pictures.mjs` makes them again after a change to the app. The descriptions for people who can't see them:
+The pictures come from the real app on sample data. Before a release, run `node tool/store/pictures.mjs` to make them again and look at each one: a screenshot has to show the app as it is. The descriptions for people who can't see them:
 
 | Picture | Alt text |
 |---|---|
@@ -42,7 +42,7 @@ The pictures come from the real app on sample data: `node tool/store/pictures.mj
 **App access**: choose *All or some functionality is restricted*, then add one set of instructions:
 
 > Name: Test account. Username and password: a test account you made in the app for this, with a few clothes in it.
-> Any other instructions: "The app opens on a sign-in page. 'Browse as a guest' opens it without an account. The test account shows saved clothes and looks. Location is optional: refuse it and type a city in Profile."
+> Any other instructions: "The app opens on a sign-in page. 'Browse as a guest' opens it without an account: everything works, and clothes and looks are kept on the phone. The test account shows a wardrobe and looks that are saved online. Location is optional: refuse it and type a city in Profile. To scan clothes: Wardrobe, +, Scan with photos."
 
 **Ads**: No, my app does not contain ads.
 
@@ -55,7 +55,7 @@ The pictures come from the real app on sample data: `node tool/store/pictures.mj
 | Bad language | No |
 | Drugs, alcohol or tobacco | No |
 | Gambling, simulated or real | No |
-| Can people talk to each other or share what they make inside the app? | No: a wardrobe can be seen only by its owner |
+| Can people talk to each other or share what they make inside the app? | No: only its owner can see a wardrobe |
 | Does the app share someone's current location with other users? | No |
 | Can people buy digital goods? | No |
 | Is it a web browser, a search engine, a news or an education app? | No |
@@ -66,7 +66,7 @@ It should come out as Everyone, PEGI 3 or the same in other countries.
 
 **Data safety**: `data-safety.md`.
 
-**Health apps**: *My app does not have any health features*. Height, weight and body shape only change cuts and layers, and the app gives no health advice.
+**Health apps**: *My app does not have any health features*. Height, weight and body shape only change cuts, layers and the 3D model, and the app gives no health advice.
 
 **News**, **Financial features**, **Government apps**: No to each.
 
