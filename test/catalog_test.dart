@@ -119,6 +119,14 @@ void main() {
       }
     });
 
+    test('sunglasses and a mask are no clothes hanger, and a wrapped cloth is no skirt', () {
+      expect(GarmentShape.of('Sunglasses', 'Accessory'), GarmentShape.glasses);
+      expect(GarmentShape.of('N95 mask', 'Accessory'), GarmentShape.mask);
+      for (final name in ['white silk veshti', 'kasavu mundu', 'Punjabi tehmat', 'paso longyi', 'macawiis', 'tupenu', 'ie faitaga', 'sarong']) {
+        expect(GarmentShape.of(name, 'Traditional'), GarmentShape.wrap, reason: name);
+      }
+    });
+
     test('a piece whose name gives no color is drawn in its usual one', () {
       expect(garmentColor('foustanella', 'Traditional').computeLuminance(), greaterThan(0.7));
       expect(garmentColor('embroidered abaya', 'Traditional').computeLuminance(), lessThan(0.05));
