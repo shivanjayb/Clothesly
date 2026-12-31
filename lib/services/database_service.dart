@@ -293,10 +293,13 @@ class DatabaseService {
     bool wait = true,
   }) async {
     final me = await Sync.current();
+    // Undo brings a photo back that another phone may have deleted from the account meanwhile.
+    final again = OwnPhotos.isOwn(imageUrl) && await OwnPhotos.onPhone(imageUrl!) != null;
     await _withPhoto(
       me,
       photo,
       (path) => [
+        if (path == null && again) Sync.addPhoto(imageUrl),
         Sync.add('clothes', [
           {
             ..._new(me),

@@ -342,6 +342,87 @@ void main() {
     });
   });
 
+  group('the photo of a deleted piece', () {
+    Future<Map<String, dynamic>> deleted() async {
+      await signedIn();
+      await add('Coat', photo: jpg);
+      final coat = await piece('Coat');
+      await db.deleteCloth(coat['id'] as String);
+      return coat;
+    }
+
+    test('still goes when the phone was full as Undo ended', () async {
+      final coat = await deleted();
+      final full = _Full(disk.memory!);
+      disk.memory = full;
+      await expectLater(OwnPhotos.delete(coat['image_url'] as String), throwsA(anything));
+      Sync.restart();
+      await Sync.current(); // full, also when the app opens again
+      full.full = false;
+      await add('Hat');
+      Sync.restart();
+      await Sync.tryAgain();
+      expect(server.photos, isEmpty);
+    });
+
+    test('comes back with Undo, also when another phone deleted it from the account', () async {
+      final coat = await deleted();
+      server.photos.clear();
+      await db.addCloth(name: 'Coat', category: 'Top - Casual', imageUrl: coat['image_url'] as String);
+      await Sync.tryAgain();
+      expect(server.photos.keys, [coat['image_url']]);
+    });
+  });
+
+  group('closed between keeping a photo and its piece:', () {
+    for (final guest in [true, false]) {
+      test('the photo goes the next time, ${guest ? 'of a guest' : 'signed in'}', () async {
+        if (!guest) await signedIn();
+        await add('Coat', photo: jpg);
+        await pumpEventQueue();
+        final kept = (await piece('Coat'))['image_url'] as String, me = kept.split('/').first;
+        await LocalStore.writeBytes('photos/$me/left.jpg', jpg);
+        Sync.restart();
+        await Sync.current();
+        expect(disk.memory!.keys.where((k) => k.startsWith('photos/')), ['photos/$kept']);
+        // With the list of pieces damaged, nobody knows whose photo it is.
+        await LocalStore.writeBytes('photos/$me/other.jpg', jpg);
+        disk.memory!['account/$me.json'] = Uint8List(3);
+        Sync.restart();
+        await Sync.current();
+        expect(await OwnPhotos.isHere('$me/other.jpg'), isTrue);
+      });
+    }
+
+    test('on a real disk', () async {
+      final folder = realPhone();
+      await add('Coat', photo: jpg);
+      File('${folder.path}/store/photos/guest/left.jpg').writeAsBytesSync(jpg);
+      File('${folder.path}/store/photos/guest/half.jpg.part').writeAsBytesSync([1]);
+      Sync.restart();
+      final kept = (await piece('Coat'))['image_url'] as String;
+      expect([for (final f in Directory('${folder.path}/store/photos/guest').listSync()) f.uri.pathSegments.last], [kept.split('/').last]);
+    });
+  });
+
+  test('closed while signing out: nothing old is sent again at the next sign-in', () async {
+    await signedIn();
+    server.online = false;
+    await add('Coat');
+    final old = disk.memory!['account/$ann.json']!;
+    server.online = true;
+    await Sync.tryAgain();
+    disk.memory!['account/$ann-copy.json'] = old; // the copy can be one step behind
+    server.clothes.clear(); // deleted on another phone
+    final phone = disk.memory = _Closing(disk.memory!, 2);
+    await AuthService().signOut().onError((_, _) {});
+    Sync.restart();
+    disk.memory = {...phone};
+    await signedIn();
+    await Sync.tryAgain();
+    expect(server.clothes, isEmpty);
+  });
+
   test('the forecast of where one person was is not for the next', () async {
     await FakeAccount.signIn();
     await Sync.current();
@@ -429,4 +510,22 @@ class _Full extends MapBase<String, Uint8List> {
   Iterable<String> get keys => files.keys;
   @override
   Uint8List? remove(Object? key) => files.remove(key);
+}
+
+/// A phone on which the app is closed after [left] deletions.
+class _Closing extends MapBase<String, Uint8List> {
+  final Map<String, Uint8List> all;
+  int left;
+  _Closing(this.all, this.left);
+
+  @override
+  Iterable<String> get keys => [...all.keys];
+  @override
+  Uint8List? operator [](Object? key) => all[key];
+  @override
+  void operator []=(String key, Uint8List value) => left > 0 ? all[key] = value : throw StateError('closed');
+  @override
+  Uint8List? remove(Object? key) => left-- > 0 ? all.remove(key) : throw StateError('closed');
+  @override
+  void clear() => throw UnsupportedError('');
 }

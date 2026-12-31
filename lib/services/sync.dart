@@ -183,6 +183,7 @@ class Sync {
       return _storing = _changeHere(ops).whenComplete(() => _storing = null);
     }
 
+    final bin = _binOf(ops);
     _queue.addAll(ops);
     _unsaved.addAll(ops);
     ops.forEach(_keepBin);
@@ -191,6 +192,7 @@ class Sync {
       await _save();
     } catch (_) {
       _queue.removeWhere((c) => ops.any((op) => identical(op, c)));
+      _bin.addAll(bin);
       _changed();
       rethrow;
     } finally {
@@ -212,6 +214,7 @@ class Sync {
 
   Future<void> _changeHere(List<Json> ops) async {
     final before = {for (final MapEntry(:key, :value) in _base.entries) key: [for (final r in value) {...r}]};
+    final bin = _binOf(ops);
     for (final op in ops) {
       if (tables.contains(op['in'])) _apply(_base[op['in']] ??= [if (op['in'] == 'profiles') {'id': id}], op['in'] as String, op);
       _keepBin(op);
@@ -223,6 +226,7 @@ class Sync {
       _base
         ..clear()
         ..addAll(before);
+      _bin.addAll(bin);
       _changed();
       rethrow;
     }
@@ -285,13 +289,17 @@ class Sync {
     if (op['bin'] case final String path) _bin.add(path);
   }
 
+  /// The photos [ops] take out of the bin, to put back when they couldn't be stored.
+  List<String> _binOf(List<Json> ops) => [for (final op in ops) if (op['do'] == 'unphoto' && _bin.contains(op['id'])) op['id'] as String];
+
   // ─── On the phone ──────────────────────────────────────────────────────────
 
   String get _name => 'account/$id';
 
   Future<void> _open() async {
     // The copy is for the day the first file is damaged: a guest has no other.
-    if (!_take(await LocalStore.read(_name))) _take(await LocalStore.read('$_name-copy'));
+    final whole = _take(await LocalStore.read(_name)) || !await LocalStore.has(_name) && !await LocalStore.has('$_name-copy');
+    if (!whole) _take(await LocalStore.read('$_name-copy'));
     final last = await LocalStore.read('account/last');
     if (_isGuest) {
       _lost = last != null;
@@ -307,9 +315,13 @@ class Sync {
     }
     if (_bin.isNotEmpty) {
       final used = {for (final r in rows('clothes')) r['image_url']};
-      final gone = _bin.where((p) => !used.contains(p)).toList();
-      _bin.clear();
-      if (gone.isNotEmpty) await change([for (final p in gone) removePhoto(p)], wait: false).catchError((_) {});
+      _bin.removeWhere(used.contains);
+      await change([for (final p in _bin) removePhoto(p)], wait: false).catchError((_) {});
+    }
+    // Not when the file was damaged: a photo may be all that is left of a piece.
+    if (whole) {
+      final used = {..._photosShown(), ..._bin, for (final r in _base['clothes'] ?? const <Json>[]) '${r['image_url']}', for (final c in _queue) ..._photosOf(c)};
+      await OwnPhotos.forgetOthers(id, used).catchError((_) {});
     }
     _isOpen = true;
     _tell();
@@ -387,8 +399,9 @@ class Sync {
   static Future<void> forget(String id) async {
     if (_now?.id == id) _now!._close();
     if (id != guest) await LocalStore.delete('account/last');
-    await LocalStore.delete('account/$id');
+    // The copy first: left alone, it would have changes sent again that were sent long ago.
     await LocalStore.delete('account/$id-copy');
+    await LocalStore.delete('account/$id');
     await OwnPhotos.forgetFolder(id);
     if (_now case final me? when me._isGuest && id != guest) {
       // It may have looked before that was gone, and nobody's session just ended by itself.

@@ -129,6 +129,14 @@ class OwnPhotos {
     }
   }
 
+  /// Deletes [userId]'s photos on this phone that aren't in [used]. The app can
+  /// be closed after a photo was kept and before its piece was.
+  static Future<void> forgetOthers(String userId, Set<String> used) async {
+    for (final name in await LocalStore.filesIn('photos/$userId')) {
+      if (!used.contains('$userId/$name')) await forgetFile('$userId/$name');
+    }
+  }
+
   /// Clears [userId]'s photos from this phone, or everybody's.
   static Future<void> forgetFolder([String? userId]) async {
     await LocalStore.deleteFolder(userId == null ? 'photos' : 'photos/$userId');

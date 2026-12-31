@@ -26,6 +26,10 @@ Future<void> writeBytes(String name, Uint8List bytes) => writeText(name, base64E
 
 Future<void> deleteBytes(String name) => deleteText(name);
 
+Future<List<String>> filesIn(String folder) async => [
+      for (final key in (await _prefs).getKeys()) if (key.startsWith('store/$folder/')) key.substring('store/$folder/'.length),
+    ];
+
 Future<void> deleteFolder(String folder) async {
   final prefs = await _prefs;
   for (final key in prefs.getKeys().where((k) => k.startsWith('store/$folder/')).toList()) {

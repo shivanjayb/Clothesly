@@ -38,6 +38,11 @@ class LocalStore {
 
   static Future<void> deleteBytes(String name) => disk.deleteBytes(name);
 
+  static Future<List<String>> filesIn(String folder) => disk.filesIn(folder);
+
+  /// Whether [name] was ever written, also when it can't be read any more.
+  static Future<bool> has(String name) => disk.hasBytes('$name.json');
+
   /// Deletes everything kept under [folder].
   static Future<void> deleteFolder(String folder) => disk.deleteFolder(folder);
 }

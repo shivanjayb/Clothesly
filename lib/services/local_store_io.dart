@@ -70,6 +70,15 @@ Future<void> deleteBytes(String name) async {
   });
 }
 
+/// The names of the files in [folder] itself, without its path.
+Future<List<String>> filesIn(String folder) async {
+  if (_memory case final memory?) {
+    return [for (final name in memory.keys) if (name.startsWith('$folder/')) name.substring(folder.length + 1)];
+  }
+  final all = Directory(await _path(folder));
+  return [if (await all.exists()) await for (final f in all.list()) if (f is File) f.uri.pathSegments.last];
+}
+
 Future<void> deleteFolder(String folder) async {
   if (_memory case final memory?) return memory.removeWhere((name, _) => name.startsWith('$folder/'));
   // What is still being written into it has to be there to be deleted.
