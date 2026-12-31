@@ -356,7 +356,7 @@ class _ModelPainter extends CustomPainter {
           ..colorFilter = dye == null || !flat ? null : _filter(dye)
           ..color = Color.fromRGBO(0, 0, 0, layer == 'shadow' ? 0.34 : 1);
         canvas.save();
-        if (part.under case final over?) {
+        if (part.under case final over? when layer != 'shadow') {
           canvas.clipRect(
             Rect.fromLTRB(0, frame.top + over.from * frame.height, size.width, frame.top + over.to * frame.height),
             clipOp: ui.ClipOp.difference,

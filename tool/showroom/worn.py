@@ -604,7 +604,7 @@ def other_shoes(kind):
         low = np.min(np.where((foot.z > .004) & (foot.z < .030), foot.d, 9), 2, keepdims=True)
         bed = pair(cut(np.maximum(low - .005, np.maximum(foot.z - .010, .001 - foot.z)), 'bed'), material('bed', (.30, .21, .15), rough=.6, sheen=0))
         def band(at_, half, lean):
-            return pair(cut(foot.d - .0025, 'band', lambda v: np.maximum(np.abs(v[:, 1] - lean * (v[:, 2] - .03) - (foot.toe + at_ * foot.long)) - half, .004 - v[:, 2])), leather, .003)
+            return pair(cut(foot.d - .0025, 'band', lambda v: np.maximum.reduce([np.abs(v[:, 1] - lean * (v[:, 2] - .03) - (foot.toe + at_ * foot.long)) - half, .004 - v[:, 2], v[:, 2] - .12])), leather, .003)
         return [band(.30, .075 * foot.long, .25), band(.55, .055 * foot.long, -.15)], [bed]
     y0, y1 = foot.toe, foot.heel; L = foot.long
     if kind == 'loafer':
