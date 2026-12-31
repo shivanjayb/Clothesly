@@ -579,8 +579,9 @@ class InsetGroup extends StatelessWidget {
 class ChoicePill extends StatelessWidget {
   final String label;
   final bool selected;
-  final VoidCallback onTap;
-  const ChoicePill({super.key, required this.label, required this.selected, required this.onTap});
+  final VoidCallback? onTap;
+  final Color? dot; // for a color: what it looks like, before its name
+  const ChoicePill({super.key, required this.label, required this.selected, required this.onTap, this.dot});
 
   @override
   Widget build(BuildContext context) {
@@ -603,14 +604,40 @@ class ChoicePill extends StatelessWidget {
         child: Center(
           widthFactor: 1,
           heightFactor: 1,
-          child: Text(
-            label,
-            style: AppText.subhead(color: selected ? AppColors.onInk : AppColors.ink, weight: FontWeight.w600),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (dot != null) ...[ColourDot(dot!, onInk: selected), const SizedBox(width: Space.sm)],
+              Flexible(
+                child: Text(
+                  label,
+                  style: AppText.subhead(color: selected ? AppColors.onInk : AppColors.ink, weight: FontWeight.w600),
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+}
+
+/// A color as a small dot, beside its name.
+class ColourDot extends StatelessWidget {
+  final Color color;
+  final bool onInk; // on black, where a dark one needs a light edge
+  const ColourDot(this.color, {super.key, this.onInk = false});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 16,
+        height: 16,
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: Border.all(color: onInk ? AppColors.onInk : AppColors.hairline),
+        ),
+      );
 }
 
 /// Horizontal, scrollable row of [ChoicePill]s that grows with text size.

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/catalog.dart';
+import '../services/color_harmony.dart' show swatchIn;
 import '../services/garment_kinds.dart';
 import '../services/garment_reader_queue.dart';
 import '../services/photo_analysis.dart' show PhotoProblem;
@@ -225,6 +226,7 @@ class _ScanScreenState extends State<ScanScreen> {
                                 piece: pieces[i],
                                 onEdit: _queue.saving ? null : () => _edit(pieces[i]),
                                 onRemove: _queue.saving ? null : () => _remove(pieces[i]),
+                                onColour: _queue.saving ? null : (c) => _queue.sayColour(pieces[i], c),
                               ),
                             ),
                           ),
@@ -427,15 +429,29 @@ class _ProblemCard extends StatelessWidget {
 class _PieceRow extends StatelessWidget {
   final ScanPiece piece;
   final VoidCallback? onEdit, onRemove;
-  const _PieceRow({required this.piece, required this.onEdit, required this.onRemove});
+  final ValueChanged<String>? onColour;
+  const _PieceRow({required this.piece, required this.onEdit, required this.onRemove, required this.onColour});
 
   @override
   Widget build(BuildContext context) {
     final name = piece.name.trim(), about = '${piece.type}, ${piece.style}';
-    final note = piece.problem ?? (name.isEmpty ? 'Say what this is' : (piece.unsure ? 'Not sure. Is this right?' : null));
+    final note = piece.problem ?? (name.isEmpty ? 'Say what this is' : (piece.unsureKind ? 'Not sure. Is this right?' : null));
     return SurfaceCard(
       padding: const EdgeInsets.all(Space.md),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _found(name, about, note),
+          if (piece.unsureColour) ...[
+            const SizedBox(height: Space.md),
+            _CloseColours(piece.maybe, onChanged: onColour),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _found(String name, String about, String? note) => Row(
         children: [
           Expanded(
             child: Pressable(
@@ -469,9 +485,44 @@ class _PieceRow extends StatelessWidget {
           const SizedBox(width: Space.sm),
           IconCircleButton(icon: CupertinoIcons.xmark, semanticLabel: 'Remove ${name.isEmpty ? 'this piece' : name}', onPressed: onRemove),
         ],
-      ),
-    );
-  }
+      );
+}
+
+/// The few colors a piece may be, each one tap away.
+class _CloseColours extends StatelessWidget {
+  final List<String> names;
+  final String? value;
+  final ValueChanged<String>? onChanged;
+  const _CloseColours(this.names, {this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: 'Which color is it?',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: Text('Which color is it?', style: AppText.footnote(color: AppColors.accent, weight: FontWeight.w600)),
+            ),
+            const SizedBox(height: Space.sm),
+            Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.sm,
+              children: [
+                for (final n in names)
+                  ChoicePill(
+                    label: n,
+                    dot: swatchIn(n)?.color,
+                    selected: n == value,
+                    onTap: onChanged == null ? null : () => onChanged!(n),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
 }
 
 /// Everything about one found piece. Changes count at once; there is nothing
@@ -488,6 +539,7 @@ class _EditSheet extends StatefulWidget {
 class _EditSheetState extends State<_EditSheet> {
   late final _piece = widget.piece;
   late final _name = TextEditingController(text: _piece.name);
+  late final _close = _piece.unsureColour ? _piece.maybe : const <String>[]; // stay while this is open
   double? _cut; // where two pieces are cut apart, while choosing
   bool _cutting = false;
 
@@ -575,6 +627,11 @@ class _EditSheetState extends State<_EditSheet> {
               ),
             ),
             const SizedBox(height: Space.xl),
+            if (_close.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.gutter, 0, Space.gutter, Space.xl),
+                child: _CloseColours(_close, value: _piece.colour, onChanged: _colour),
+              ),
             _row('Type', Catalog.types, _piece.type, _type),
             _row('What it is', [for (final k in kindsOf(_piece.type)) _capital(k)], _capital(_piece.kind), (v) => _kind(v.toLowerCase())),
             _row('Color', colourNames, _piece.colour ?? '', _colour),

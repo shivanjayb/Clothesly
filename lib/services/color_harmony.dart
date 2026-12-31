@@ -15,6 +15,8 @@ const _everyday = <String, (Color, bool)>{
   'orange': (Color(0xFFD9813F), false), 'yellow': (Color(0xFFDDB341), false), 'purple': (Color(0xFF7E5FA8), false), //
 };
 
+const _denim = {'denim', 'jeans'}, _cloth = {..._denim, 'leather'};
+
 /// Everyday colors that fill the gaps between the palette's, by the names
 /// [swatchIn] reads back.
 final everydayColours = <Swatch>[
@@ -26,10 +28,12 @@ final everydayColours = <Swatch>[
 Swatch? swatchIn(String garment) {
   if (styleColorIn(garment) case final c?) return swatchOf(c);
   final words = garment.toLowerCase().split(RegExp('[^a-z]+')).toSet();
-  for (final MapEntry(:key, value: (color, quiet)) in _everyday.entries) {
-    if (words.contains(key)) return (name: switch (key) { 'jeans' => 'denim', 'leather' => 'brown', _ => key }, color: color, quiet: quiet);
-  }
-  return null;
+  // Gray jeans are gray: what it is made of only counts when no color is named.
+  final found = _everyday.keys.where(words.contains);
+  final key = found.where((k) => !_cloth.contains(k) && !(k == 'blue' && found.any(_denim.contains))).firstOrNull ?? found.firstOrNull;
+  if (key == null) return null;
+  final (color, quiet) = _everyday[key]!;
+  return (name: switch (key) { 'jeans' => 'denim', 'leather' => 'brown', _ => key }, color: color, quiet: quiet);
 }
 
 Swatch swatchOf(StyleColor c) => (name: c.name.toLowerCase(), color: c.color, quiet: c.base || c.name == 'White');

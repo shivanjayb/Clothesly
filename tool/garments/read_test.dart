@@ -40,7 +40,7 @@ void main() {
       results[name] = {
         'runs': runs, 'ms': clock.elapsedMilliseconds,
         'found': [
-          for (final (i, p) in found.indexed) {'name': p.name, 'type': p.type, 'kind': p.kind, 'colour': p.colour, 'sure': p.sure, 'file': '$name-$i.jpg'},
+          for (final (i, p) in found.indexed) {'name': p.name, 'type': p.type, 'kind': p.kind, 'colour': p.colour, 'maybe': p.maybe, 'sure': p.sure, 'file': '$name-$i.jpg'},
         ], //
       };
       for (final (i, p) in found.indexed) {

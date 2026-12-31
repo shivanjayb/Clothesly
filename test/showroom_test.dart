@@ -589,7 +589,7 @@ void main() {
   group('which model a piece gets', () {
     test('every sample piece', () {
       const M = GarmentModel.values;
-      expect(M, hasLength(18));
+      expect(M, hasLength(25));
       expect({for (final p in samplePieces) p.name: GarmentModel.of(p.name, Catalog.typeOf({'category': p.category}))}, {
         'Classic White T-shirt': GarmentModel.tee,
         'Teal T-shirt': GarmentModel.tee,
@@ -598,7 +598,7 @@ void main() {
         'Blue Jeans': GarmentModel.trousers,
         'White Sneakers': GarmentModel.sneaker,
         'Running Shoes': GarmentModel.sneaker,
-        'Leather Boots': null,
+        'Leather Boots': GarmentModel.boot,
         'Black Umbrella': null,
         'Sunglasses': null,
         'Camel Wool Scarf': GarmentModel.scarf,
@@ -614,7 +614,7 @@ void main() {
         'Stone Cotton Shorts': GarmentModel.shorts,
         'Black Training Shorts': GarmentModel.shorts,
         'Black Oxford Shoes': null,
-        'Leather Sandals': null,
+        'Leather Sandals': GarmentModel.sandal,
         'Cream Silk Blouse': GarmentModel.shirt,
         'Black Running Jacket': GarmentModel.zipup,
         'Camel Wool Coat': GarmentModel.coat,
@@ -624,7 +624,7 @@ void main() {
         'White Cotton Shorts': GarmentModel.shorts,
         'Navy Midi Dress': GarmentModel.dress,
         'Coral Cotton Dress': GarmentModel.dress,
-        'Black Heels': null,
+        'Black Heels': GarmentModel.pump,
       });
     });
 
@@ -642,6 +642,39 @@ void main() {
       });
     });
 
+    test('on a shelf a shoe has a model only when there is one like it', () {
+      for (final MapEntry(key: model, value: names) in {
+        GarmentModel.sneaker: ['White Sneakers', 'canvas sneakers', 'slip-on canvas shoes', 'trail running shoes', 'Shoes'],
+        GarmentModel.boot: ['Boots', 'Black Boots', 'Chelsea boots', 'suede ankle boots', 'heeled ankle boots', 'rubber-soled dress boots', 'Brown booties'],
+        GarmentModel.tallboot: ['knee-high boots', 'tall leather boots', 'rain boots', 'Riding boots', 'Green wellies'],
+        GarmentModel.loafer: ['Loafers', 'penny loafers', 'suede driving shoes'],
+        GarmentModel.flat: ['ballet flats', 'Black flats'],
+        GarmentModel.pump: ['Black Heels', 'block heels', 'kitten heels', 'heeled shoes', 'Red pumps'],
+        GarmentModel.sandal: ['sandals', 'leather sandals', 'gold sandals', 'Black slides'],
+        null: [
+          'lace-up boots', 'desert boots', 'combat boots', 'hiking boots', 'snow boots', 'charro boots', 'huaso boots', 'Mongolian gutal boots', //
+          'Thigh-high boots', 'Cowboy boots', 'tassel loafers', 'black Oxford shoes', 'monk-strap shoes', 'boat shoes', 'High heels', 'slingback heels',
+          'heeled sandals', 'wedge sandals', 'strappy flat sandals', 'sport sandals', 'Kolhapuri chappals', 'Omani leather sandals', 'Mary Jane flats',
+          'pointed flats', 'Punjabi jutti', 'mojari shoes', 'espadrilles', 'velvet slippers', 'leather clogs', 'zori sandals', 'geta sandals',
+        ],
+      }.entries) {
+        for (final name in names) {
+          expect(GarmentModel.of(name, 'Shoes'), model, reason: name);
+        }
+      }
+    });
+
+    test('only a plain flared skirt hangs as the model of one', () {
+      for (final name in ['skirt', 'Velvet midi skirt', 'A-line wool skirt', 'corduroy skirt', 'Tartan skirt']) {
+        expect(GarmentModel.of(name, 'Pants'), GarmentModel.skirt, reason: name);
+      }
+      for (final name in ['denim skirt', 'satin slip skirt', 'pencil skirt', 'linen wrap skirt', 'Pleated midi skirt', 'tiered maxi skirt', 'leather-look skirt', 'tulle skirt', 'sequin skirt', 'tennis skirt', 'Mini skirt', 'Kilt']) {
+        expect(GarmentModel.of(name, 'Pants'), isNull, reason: name);
+      }
+      expect(GarmentModel.of('batik sarong skirt', 'Traditional'), isNull);
+      expect(GarmentModel.of('plakhta skirt', 'Traditional'), isNull);
+    });
+
     test('words inside other words do not count', () {
       for (final (name, type, model) in [
         ('Herringbone Blazer', 'Outerwear', GarmentModel.blazer), // ring
@@ -655,7 +688,7 @@ void main() {
         ('Belted Coat', 'Outerwear', GarmentModel.coat), // belt
         ('Cap Sleeve T-shirt', 'T-shirt', GarmentModel.tee), // cap
         ('Grey Waistcoat', 'Top', null), // coat
-        ('Pleated Skirt', 'Pants', null), // it is only modelled worn
+        ('Pleated Skirt', 'Pants', null), // the model of a skirt has no pleats
         ('Down Jacket', 'Outerwear', GarmentModel.jacket),
         ('Baseball Cap', 'Accessory', GarmentModel.cap),
         ('Raincoat', 'Outerwear', GarmentModel.coat),
@@ -683,7 +716,7 @@ void main() {
             if (h.kind != null) '${f.prefix}${h.kind}',
           for (final w in [
           'body', 'tee', 'shirt', 'sweater', 'hoodie', 'jacket', 'zipup', 'denim', 'blazer', 'coat', 'dress', 'kurta', 'trousers', 'shorts', 'skirt', 'sneaker', //
-          'slacks', 'sandal', 'flat', 'loafer', 'pump', 'arch',
+          'slacks', 'sandal', 'flat', 'loafer', 'pump', 'arch', 'boot', 'tallboot',
           ])
             '${f.prefix}$w',
         ],
@@ -756,7 +789,9 @@ void main() {
         'sneaker': ['White Sneakers', 'Leather sneakers', 'Slip-on canvas shoes', 'Waterproof walking shoes', 'Trail running shoes', 'Shoes'],
         'sandal': ['Leather Sandals', 'Gold sandals', 'Black slides', 'Flip-flops', 'Kolhapuri chappals', 'Wedge sandals', 'Strappy flat sandals'],
         'flat': ['Ballet flats', 'Pointed flats', 'Mary Jane flats', 'Punjabi jutti', 'Embroidered juttis', 'Mojari shoes', 'Espadrilles'],
-        'loafer': ['Black Oxford Shoes', 'Penny loafers', 'Derby shoes', 'Brogues', 'Monk-strap shoes', 'Leather Boots', 'Heeled ankle boots', 'Flat dress boots'],
+        'loafer': ['Black Oxford Shoes', 'Penny loafers', 'Derby shoes', 'Brogues', 'Monk-strap shoes'],
+        'boot': ['Leather Boots', 'Heeled ankle boots', 'Flat dress boots', 'Chelsea boots', 'Combat boots', 'Hiking boots', 'Snow boots', 'Walking boots', 'Rubber-soled dress boots', 'Tall ankle boots', 'Booties'],
+        'tallboot': ['Knee-high boots', 'Tall leather boots', 'Rain boots', 'Mongolian gutal boots', 'Boots, knee-high', 'Wellies'],
         'pump': ['Black Heels', 'Block heels', 'Heeled shoes', 'Red pumps', 'Nude stilettos', 'Slingback heels'],
       }.entries) {
         for (final name in names) {
@@ -771,10 +806,6 @@ void main() {
       }
       await tester.pumpWidget(_app(DressedModel(items: [_piece('Brown shoes', 'Shoes - Formal')])));
       expect(layers(tester), ['on_body', 'on_loafer']);
-      // On a shelf only a sneaker has a model: the others show their picture.
-      for (final name in ['Black Heels', 'Leather Sandals', 'Penny loafers', 'Ballet flats']) {
-        expect(GarmentModel.of(name, 'Shoes'), isNull, reason: name);
-      }
     });
 
     testWidgets('is the person’s own model, and changes when that does', (tester) async {

@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../main.dart';
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
 import '../services/location_service.dart';
@@ -263,11 +264,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// Back to sign in, with nothing of the account left behind it, also when they
   /// went to another tab meanwhile.
   void _leave(NavigatorState navigator) {
-    if (!navigator.mounted) return;
-    navigator.pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const SignInScreen()),
-      (route) => false,
-    );
+    if (navigator.mounted) replaceAll(navigator, const SignInScreen());
   }
 
   Future<void> _deleteAccount() async {

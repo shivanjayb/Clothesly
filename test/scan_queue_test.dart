@@ -195,6 +195,24 @@ void main() {
     expect(await q.saveAll(), (added: 0, failed: 1));
   });
 
+  test('a color that could be two counts toward asking, also after the app was closed', () async {
+    final q = ScanQueue(reader: FakeReader({red: [
+      FoundPiece(photo: red, type: 'Pants', kind: 'jeans', colour: 'Navy', maybe: const ['Navy', 'Black'], sure: 0.95),
+      FoundPiece(photo: red, type: 'Hoodie', kind: 'hoodie', colour: 'Red', maybe: const ['Red', 'Coral'], sure: 0.5),
+    ]}));
+    await q.add([red]);
+    await done(q);
+    expect(q.pieces.map((p) => (p.unsure, p.unsureKind, p.unsureColour)), [(true, false, true), (true, true, true)]);
+
+    final again = ScanQueue(reader: FakeReader({}));
+    await again.load();
+    expect(again.pieces.first.maybe, ['Navy', 'Black']);
+    await again.sayColour(again.pieces.first, 'Black');
+    await again.sayColour(again.pieces.last, 'Red');
+    expect(again.pieces.map((p) => (p.name, p.unsure)), [('Black jeans', false), ('Red hoodie', true)]);
+    expect(ScanPiece.fromJson({...again.pieces.first.toJson()..remove('maybe')}, red)!.maybe, isEmpty, reason: 'kept by an older version');
+  });
+
   test('one piece is cut into two, with the white trimmed off', () async {
     final q = ScanQueue(reader: FakeReader({red: [piece('dress', 'Dress', 'Red')]}));
     await q.add([red]);

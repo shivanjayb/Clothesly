@@ -61,10 +61,35 @@ class ClotheslyApp extends StatelessWidget {
       title: 'Clothesly',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
-      restorationScopeId: 'app',
+      restorationScopeId: 'clothesly',
+      onGenerateRoute: (route) => namedPage(route, fromReminder: fromReminder),
       home: session != null || guest || fromReminder ? MainShell(fromReminder: fromReminder) : const SignInScreen(),
     );
   }
+}
+
+Widget? _opening;
+
+/// Puts [page] in place of everything that is open.
+///
+/// Android closes apps to free memory and opens them again where they were, but
+/// it can only bring back a page that has a name. With none, nothing was left to
+/// bring back and the app failed to open. So sign in comes back as sign in, and
+/// anything else as the app itself; the first questions are asked again from there.
+void replaceAll(NavigatorState navigator, Widget page) {
+  _opening = page;
+  navigator.restorablePushNamedAndRemoveUntil(page is SignInScreen ? '/sign-in' : '/app', (_) => false);
+}
+
+Route<void>? namedPage(RouteSettings route, {bool fromReminder = false}) {
+  final page = _opening ??
+      switch (route.name) {
+        '/sign-in' => const SignInScreen(),
+        '/app' => MainShell(fromReminder: fromReminder),
+        _ => null,
+      };
+  _opening = null;
+  return page == null ? null : MaterialPageRoute(settings: route, builder: (_) => page);
 }
 
 /// Main navigation shell that holds the bottom-nav tabs.
