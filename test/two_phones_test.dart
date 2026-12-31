@@ -85,10 +85,12 @@ class _Net extends FakeAccount {
   int run = 0; // goes up each time an app is opened
   bool Function() dead = () => false;
 
-  /// Photos another phone gave a piece, which were still there when this phone,
-  /// not knowing of them, replaced them or deleted the piece, and the answer that
-  /// names them got lost. They stay until the account is deleted.
+  /// Photos that stay until the account is deleted, because the answer that names
+  /// them got lost: another phone gave them to a piece, and this phone, not knowing
+  /// of them, replaced them or deleted the piece. Or this phone took them off a
+  /// piece, and another deleted it before this one could ask again.
   final unheard = <String>{};
+  final takenOff = <String, Set<String>>{}; // from which piece
   bool Function(String photo) knows = (_) => true;
 
   @override
@@ -97,11 +99,14 @@ class _Net extends FakeAccount {
     if (dead()) throw const SocketException('closed');
     final storage = request.url.path.contains('/storage/');
     final it = '     ${request.method} ${request.url.pathSegments.last} ${request.url.queryParameters['id'] ?? ''} ${storage && request.method == 'POST' ? '' : request.body}';
+    final id = request.url.queryParameters['id'];
+    if (request.method == 'DELETE') unheard.addAll(takenOff.remove(id) ?? const {});
     final before = {
       if (request.url.pathSegments.last == 'clothes' && request.method != 'GET')
         for (final c in clothes)
-          if (request.url.queryParameters['id'] == 'eq.${c['id']}') ?c['image_url'] as String?,
-    }..removeWhere(knows);
+          if (id == 'eq.${c['id']}') ?c['image_url'] as String?,
+    };
+    final unknown = {...before}..removeWhere(knows);
     bool heard = false;
     try {
       final reply = await super.answer(request);
@@ -113,7 +118,11 @@ class _Net extends FakeAccount {
       if (request.method != 'GET') notes.add('$it: ${e.message}');
       rethrow;
     } finally {
-      if (!heard) unheard.addAll(before.where((p) => !clothes.any((c) => c['image_url'] == p)));
+      if (!heard) {
+        bool left(String p) => !clothes.any((c) => c['image_url'] == p);
+        unheard.addAll(unknown.where(left));
+        (takenOff['$id'] ??= {}).addAll(before.where(left));
+      }
     }
   }
 }
@@ -316,9 +325,10 @@ class _Day {
   Future<void> leave() async {
     switch (r.nextInt(3)) {
       case 0 when phone.who != null: // the app asks first when something is only on this phone
+        if (phone.undo.isNotEmpty) return;
         await Sync.emptyBin();
         final left = await Sync.finish(limit: const Duration(milliseconds: 200));
-        if (left.waiting + left.refused > 0 || phone.undo.isNotEmpty) return;
+        if (left.waiting + left.refused > 0) return;
         final who = phone.who!;
         final ok = await go('sign out', AuthService().signOut);
         if (ok == true) expect(phone.disk.keys.where((k) => k.contains(who)), isEmpty, reason: 'left on the phone');

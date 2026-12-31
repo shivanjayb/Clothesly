@@ -335,9 +335,20 @@ class AIService {
     final tops = right.where(_isTop).toList(), bottoms = right.where(_isBottom).toList();
     final shoes = right.where((p) => p.type == 'Shoes').toList();
     final dresses = right.where((p) => p.type == 'Dress').toList();
+    // Only colors decide what goes together, so pieces of one color are weighed
+    // once: a big wardrobe has a hundred thousand pairs.
+    List<(_Piece, int)> colors(List<_Piece> all) {
+      final by = <Swatch?, List<_Piece>>{};
+      for (final p in all) {
+        (by[p.color] ??= []).add(p);
+      }
+      return [for (final same in by.values) (same.first, same.length)];
+    }
+    List<(List<_Piece>, int)> pairs(List<_Piece> all, List<_Piece> others) =>
+        [for (final (a, n) in colors(all)) for (final (b, m) in colors(others)) ([a, b], n * m)];
     final bodies = [
-      for (final t in tops) for (final b in bottoms) [t, b],
-      for (final d in dresses) [d],
+      ...pairs(tops, bottoms),
+      for (final (d, n) in colors(dresses)) ([d], n),
     ];
     final cold = need > 0 && !right.any((p) => p.type == 'Outerwear') && !tops.any((p) => p.warmth >= need);
     final gaps = [
@@ -349,8 +360,8 @@ class AIService {
     if (gaps.length != 1) return null; // no single piece would do it
     final gap = gaps.single;
     final rest = switch (gap) {
-      'top' => [for (final b in bottoms) for (final s in shoes) [b, s]],
-      'pants' => [for (final t in tops) for (final s in shoes) [t, s]],
+      'top' => pairs(bottoms, shoes),
+      'pants' => pairs(tops, shoes),
       _ => bodies,
     };
 
@@ -360,10 +371,11 @@ class AIService {
       final p = _Piece({'name': name, 'category': '$type - $style'});
       rate(p);
       if (p.wrong || gap == 'top' && (p.warmth - need).abs() > 1 || gap == 'warm layer' && p.warmth < min(need, 2)) continue;
-      final outfits = rest.where((worn) {
+      var outfits = 0;
+      for (final (worn, times) in rest) {
         final foot = gap == 'shoes' ? p : worn.where((e) => e.type == 'Shoes').firstOrNull;
-        return Harmony.of([for (final e in [...worn, p]) if (e != foot) e.color], shoes: foot?.color).score >= 0.7;
-      }).length;
+        if (Harmony.of([for (final e in [...worn, p]) if (e != foot) e.color], shoes: foot?.color).score >= 0.7) outfits += times;
+      }
       if (best == null || outfits > best.$2 || outfits == best.$2 && p.score > best.$3) best = (name, outfits, p.score);
     }
     if (best == null || best.$2 < 2) return null;
