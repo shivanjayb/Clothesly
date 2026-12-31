@@ -19,12 +19,15 @@ import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.nio.ByteBuffer
+import java.util.concurrent.Executors
 
 /**
  * Finds the points of a face, or the outline of a body, with ML Kit's bundled
  * models. Everything runs on the phone. Dart turns the points into shapes.
  */
 class PhotoAnalysis : MethodChannel.MethodCallHandler {
+    private val worker = Executors.newCachedThreadPool() // its thread ends after a minute without work
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         val rgba = call.argument<ByteArray>("rgba")
         val width = call.argument<Int>("width") ?: 0
@@ -32,17 +35,21 @@ class PhotoAnalysis : MethodChannel.MethodCallHandler {
         if (rgba == null || width <= 0 || height <= 0 || rgba.size < width * height * 4) {
             return result.error("photo", "No photo", null)
         }
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(rgba, 0, width * height * 4))
-        val image = InputImage.fromBitmap(bitmap, 0)
-        val work = when (call.method) {
-            "face" -> face(image)
-            "body" -> body(image, width, height)
-            else -> return result.notImplemented()
+        try {
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(rgba, 0, width * height * 4))
+            val image = InputImage.fromBitmap(bitmap, 0)
+            val work = when (call.method) {
+                "face" -> face(image)
+                "body" -> body(image, width, height)
+                else -> return result.notImplemented()
+            }
+            work.addOnSuccessListener { result.success(it) }
+                .addOnFailureListener { result.error("photo", it.message, null) }
+                .addOnCompleteListener { bitmap.recycle() }
+        } catch (e: Throwable) { // too little memory is an Error, and must not close the app
+            result.error("photo", "${e.javaClass.simpleName}: ${e.message}", null)
         }
-        work.addOnSuccessListener { result.success(it) }
-            .addOnFailureListener { result.error("photo", it.message, null) }
-            .addOnCompleteListener { bitmap.recycle() }
     }
 
     private fun face(image: InputImage): Task<Map<String, Any>> {
@@ -90,7 +97,8 @@ class PhotoAnalysis : MethodChannel.MethodCallHandler {
         )
         val posed = joints.process(image)
         val cut = cutter.process(image)
-        return Tasks.whenAll(posed, cut).continueWith { done ->
+        // Off the screen's thread: the outline has a number for each of the photo's million points.
+        return Tasks.whenAll(posed, cut).continueWith(worker) { done ->
             joints.close()
             cutter.close()
             done.exception?.let { throw it }

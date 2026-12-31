@@ -4,11 +4,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shivanjay/main.dart' as app;
+import 'package:shivanjay/screens/ideas_screen.dart' show LookPicture;
+import 'package:shivanjay/services/garment_kinds.dart';
 import 'package:shivanjay/services/garment_reader_phone.dart';
 import 'package:shivanjay/services/location_service.dart';
 import 'package:shivanjay/services/photo_analysis.dart';
@@ -123,17 +126,44 @@ void main() {
     await expectLater(reader.face(await photo('photo-1542272604-787c3835535d')), throwsA(isA<PhotoProblem>()));
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  testWidgets('the phone finds the jeans in a photo by itself', (tester) async {
+  testWidgets('the phone finds the clothes in a photo by itself', (tester) async {
     final reader = PhoneGarmentReader();
     expect(reader.supported, Platform.isAndroid); // on an iPhone people say what each piece is
     if (!reader.supported) return;
-    final reply = await http.get(Uri.parse('https://images.unsplash.com/photo-1542272604-787c3835535d?w=1600&q=88&fm=jpg'));
-    expect(reply.statusCode, 200);
-    final clock = Stopwatch()..start();
-    final found = await reader.read(reply.bodyBytes).onError<PhotoProblem>((e, _) => fail('$e (${e.cause})'));
-    debugPrint('READ clothes in ${clock.elapsedMilliseconds} ms: ${[for (final f in found) '${f.name} ${f.sure.toStringAsFixed(2)}']}');
-    expect(found.map((f) => f.type), ['Pants']);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+
+    // Each model runs and answers in the shape `GarmentFinder` counts on, also
+    // after the memory was freed. A wrong name says so instead of closing the app.
+    const models = MethodChannel('clothesly/garments');
+    final sizes = {
+      'wear': (256 * 256 * 3, 256 * 256 * 6),
+      'pose': (256 * 256 * 3, 39 * 5 + 1),
+      'touch': (512 * 512 * 4, 512 * 512),
+      'kind': (224 * 224 * 3, garmentKinds.length),
+    };
+    for (var i = 0; i < 2; i++) {
+      for (final MapEntry(key: model, value: (into, out)) in sizes.entries) {
+        final answer = await models.invokeMethod<Float32List>('run', {'model': model, 'input': Float32List(into)});
+        expect(answer, hasLength(out), reason: model);
+        expect(answer!.every((v) => v.isFinite), isTrue, reason: model);
+      }
+      await models.invokeMethod<void>('rest');
+    }
+    await expectLater(
+        models.invokeMethod<Float32List>('run', {'model': 'none', 'input': Float32List(1)}), throwsA(isA<PlatformException>()));
+
+    Future<void> finds(String photo, String type) async {
+      final reply = await http.get(Uri.parse('https://images.unsplash.com/$photo&fm=jpg'));
+      expect(reply.statusCode, 200);
+      final clock = Stopwatch()..start();
+      final found = await reader.read(reply.bodyBytes).onError<PhotoProblem>((e, _) => fail('$e (${e.cause})'));
+      debugPrint('READ clothes in ${clock.elapsedMilliseconds} ms, ${ProcessInfo.currentRss >> 20} MB: '
+          '${[for (final f in found) '${f.name} ${f.sure.toStringAsFixed(2)}']}');
+      expect(found.map((f) => f.type), [type]);
+    }
+
+    await finds('photo-1542272604-787c3835535d?w=1600&q=88', 'Pants'); // lying flat
+    await finds('photo-1733043014211-8d699f6a82b1?h=1600&q=80', 'Dress'); // worn by someone
+  }, timeout: const Timeout(Duration(minutes: 5)));
 
   testWidgets('every tab works on the device, and it can find your city', (tester) async {
     // An iPhone's log only counts errors, so say each one where it is read.
@@ -184,6 +214,27 @@ void main() {
     await waitFor(tester, find.bySemanticsLabel('Remove from saved looks'));
     await waitUntil(tester, () => SampleBackend.looks.length == 1);
     await shot(tester, 'another');
+
+    // The looks that come with the app: open one, keep it, and leave with the phone's own back.
+    final more = find.text('More looks to try');
+    await show(more);
+    await tester.tap(more);
+    await waitFor(tester, find.byType(LookPicture));
+    await shot(tester, 'ideas');
+    await tester.tap(find.byType(LookPicture).first);
+    final keep = find.text('Save look');
+    await waitFor(tester, keep);
+    await tester.pump(const Duration(seconds: 1)); // the sheet has come up
+    await tester.ensureVisible(keep);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(keep);
+    await waitFor(tester, find.text('Saved'));
+    await waitUntil(tester, () => SampleBackend.looks.length == 2);
+    await shot(tester, 'idea');
+    await tester.binding.handlePopRoute();
+    await waitGone(tester, find.text('Saved'));
+    await back(tester);
+    await waitFor(tester, more);
 
     final wedding = find.text('Wedding');
     await tester.ensureVisible(wedding);
@@ -292,6 +343,20 @@ void main() {
 
     await scrollTo(find.text('Colors to wear'));
     await shot(tester, 'style');
+
+    // The 3D model: another skin color shows on it, and is kept.
+    await scrollTo(find.text('Your model'));
+    await show(find.text('Your model'));
+    await tester.tap(find.text('Your model'));
+    await waitFor(tester, find.text('Make it look like you'));
+    await tester.tap(find.text('Show outfit'));
+    await show(find.bySemanticsLabel('Deep, cool'));
+    await tester.tap(find.bySemanticsLabel('Deep, cool'));
+    await shot(tester, 'model');
+    await press('Save my model');
+    await waitGone(tester, find.text('Make it look like you'));
+    await waitUntil(tester, () => (SampleBackend.profile['model'] as Map?)?['skin'] != null);
+    expect(SampleBackend.profile['skin_depth'], 'deep');
     final locate = find.text('Use my current location');
     await scrollTo(locate);
     await shot(tester, 'profile');
@@ -305,6 +370,14 @@ void main() {
     // Clear of the tab bar, which floats over the end of the page.
     await tester.dragFrom(tester.view.physicalSize.center(Offset.zero) / tester.view.devicePixelRatio, const Offset(0, -400));
     await shot(tester, 'account');
+    await tester.tap(find.text('Licenses'));
+    await waitFor(tester, find.byType(LicensePage));
+    await tester.pump(const Duration(seconds: 2)); // the page slides in and its list is read
+    await scrollTo(find.text('Clothes models'));
+    await shot(tester, 'licenses');
+    await tester.binding.handlePopRoute();
+    await waitGone(tester, find.byType(LicensePage));
+    await tester.pump(const Duration(seconds: 1));
     await tester.tap(delete);
     await waitFor(tester, find.text('Delete my account'));
     await shot(tester, 'deletion');

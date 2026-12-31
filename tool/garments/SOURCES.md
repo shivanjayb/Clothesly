@@ -21,7 +21,8 @@ What they were trained on, where it is stated:
   wants a model without web pictures has to replace `kind.tflite`: 224 x 224 RGB
   from 0 to 255 in, one mark for each line of `garment_kinds.dart` out.
 
-The program that runs them is Google's LiteRT 1.4.2, Apache-2.0.
+The program that runs them is Google’s LiteRT 1.4.2, Apache-2.0. Its parts that ask
+for their own notice (Caffe, XNNPACK, cpuinfo, pthreadpool) are in that file too.
 
 ## How good it is
 

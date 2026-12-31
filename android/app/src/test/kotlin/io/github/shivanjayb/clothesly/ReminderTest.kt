@@ -89,6 +89,8 @@ class ReminderTest {
         val tap = shadowOf(shown.contentIntent).savedIntent
         assertEquals(Reminder.OPEN_TODAY, tap.action)
         assertEquals(MainActivity::class.java.name, tap.component?.className)
+        // Back to the app that is open, not a second one over the camera page it left open.
+        assertTrue(tap.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0)
         assertEquals(1, alarms.scheduledAlarms.size)
     }
 
