@@ -38,10 +38,17 @@ void main() {
     expect(read('src/main/res/xml/https_only.xml'), contains('cleartextTrafficPermitted="false"'));
   });
 
-  test('release builds are not shrunk, which would break photo reading', () {
+  test('release builds are shrunk, except for what is found by name', () {
     final gradle = read('build.gradle.kts');
-    expect(gradle, contains('isMinifyEnabled = false'));
+    expect(gradle, contains('isMinifyEnabled = true')); // Google Play wants less than 10 MB of code
+    expect(gradle, contains('"proguard-rules.pro"'));
     expect(gradle, contains('isShrinkResources = false'));
+    final rules = read('proguard-rules.pro');
+    final own = RegExp(r'namespace = "(.+)"').firstMatch(gradle)![1];
+    // Without these, photo reading breaks, and only in release builds. check_android.py looks into the build itself.
+    for (final package in [own, 'io.flutter', 'com.google', 'org.tensorflow.lite', 'com.github.dart_lang', 'androidx.work', 'androidx.room']) {
+      expect(rules, contains('\n-keep class $package.** { *; }\n'));
+    }
   });
 
   test('the store page fits what Google Play allows', () {

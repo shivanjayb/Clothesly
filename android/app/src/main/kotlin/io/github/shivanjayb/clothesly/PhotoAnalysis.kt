@@ -2,6 +2,7 @@ package io.github.shivanjayb.clothesly
 
 import android.graphics.Bitmap
 import android.graphics.PointF
+import android.util.Log
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -45,11 +46,17 @@ class PhotoAnalysis : MethodChannel.MethodCallHandler {
                 else -> return result.notImplemented()
             }
             work.addOnSuccessListener { result.success(it) }
-                .addOnFailureListener { result.error("photo", it.message, null) }
+                .addOnFailureListener { failed(it, result) }
                 .addOnCompleteListener { bitmap.recycle() }
         } catch (e: Throwable) { // too little memory is an Error, and must not close the app
-            result.error("photo", "${e.javaClass.simpleName}: ${e.message}", null)
+            failed(e, result)
         }
+    }
+
+    /** The phone's log says why, because the page only says that it didn't work. Nothing of the photo is in it. */
+    private fun failed(e: Throwable, result: MethodChannel.Result) {
+        Log.w("Clothesly", "Couldn't read a face or body photo", e)
+        result.error("photo", "${e.javaClass.simpleName}: ${e.message}", null)
     }
 
     private fun face(image: InputImage): Task<Map<String, Any>> {
