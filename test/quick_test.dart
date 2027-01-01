@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:shivanjay/main.dart';
 import 'package:shivanjay/services/location_service.dart';
+import 'package:shivanjay/widgets/garment3d.dart';
 
 import 'whole_app.dart';
 
@@ -91,7 +92,7 @@ void main() {
     expect(builds / steps, lessThan(80), reason: 'a card is about 40 widgets; nearly 600 a step means all are built again');
   });
 
-  test('photos take no more memory than their cards show', (tester) async {
+  test('photos take no more memory than their cards show, and stay in sight while one grows', (tester) async {
     photosOfClothes = true;
     await open(tester, 'Wardrobe');
     page(tester).jumpTo(1500);
@@ -102,6 +103,33 @@ void main() {
       expect(image.width, lessThan(675)); // the size of the file
       expect(image.width, greaterThanOrEqualTo(320)); // the card's own pixels: sharp
     }
+
+    // A piece comes closer when its page opens. In one test with the above: the
+    // photo cache only answers in the first test that asks it.
+    Widget piece(double size) => Scaffold(
+          body: Center(
+            child: SizedBox.square(
+              dimension: size,
+              child: const Hero(
+                tag: 'piece',
+                child: GarmentView(item: {'name': 'Yellow Umbrella', 'category': 'Accessory', 'image_url': 'https://photos.test/closer.jpg'}),
+              ),
+            ),
+          ),
+        );
+    await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: piece(200)));
+    await settle(tester);
+    bool seen() => find.byType(RawImage).evaluate().any((e) =>
+        (e.widget as RawImage).image != null && (e.findAncestorWidgetOfExactType<FadeTransition>()?.opacity.value ?? 1) > 0.9);
+    expect(seen(), isTrue);
+    tester.state<NavigatorState>(find.byType(Navigator)).push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => piece(390)));
+    var blank = 0;
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump(const Duration(milliseconds: 16));
+      if (!seen()) blank++;
+    }
+    expect(blank, 0);
   });
 
   test('a phone short of memory gets most of the 3D pictures back', (tester) async {

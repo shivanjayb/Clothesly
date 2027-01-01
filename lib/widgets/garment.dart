@@ -240,15 +240,22 @@ class GarmentPicture extends StatelessWidget {
     return LayoutBuilder(builder: (context, box) {
       final ratio = MediaQuery.devicePixelRatioOf(context);
       return Image(
+        key: photo == null ? ValueKey(imageUrl) : null,
         image: _AsShown(picture, box.biggest * ratio),
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
-        gaplessPlayback: photo != null,
+        // While its card grows, a photo is read again for the new size. It stays
+        // in sight meanwhile: then there is no frame yet, but a picture there is.
+        gaplessPlayback: true,
         // An empty card until the photo is in: a drawing first would flicker.
         frameBuilder: (context, child, frame, atOnce) => atOnce || photo != null
             ? child
-            : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: Motion.of(context, Motion.base), child: child),
+            : AnimatedOpacity(
+                opacity: frame == null && child is RawImage && child.image == null ? 0 : 1,
+                duration: Motion.of(context, Motion.base),
+                child: child,
+              ),
         errorBuilder: (_, _, _) => drawing,
         excludeFromSemantics: true,
       );
