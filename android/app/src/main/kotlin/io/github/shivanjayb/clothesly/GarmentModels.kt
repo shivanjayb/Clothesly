@@ -1,6 +1,7 @@
 package io.github.shivanjayb.clothesly
 
 import android.content.res.AssetManager
+import android.util.Log
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -31,6 +32,7 @@ class GarmentModels(private val assets: AssetManager) : MethodChannel.MethodCall
                 else -> result.notImplemented()
             }
         } catch (e: Throwable) { // too little memory is an Error, and must not close the app
+            Log.w("Clothesly", "Couldn't run a model", e)
             result.error("garments", "${e.javaClass.simpleName}: ${e.message}", null)
         }
     }

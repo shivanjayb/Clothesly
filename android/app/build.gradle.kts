@@ -58,9 +58,12 @@ android {
         release {
             // Without key.properties (CI, contributors) the test key signs it, which Google Play refuses.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
-            // Shrinking removes constructors that ML Kit looks up by name, which breaks photo
-            // reading only in release builds. Ship the same code the emulator test runs.
-            isMinifyEnabled = false
+            // Google Play wants less than 10 MB of code, and unused parts of libraries made it 14.
+            // R8 takes those out. What is found by name must be listed in proguard-rules.pro,
+            // or photo reading breaks, and only in release builds.
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Would save less than 1 MB of pictures and texts, and can drop one that is found by name.
             isShrinkResources = false
         }
     }
