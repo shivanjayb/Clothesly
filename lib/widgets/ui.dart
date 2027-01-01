@@ -1212,7 +1212,9 @@ class _LargeTitlePageState extends State<LargeTitlePage> {
 // ─── Sheets, avatars, empty states ────────────────────────────────────────────
 
 /// Presents a sheet that slides up from the bottom with the iOS sheet curve.
-Future<T?> showAppSheet<T>(BuildContext context, {required WidgetBuilder builder}) {
+/// [asks]: it has a [PopScope] that may want to keep it open. Flutter closes a
+/// sheet that is pulled down without asking that, so here the pull asks.
+Future<T?> showAppSheet<T>(BuildContext context, {required WidgetBuilder builder, bool asks = false}) {
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
@@ -1220,6 +1222,7 @@ Future<T?> showAppSheet<T>(BuildContext context, {required WidgetBuilder builder
     backgroundColor: Colors.transparent,
     barrierColor: AppColors.scrim,
     barrierLabel: 'Close',
+    enableDrag: !asks,
     sheetAnimationStyle: AnimationStyle(
       duration: Motion.of(context, const Duration(milliseconds: 380)),
       reverseDuration: Motion.of(context, const Duration(milliseconds: 240)),
@@ -1230,27 +1233,31 @@ Future<T?> showAppSheet<T>(BuildContext context, {required WidgetBuilder builder
       child: MediaQuery.removeViewInsets(
         context: ctx, // it already stands on the keyboard
         removeBottom: true,
-        child: Container(
-          decoration: const BoxDecoration(
-            color: AppColors.solid,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.xl)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 8),
-                Container(
-                  width: 36,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: AppColors.inkTertiary.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(3),
+        child: GestureDetector(
+          excludeFromSemantics: true,
+          onVerticalDragEnd: !asks ? null : (d) => d.primaryVelocity! > 300 ? Navigator.of(ctx).maybePop() : null,
+          child: Container(
+            decoration: const BoxDecoration(
+              color: AppColors.solid,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.xl)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 8),
+                  Container(
+                    width: 36,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: AppColors.inkTertiary.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
                   ),
-                ),
-                Flexible(child: builder(ctx)),
-              ],
+                  Flexible(child: builder(ctx)),
+                ],
+              ),
             ),
           ),
         ),

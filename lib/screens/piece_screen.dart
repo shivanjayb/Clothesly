@@ -806,7 +806,7 @@ class SideSwitch extends StatelessWidget {
 /// Adds a piece, or changes [item]. Resolves to true when it was saved.
 /// [photo] is a new picture taken before Android closed the app.
 Future<bool?> showPieceSheet(BuildContext context, {Map<String, dynamic>? item, Uint8List? photo}) =>
-    showAppSheet<bool>(context, builder: (_) => _PieceSheet(item: item, photo: photo));
+    showAppSheet<bool>(context, asks: true, builder: (_) => _PieceSheet(item: item, photo: photo));
 
 class _PieceSheet extends StatefulWidget {
   final Map<String, dynamic>? item;
@@ -1075,7 +1075,7 @@ class _PieceSheetState extends State<_PieceSheet> {
         (_type != _firstType || _style != _firstStyle || _photo != null || _keepsPicture != ((item['image_url'] as String?) ?? '').isNotEmpty);
   }
 
-  /// Back, or a tap beside the sheet: neither may throw away a photo or a name unasked.
+  /// Back, a tap beside the sheet or a pull at it: none may throw away a photo or a name unasked.
   Future<void> _close() async {
     if (_saving) return;
     if (_changed) {

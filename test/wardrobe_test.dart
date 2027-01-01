@@ -351,6 +351,15 @@ void main() {
     await wait(tester);
     expect(find.text('Olive Jacket'), findsOneWidget);
 
+    await tester.tap(find.byType(TextField));
+    await wait(tester);
+    await tester.flingFrom(tester.getTopLeft(find.text('Add a piece').last) - const Offset(-150, 24), const Offset(0, 600), 2000); // by its handle
+    await wait(tester);
+    expect(find.text('Discard this piece?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await wait(tester);
+    expect(find.text('Olive Jacket'), findsOneWidget);
+
     await tester.tapAt(const Offset(200, 5)); // beside the sheet
     await wait(tester);
     await tester.tap(find.text('Discard'));
