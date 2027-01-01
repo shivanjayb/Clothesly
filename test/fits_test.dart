@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/material.dart';
@@ -7,14 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shivanjay/main.dart';
 import 'package:shivanjay/screens/create_account_screen.dart';
 import 'package:shivanjay/screens/ideas_screen.dart' show LookPicture;
 import 'package:shivanjay/screens/signin_screen.dart';
 import 'package:shivanjay/services/location_service.dart';
-import 'package:shivanjay/services/outfit_catalog.dart';
-import 'package:shivanjay/services/outfit_photos.dart';
 import 'package:shivanjay/services/reminder.dart';
 import 'package:shivanjay/theme/app_theme.dart';
 import 'package:shivanjay/widgets/bottom_nav.dart';
@@ -22,56 +17,10 @@ import 'package:shivanjay/widgets/broken.dart';
 import 'package:shivanjay/widgets/hour_timeline.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'whole_app.dart';
+
 /// The whole app on every kind of screen Google Play sends it to: nothing may
 /// overflow, and it has to open with no internet at all.
-bool _online = true;
-
-Future<http.Response> _internet(http.Request request) async {
-  if (!_online) throw http.ClientException('offline');
-  http.Response json(Object body) => http.Response(jsonEncode(body), 200, request: request, headers: {'content-type': 'application/json'});
-  List<Object> say(String v) => [{'value': v}];
-  if (request.url.host == 'wttr.in') {
-    return json({
-      'current_condition': [
-        {'temp_C': '11', 'FeelsLikeC': '9', 'windspeedKmph': '18', 'humidity': '82', 'weatherDesc': say('Patchy light rain with thunder')},
-      ],
-      'request': [{'query': 'Portland'}],
-      'nearest_area': [{'areaName': say('Portland'), 'country': say(''), 'region': say(''), 'latitude': '45.5', 'longitude': '-122.6'}],
-      'weather': [
-        for (var d = 0; d < 3; d++)
-          {
-            'date': DateTime.now().add(Duration(days: d)).toIso8601String().substring(0, 10),
-            'maxtempC': '14', 'mintempC': '8', 'uvIndex': '3', //
-            'hourly': [
-              for (var h = 0; h < 8; h++)
-                {'time': '${h * 300}', 'tempC': '${8 + h}', 'chanceofrain': '70', 'weatherDesc': say('Patchy light rain with thunder')},
-            ],
-          },
-      ],
-    });
-  }
-  if (request.url.host.startsWith('air-quality')) return json({'current': {'us_aqi': 42}});
-  final rows = switch (request.url.pathSegments.lastOrNull) {
-    'profiles' => [
-        {
-          'id': 'me', 'full_name': 'Alexandra Montgomery-Fitzgerald', 'location': 'Portland', 'temp_unit': 'Fahrenheit',
-          'birth_year': 1998, 'gender': 'woman', 'ethnicity': 'South Asian', 'job': 'Architect', 'height_cm': 178, 'weight_kg': 74.5,
-          'face_shape': 'oval', 'skin_depth': 'brown', 'undertone': 'warm', 'body_shape': 'rectangle', 'wears': 'womenswear', //
-        },
-      ],
-    'clothes' => [
-        for (final (i, (name, category)) in const [
-          ('Burgundy Sweater', 'Hoodie - Casual'), ('White Tee', 'T-shirt - Casual'), ('Navy Rain Jacket', 'Outerwear - Casual'),
-          ('Khaki Chinos', 'Pants - Casual'), ('White Sneakers', 'Shoes - Casual'), ('Yellow Umbrella', 'Accessory'), //
-        ].indexed)
-          {'id': 's$i', 'user_id': 'me', 'name': name, 'category': category, 'image_url': null, 'weather_tags': ['any'], 'favorite': i == 0},
-      ],
-    _ => <Object>[],
-  };
-  final one = request.headers['Accept']?.contains('vnd.pgrst.object') ?? false;
-  return json(one && rows.isNotEmpty ? rows.first : rows);
-}
-
 const _sizes = <(String, Size, double)>[
   ('a small phone', Size(320, 568), 1),
   ('a short phone', Size(360, 640), 1),
@@ -90,38 +39,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
-  setUpAll(() async {
-    await (PhotoLibrary.load(), OutfitCatalog.load(), RecentLooks.load()).wait; // once, outside the clock of whichever test comes first
-    SharedPreferences.setMockInitialValues({});
-    messenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'),
-        (_) async => Directory.systemTemp.createTempSync('clothesly').path);
-    // Location is refused, so the saved city is used.
-    for (final name in const ['flutter.baseflow.com/geolocator', 'flutter.baseflow.com/geolocator_android']) {
-      messenger.setMockMethodCallHandler(MethodChannel(name), (_) async => 1);
-    }
-    messenger.setMockMethodCallHandler(
-        const MethodChannel('clothesly/reminder'), (call) async => call.method == 'status' ? {'minutes': 450, 'allowed': false} : null);
-    await Supabase.initialize(
-      url: 'https://example.supabase.co',
-      anonKey: 'key',
-      httpClient: MockClient(_internet),
-      authOptions: const FlutterAuthClientOptions(localStorage: EmptyLocalStorage(), detectSessionInUri: false, autoRefreshToken: false),
-    );
-  });
-
-  setUp(() async {
-    _online = true;
-    final expires = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
-    String part(Object o) => base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
-    await Supabase.instance.client.auth.recoverSession(jsonEncode({
-      'access_token': '${part({'alg': 'HS256', 'typ': 'JWT'})}.${part({'sub': 'me', 'exp': expires})}.x',
-      'refresh_token': 'r', 'token_type': 'bearer', 'expires_in': 3600, 'expires_at': expires, //
-      'user': {
-        'id': 'me', 'aud': 'authenticated', 'email': 'alexandra.montgomery@example.com', 'created_at': '2026-01-01T00:00:00Z',
-        'app_metadata': <String, Object>{}, 'user_metadata': <String, Object>{}, //
-      },
-    }));
-  });
+  setUpAll(startWholeApp);
+  setUp(signInSample);
 
   Future<void> wait(WidgetTester tester, [int frames = 12]) async {
     for (var i = 0; i < frames; i++) {
@@ -210,7 +129,7 @@ void main() {
         await look(tester, until: find.text(shows));
         expect(tester.takeException(), isNull, reason: '${t.name} on $name');
       }
-    }, () => MockClient(_internet)), variant: reminderHere);
+    }, () => MockClient(sampleInternet)), variant: reminderHere);
 
     testWidgets('signing in and up fits $name', (tester) async {
       for (final page in const [SignInScreen(), CreateAccountScreen()]) {
@@ -225,10 +144,10 @@ void main() {
     await onScreen(tester, const Size(390, 844), 1, const ClotheslyApp(), edges: const FakeViewPadding(top: 47, bottom: 34));
     await outfitClearOfHours(tester);
     expect(tester.getRect(find.text('Yellow Umbrella').first).bottom, lessThan(tester.getRect(find.byType(ClotheslyBottomNav)).top));
-  }, () => MockClient(_internet)), variant: reminderHere);
+  }, () => MockClient(sampleInternet)), variant: reminderHere);
 
   testWidgets('opens without internet, says so, and every tab still works', (tester) => http.runWithClient(() async {
-    _online = false;
+    online = false;
     await onScreen(tester, const Size(360, 800), 1, const ClotheslyApp());
     // The database client tries again for seven seconds before it gives up.
     for (var i = 0; i < 10 && find.text('Try again').evaluate().isEmpty; i++) {
@@ -240,12 +159,12 @@ void main() {
       await wait(tester);
       expect(tester.takeException(), isNull, reason: t.name);
     }
-    _online = true;
+    online = true;
     await tester.tap(tab(NavTab.home));
     await wait(tester, 20);
     expect(find.text('Try again'), findsNothing);
     await wait(tester, 60); // the other tabs' last tries
-  }, () => MockClient(_internet)), variant: reminderHere);
+  }, () => MockClient(sampleInternet)), variant: reminderHere);
 
   group('signed out', () {
     setUp(() => Supabase.instance.client.auth.signOut(scope: SignOutScope.local));
@@ -257,7 +176,7 @@ void main() {
       await onScreen(tester, const Size(841, 720), 1, const ClotheslyApp(fromReminder: true));
       await look(tester);
       expect(tester.takeException(), isNull);
-    }, () => MockClient(_internet)), variant: reminderHere);
+    }, () => MockClient(sampleInternet)), variant: reminderHere);
   });
 
   group('the reminder and the phone', () {
@@ -272,7 +191,7 @@ void main() {
       await wait(tester);
       expect(find.text('a page on top'), findsNothing);
       expect(tester.widget<ClotheslyBottomNav>(find.byType(ClotheslyBottomNav)).activeTab, NavTab.home);
-    }, () => MockClient(_internet)), variant: reminderHere);
+    }, () => MockClient(sampleInternet)), variant: reminderHere);
 
     testWidgets('Back goes to Today before it leaves', (tester) => http.runWithClient(() async {
       await onScreen(tester, const Size(390, 844), 1, const ClotheslyApp());
@@ -283,7 +202,7 @@ void main() {
       await wait(tester);
       expect(open(), NavTab.home);
       expect(await tester.binding.handlePopRoute(), isFalse); // Android closes the app
-    }, () => MockClient(_internet)), variant: reminderHere);
+    }, () => MockClient(sampleInternet)), variant: reminderHere);
 
     testWidgets('comes back to the same tab after Android closed it', (tester) => http.runWithClient(() async {
       await onScreen(tester, const Size(390, 844), 1, const ClotheslyApp());
@@ -292,7 +211,7 @@ void main() {
       await tester.restartAndRestore();
       await wait(tester);
       expect(tester.widget<ClotheslyBottomNav>(find.byType(ClotheslyBottomNav)).activeTab, NavTab.wardrobe);
-    }, () => MockClient(_internet)), variant: reminderHere);
+    }, () => MockClient(sampleInternet)), variant: reminderHere);
 
     testWidgets('opens again after Android closed it in the first visit', (tester) => http.runWithClient(() async {
       await tester.runAsync(() => Supabase.instance.client.auth.signOut(scope: SignOutScope.local));
@@ -307,7 +226,7 @@ void main() {
       await wait(tester);
       expect(tester.takeException(), isNull);
       expect(tester.widget<ClotheslyBottomNav>(find.byType(ClotheslyBottomNav)).activeTab, NavTab.wardrobe);
-    }, () => MockClient(_internet)), variant: reminderHere);
+    }, () => MockClient(sampleInternet)), variant: reminderHere);
 
     testWidgets('no reminder where there is no phone', (tester) async {
       expect(Reminder.available, isFalse);

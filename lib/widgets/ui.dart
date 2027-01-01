@@ -263,8 +263,8 @@ class AppButton extends StatelessWidget {
   }
 }
 
-/// Round white button with one icon (44pt). Set [selected] on a toggle: a heart
-/// stays orange while its piece is a favorite.
+/// Round white button with one icon (44pt, in the 48 that Android asks for). Set
+/// [selected] on a toggle: a heart stays orange while its piece is a favorite.
 class IconCircleButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onPressed;
@@ -304,14 +304,17 @@ class IconCircleButton extends StatelessWidget {
       selected: selected,
       semanticLabel: semanticLabel,
       focusRadius: round,
-      child: SizedBox.square(
-        dimension: size,
-        child: filled
-            ? DecoratedBox(
-                decoration: const BoxDecoration(color: AppColors.ink, shape: BoxShape.circle),
-                child: Center(child: mark),
-              )
-            : Panel(floating: true, borderRadius: round, child: Center(child: mark)),
+      child: Padding(
+        padding: EdgeInsets.all(math.max(0, (48 - size) / 2)),
+        child: SizedBox.square(
+          dimension: size,
+          child: filled
+              ? DecoratedBox(
+                  decoration: const BoxDecoration(color: AppColors.ink, shape: BoxShape.circle),
+                  child: Center(child: mark),
+                )
+              : Panel(floating: true, borderRadius: round, child: Center(child: mark)),
+        ),
       ),
     );
   }
@@ -360,7 +363,7 @@ class HintPill extends StatelessWidget {
             semanticLabel: semanticLabel,
             focusRadius: BorderRadius.circular(Radii.pill),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
+              constraints: const BoxConstraints(minHeight: 48),
               child: Center(widthFactor: 1, heightFactor: 1, child: pill),
             ),
           );
@@ -414,7 +417,8 @@ class Heading extends StatelessWidget {
           Text(eyebrow!.toUpperCase(), style: AppText.eyebrow(), textAlign: align),
           const SizedBox(height: Space.xs + Space.xxs),
         ],
-        Semantics(header: true, child: Text(title, style: style ?? AppText.title1(), textAlign: align)),
+        // The first one names its page, which is read when the page opens.
+        Semantics(header: true, namesRoute: true, child: Text(title, style: style ?? AppText.title1(), textAlign: align)),
         if (text != null) ...[
           const SizedBox(height: Space.xs + Space.xxs),
           Text(text!, style: AppText.callout(color: AppColors.inkSecondary), textAlign: align),
@@ -477,9 +481,9 @@ class SectionHeader extends StatelessWidget {
               onTap: onAction,
               semanticLabel: action,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
+                constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Space.md, horizontal: Space.xs),
+                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: Space.xs),
                   child: Text(action!, style: AppText.callout(color: AppColors.accent, weight: FontWeight.w600)),
                 ),
               ),
@@ -576,7 +580,8 @@ class InsetGroup extends StatelessWidget {
   }
 }
 
-/// Selectable capsule used for filters and style choices (44pt target).
+/// Selectable capsule used for filters and style choices: 44 high, in the 48
+/// that Android asks for.
 class ChoicePill extends StatelessWidget {
   final String label;
   final bool selected;
@@ -594,7 +599,8 @@ class ChoicePill extends StatelessWidget {
       child: AnimatedContainer(
         duration: Motion.of(context, Motion.quick),
         curve: Motion.out,
-        constraints: const BoxConstraints(minHeight: 44),
+        constraints: const BoxConstraints(minHeight: 44, minWidth: 48),
+        margin: const EdgeInsets.symmetric(vertical: Space.xxs),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: Space.sm),
         decoration: BoxDecoration(
           color: selected ? AppColors.ink : AppColors.surface,
@@ -889,18 +895,14 @@ class _AppTextFieldState extends State<AppTextField> {
     final focused = _focus.hasFocus;
     Widget? suffix = widget.suffix;
     if (widget.showVisibilityToggle) {
-      suffix = Semantics(
-        button: true,
-        label: _hidden ? 'Show password' : 'Hide password',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _hidden = !_hidden),
-          child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Icon(_hidden ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
-                size: 20, color: AppColors.inkSecondary),
-          ),
+      suffix = Pressable(
+        onTap: () => setState(() => _hidden = !_hidden),
+        haptic: false,
+        semanticLabel: _hidden ? 'Show password' : 'Hide password',
+        focusRadius: BorderRadius.circular(Radii.pill),
+        child: SizedBox.square(
+          dimension: 48,
+          child: Icon(_hidden ? CupertinoIcons.eye : CupertinoIcons.eye_slash, size: 20, color: AppColors.inkSecondary),
         ),
       );
     }
@@ -985,7 +987,7 @@ class _AppTextFieldState extends State<AppTextField> {
   }
 }
 
-/// Inline error line with icon, used under fields and forms.
+/// Inline error line with icon, used under fields and forms. Read when it appears.
 class FieldError extends StatelessWidget {
   final String message;
   const FieldError(this.message, {super.key});
@@ -1002,7 +1004,9 @@ class FieldError extends StatelessWidget {
             child: Icon(CupertinoIcons.exclamationmark_circle_fill, size: 15, color: AppColors.danger),
           ),
           const SizedBox(width: Space.xs + Space.xxs),
-          Expanded(child: Text(message, style: AppText.footnote(color: AppColors.danger))),
+          Expanded(
+            child: Semantics(liveRegion: true, child: Text(message, style: AppText.footnote(color: AppColors.danger))),
+          ),
         ],
       ),
     );
@@ -1149,6 +1153,7 @@ class _LargeTitlePageState extends State<LargeTitlePage> {
                               Text(widget.subtitle!.toUpperCase(), style: AppText.eyebrow()),
                             Semantics(
                               header: true,
+                              namesRoute: true,
                               child: Text(widget.title, style: AppText.largeTitle()),
                             ),
                           ],
@@ -1214,6 +1219,7 @@ Future<T?> showAppSheet<T>(BuildContext context, {required WidgetBuilder builder
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     barrierColor: AppColors.scrim,
+    barrierLabel: 'Close',
     sheetAnimationStyle: AnimationStyle(
       duration: Motion.of(context, const Duration(milliseconds: 380)),
       reverseDuration: Motion.of(context, const Duration(milliseconds: 240)),
@@ -1312,7 +1318,7 @@ class EmptyState extends StatelessWidget {
           Text(message, style: AppText.subhead(), textAlign: TextAlign.center),
           if (actionLabel != null) ...[
             const SizedBox(height: Space.lg),
-            AppButton(label: actionLabel!, onPressed: onAction, expand: false, height: 46),
+            AppButton(label: actionLabel!, onPressed: onAction, expand: false, height: 48),
           ],
           if (secondaryLabel != null) ...[
             const SizedBox(height: Space.sm),
@@ -1321,7 +1327,7 @@ class EmptyState extends StatelessWidget {
               onPressed: onSecondary,
               variant: ButtonVariant.tinted,
               expand: false,
-              height: 46,
+              height: 48,
             ),
           ],
         ],

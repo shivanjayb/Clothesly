@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../theme/app_theme.dart';
 
@@ -91,4 +92,75 @@ class CountTo extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Tells what moves all the time, such as wind or rain, if it is on the screen
+/// now. Further down a page it would keep the phone busy for nobody.
+class WhileSeen extends StatefulWidget {
+  final Widget Function(BuildContext context, bool seen) builder;
+  const WhileSeen(this.builder, {super.key});
+
+  /// For what runs on tickers: they rest while it can't be seen.
+  WhileSeen.child(Widget child, {super.key}) : builder = ((_, seen) => TickerMode(enabled: seen, child: child));
+
+  @override
+  State<WhileSeen> createState() => _WhileSeenState();
+}
+
+class _WhileSeenState extends State<WhileSeen> {
+  ScrollPosition? _page;
+  bool _seen = false, _looking = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final page = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    if (page == _page) return;
+    _page?.removeListener(_look);
+    _page = page?..addListener(_look);
+  }
+
+  @override
+  void dispose() {
+    _page?.removeListener(_look);
+    super.dispose();
+  }
+
+  void _look() {
+    if (_looking) return;
+    _looking = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _looking = false;
+      final box = mounted ? context.findRenderObject() : null;
+      if (box is! RenderBox || !box.hasSize) return;
+      final top = box.localToGlobal(Offset.zero).dy;
+      final seen = top < MediaQuery.sizeOf(context).height && top + box.size.height > 0;
+      if (seen != _seen) setState(() => _seen = seen);
+    });
+  }
+
+  // It also moves without a scroll, when something above it grows or shrinks.
+  @override
+  Widget build(BuildContext context) => _Painted(_look, child: widget.builder(context, _seen));
+}
+
+class _Painted extends SingleChildRenderObjectWidget {
+  final VoidCallback onPaint;
+  const _Painted(this.onPaint, {super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderPainted(onPaint);
+  @override
+  void updateRenderObject(BuildContext context, _RenderPainted box) => box.onPaint = onPaint;
+}
+
+class _RenderPainted extends RenderProxyBox {
+  VoidCallback onPaint;
+  _RenderPainted(this.onPaint);
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    onPaint();
+    super.paint(context, offset);
+  }
 }

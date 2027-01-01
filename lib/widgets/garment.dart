@@ -186,6 +186,30 @@ class _GarmentTintState extends State<GarmentTint> {
 ImageRenderMethodForWeb _webRender(Object? files) =>
     files == null ? ImageRenderMethodForWeb.HtmlImage : ImageRenderMethodForWeb.HttpGet;
 
+/// A photo decoded only as large as it covers its card. A whole one takes three
+/// times the memory of what a card shows, and a wardrobe has many.
+class _AsShown extends ImageProvider<(Object, int, int)> {
+  final ImageProvider photo;
+  final int width, height;
+
+  /// In steps, so that a card a little wider doesn't read its photo again.
+  _AsShown(this.photo, Size size) : width = _step(size.width), height = _step(size.height);
+  static int _step(double pixels) => pixels.isFinite ? (pixels / 64).ceil() * 64 : 4096;
+
+  @override
+  Future<(Object, int, int)> obtainKey(ImageConfiguration configuration) =>
+      photo.obtainKey(configuration).then((key) => (key, width, height));
+
+  @override
+  ImageStreamCompleter loadImage((Object, int, int) key, ImageDecoderCallback decode) => photo.loadImage(
+        key.$1,
+        (buffer, {getTargetSize}) => decode(buffer, getTargetSize: (w, h) {
+          final scale = max(width / w, height / h);
+          return ui.TargetImageSize(width: scale < 1 ? (w * scale).ceil() : w);
+        }),
+      )..addEphemeralErrorListener((_, _) => scheduleMicrotask(() => imageCache.evict(key))); // or it never tries again
+}
+
 /// The piece's photo. Without one, its 3D model, or a drawing when there is no
 /// model of its kind or [flat] asks for one.
 class GarmentPicture extends StatelessWidget {
@@ -205,23 +229,30 @@ class GarmentPicture extends StatelessWidget {
           ? CustomPaint(size: Size.infinite, painter: _GarmentPainter(GarmentShape.of(name, type), garmentColor(name, type)))
           : GarmentView(item: {'name': name, 'category': type}, angle: -0.35),
     );
+    final ImageProvider picture;
     if (photo case final bytes?) {
-      return Image.memory(bytes, fit: BoxFit.cover, width: double.infinity, height: double.infinity, gaplessPlayback: true);
+      picture = MemoryImage(bytes);
+    } else if (imageUrl case final url? when url.isNotEmpty) {
+      picture = _GarmentTintState._provider(url);
+    } else {
+      return drawing;
     }
-    if (imageUrl == null || imageUrl!.isEmpty) return drawing;
-    final (:url, :files) = OwnPhotos.source(imageUrl!);
-    return CachedNetworkImage(
-      imageUrl: url,
-      cacheManager: files,
-      imageRenderMethodForWeb: _webRender(files),
-      fit: BoxFit.cover,
-      width: double.infinity,
-      height: double.infinity,
-      fadeInDuration: Motion.of(context, Motion.base),
-      // An empty card until the photo is in: a drawing first would flicker.
-      placeholder: (_, _) => const SizedBox.expand(),
-      errorWidget: (_, _, _) => drawing,
-    );
+    return LayoutBuilder(builder: (context, box) {
+      final ratio = MediaQuery.devicePixelRatioOf(context);
+      return Image(
+        image: _AsShown(picture, box.biggest * ratio),
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        gaplessPlayback: photo != null,
+        // An empty card until the photo is in: a drawing first would flicker.
+        frameBuilder: (context, child, frame, atOnce) => atOnce || photo != null
+            ? child
+            : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: Motion.of(context, Motion.base), child: child),
+        errorBuilder: (_, _, _) => drawing,
+        excludeFromSemantics: true,
+      );
+    });
   }
 }
 

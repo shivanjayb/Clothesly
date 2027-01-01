@@ -70,6 +70,7 @@ class _HourTimelineState extends State<HourTimeline> {
           child: Container(
             width: 44,
             height: 44,
+            margin: const EdgeInsets.all(Space.xxs),
             decoration: const BoxDecoration(color: AppColors.ink, shape: BoxShape.circle),
             child: Icon(playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
                 size: 18, color: AppColors.onInk),

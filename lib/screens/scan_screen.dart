@@ -402,7 +402,7 @@ class _ProblemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final byHand = AppButton(label: 'Add it by hand', variant: ButtonVariant.tinted, height: 44, onPressed: onByHand);
+    final byHand = AppButton(label: 'Add it by hand', variant: ButtonVariant.tinted, height: 48, onPressed: onByHand);
     return SurfaceCard(
       child: Column(
         children: [
@@ -418,7 +418,7 @@ class _ProblemCard extends StatelessWidget {
           if (onAgain == null)
             byHand
           else
-            _Two(byHand, AppButton(label: 'Read again', variant: ButtonVariant.tinted, height: 44, onPressed: onAgain)),
+            _Two(byHand, AppButton(label: 'Read again', variant: ButtonVariant.tinted, height: 48, onPressed: onAgain)),
         ],
       ),
     );
@@ -456,7 +456,7 @@ class _PieceRow extends StatelessWidget {
           Expanded(
             child: Pressable(
               onTap: onEdit,
-              semanticLabel: '${name.isEmpty ? 'Piece without a name' : name}, $about${note == null ? '' : '. $note'}. Change',
+              semanticLabel: '${name.isEmpty ? 'Piece without a name' : name}, $about${note == null ? '' : '. $note'}${note?.endsWith('?') == true ? '' : '.'} Change',
               focusRadius: BorderRadius.circular(Radii.md),
               child: Row(
                 children: [
@@ -509,7 +509,7 @@ class _CloseColours extends StatelessWidget {
             const SizedBox(height: Space.sm),
             Wrap(
               spacing: Space.sm,
-              runSpacing: Space.sm,
+              runSpacing: Space.xs,
               children: [
                 for (final n in names)
                   ChoicePill(
@@ -622,7 +622,7 @@ class _EditSheetState extends State<_EditSheet> {
                 label: 'These are two pieces',
                 icon: CupertinoIcons.scissors,
                 variant: ButtonVariant.tinted,
-                height: 44,
+                height: 48,
                 onPressed: () => setState(() => _cut = 0.5),
               ),
             ),

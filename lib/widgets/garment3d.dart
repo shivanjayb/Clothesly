@@ -121,7 +121,6 @@ class _Turn {
   final Size size; // of the whole picture, in metres
   final List<Map<String, _Layer>> steps;
   final List<_Edge>? edges; // of a jacket that is done up
-  Uint8List? bytes;
   _Turn(this.size, this.steps, this.edges);
 }
 
@@ -155,14 +154,18 @@ typedef _Key = (String kind, int step, String layer, int smaller); // drawn from
 
 /// Every model's pictures: read when first asked for, decoded one at a time,
 /// and let go again when they haven't been looked at for a while.
-class _Models extends ChangeNotifier {
+class _Models extends ChangeNotifier with WidgetsBindingObserver {
   static final it = _Models();
   static const _budget = 72 * 1024 * 1024;
+
+  _Models() {
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   Map<String, _Turn>? _kinds;
   final outlines = <String, List<Outline>>{}; // of each figure, by its prefix
   Future<void>? _reading;
-  final _files = <String, Future<void>>{};
+  final _files = <String, Future<Uint8List>>{};
   final _ready = <_Key, ui.Image>{}; // oldest use first
   final _waiting = <_Key>[];
   final _failed = <_Key>{};
@@ -233,11 +236,9 @@ class _Models extends ChangeNotifier {
   Future<bool> _decode(_Key key) async {
     final (kind, step, layer, smaller) = key;
     final turn = _kinds![kind]!;
-    if (turn.bytes == null) {
-      await (_files[kind] ??= rootBundle.load('assets/showroom/$kind.bin').then((d) => turn.bytes = Uint8List.sublistView(d)));
-    }
+    final bytes = await (_files[kind] ??= rootBundle.load('assets/showroom/$kind.bin').then(Uint8List.sublistView));
     final l = turn.steps[step][layer]!;
-    final buffer = await ui.ImmutableBuffer.fromUint8List(Uint8List.sublistView(turn.bytes!, l.at, l.at + l.length));
+    final buffer = await ui.ImmutableBuffer.fromUint8List(Uint8List.sublistView(bytes, l.at, l.at + l.length));
     // This also lets go of the buffer. Works the same in a browser, where
     // ImageDescriptor can't tell the size.
     final codec = await ui.instantiateImageCodecWithSize(
@@ -248,13 +249,25 @@ class _Models extends ChangeNotifier {
     codec.dispose();
     _ready[key] = image;
     _held += image.width * image.height * 4;
-    while (_held > _budget && _ready.length > 40) {
+    _letGo(_budget);
+    notifyListeners();
+    return true;
+  }
+
+  /// Down to [size], but never the ones looked at last.
+  void _letGo(int size) {
+    while (_held > size && _ready.length > 40) {
       final old = _ready.remove(_ready.keys.first)!;
       _held -= old.width * old.height * 4;
       old.dispose();
     }
-    notifyListeners();
-    return true;
+  }
+
+  /// The phone is short of memory, and closes apps that keep theirs.
+  @override
+  void didHaveMemoryPressure() {
+    _letGo(0);
+    _files.clear();
   }
 }
 
@@ -572,8 +585,9 @@ class TurnController extends ValueNotifier<double> {
   }
 
   /// 'F', 'S' or 'B': the side showing now.
-  String get side {
-    final c = cos(value);
+  String get side => sideAt(value);
+  static String sideAt(double angle) {
+    final c = cos(angle);
     return c > 0.7 ? 'F' : (c < -0.7 ? 'B' : 'S');
   }
 
@@ -585,6 +599,47 @@ class TurnController extends ValueNotifier<double> {
 }
 
 // ─── Widgets ──────────────────────────────────────────────────────────────────
+
+/// A picture to drag round. Without a finger to drag, a screen reader turns it
+/// a quarter at a time and says which side shows. Null [turn]: it stays put.
+class Turnable extends StatelessWidget {
+  final String label;
+  final TurnController? turn;
+  final Widget child;
+  const Turnable({super.key, required this.label, required this.turn, required this.child});
+
+  static String _seen(double angle) => switch (TurnController.sideAt(angle)) {
+        'F' => 'Seen from the front',
+        'B' => 'Seen from the back',
+        _ => 'Seen from the side',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final turn = this.turn;
+    if (turn == null) return Semantics(label: label, image: true, child: child);
+    return ValueListenableBuilder(
+      valueListenable: turn,
+      builder: (_, angle, child) => Semantics(
+        label: label,
+        image: true,
+        value: _seen(angle),
+        increasedValue: _seen(angle + pi / 2),
+        decreasedValue: _seen(angle - pi / 2),
+        onIncrease: () => turn.turnTo(turn.value + pi / 2),
+        onDecrease: () => turn.turnTo(turn.value - pi / 2),
+        child: child,
+      ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onHorizontalDragUpdate: (d) => turn.drag(d.delta.dx),
+        onHorizontalDragEnd: (d) => turn.fling(d.primaryVelocity ?? 0),
+        child: child,
+      ),
+    );
+  }
+}
 
 /// A piece hanging on its hanger, in its own colour. It is sized to fit its
 /// box, with the hook [hook] below the top, where a rail goes. A piece there is

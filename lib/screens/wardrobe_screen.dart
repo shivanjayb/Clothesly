@@ -157,7 +157,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         onWalk: _walkTo,
         onOpen: _openRail,
         bar: PageBar(
-          leading: const SizedBox(width: 44),
+          leading: const SizedBox(width: 48),
           title: 'Wardrobe',
           subtitle: _closet.loading || _closet.loadError != null ? ' ' : '${_closet.pieces.length} ${_closet.pieces.length == 1 ? 'piece' : 'pieces'}',
           trailing: IconCircleButton(
@@ -283,31 +283,13 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
           (_, i) => Reveal(
             key: ValueKey('$_filter${visible[i]['id']}'),
             order: i.clamp(0, 4),
-            child: _PieceCard(closet: _closet, item: visible[i]),
+            child: RepaintBoundary(child: _PieceCard(closet: _closet, item: visible[i])),
           ),
         ),
     ];
   }
 
-  Widget _cards(int count, Widget Function(BuildContext, int) card) => SliverLayoutBuilder(
-        builder: (context, box) {
-          final across = (box.crossAxisExtent / 220).floor().clamp(2, 3);
-          final width = (box.crossAxisExtent - 2 * Space.gutter - (across - 1) * Space.md) / across;
-          return SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            sliver: SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: across,
-                mainAxisSpacing: Space.md,
-                crossAxisSpacing: Space.md,
-                mainAxisExtent: pieceCardHeight(context, width),
-              ),
-              itemCount: count,
-              itemBuilder: card,
-            ),
-          );
-        },
-      );
+  Widget _cards(int count, Widget Function(BuildContext, int) card) => PictureCards(count, card, words: 40, ratio: 1.08);
 }
 
 class _PieceCard extends StatelessWidget {
@@ -325,7 +307,7 @@ class _PieceCard extends StatelessWidget {
             focusRadius: BorderRadius.circular(Radii.lg),
             child: GarmentCard(item: item),
           ),
-          Positioned(top: Space.md, right: Space.md, child: HeartButton(closet: closet, item: item)),
+          Positioned(top: Space.md - 2, right: Space.md - 2, child: HeartButton(closet: closet, item: item)),
         ],
       );
 }
@@ -476,7 +458,7 @@ class _WallsState extends State<_Walls> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const IgnorePointer(child: _LiveDot()),
+                    IgnorePointer(child: WhileSeen.child(const _LiveDot())),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
                       child: HintPill(

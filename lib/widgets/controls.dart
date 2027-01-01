@@ -151,7 +151,7 @@ class _PillSelectorState extends State<PillSelector> with TickerProviderStateMix
               CustomPaint(
                 painter: _PillPainter(this, motion),
                 child: Padding(
-                  padding: EdgeInsets.all(widget.inset),
+                  padding: EdgeInsets.symmetric(horizontal: widget.inset),
                   child: Row(
                     children: [
                       for (var i = 0; i <= _last; i++)
@@ -163,7 +163,11 @@ class _PillSelectorState extends State<PillSelector> with TickerProviderStateMix
                             selected: i == widget.index,
                             semanticLabel: widget.labels[i],
                             focusRadius: BorderRadius.circular(Radii.pill),
-                            child: widget.builder(context, i, i == active),
+                            // Above and below the pill counts as the choice too.
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(vertical: widget.inset),
+                              child: widget.builder(context, i, i == active),
+                            ),
                           ),
                         ),
                     ],

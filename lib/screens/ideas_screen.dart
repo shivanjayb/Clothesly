@@ -22,7 +22,7 @@ import '../widgets/motion.dart';
 import '../widgets/rail.dart';
 import '../widgets/showroom.dart';
 import '../widgets/ui.dart';
-import 'piece_screen.dart' show BackOnTop;
+import 'piece_screen.dart' show BackOnTop, PictureCards;
 
 typedef _Pieces = List<Map<String, dynamic>>;
 
@@ -220,7 +220,7 @@ class _IdeasScreenState extends State<IdeasScreen> {
                 if (_failed)
                   _note(ErrorState(title: 'Looks unavailable', message: "Couldn't open the looks. Try again.", onRetry: _load))
                 else if (looks == null)
-                  _grid(4, (_, _) => const SkeletonBox(height: double.infinity, radius: Radii.lg))
+                  _grid(4, (_, i) => Semantics(label: i == 0 ? 'Loading looks' : null, child: const SkeletonBox(height: double.infinity, radius: Radii.lg)))
                 else if (looks.isEmpty)
                   _note(_today && _place == null
                       ? EmptyState(
@@ -265,25 +265,7 @@ class _IdeasScreenState extends State<IdeasScreen> {
         child: Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: SurfaceCard(child: child)),
       );
 
-  Widget _grid(int count, Widget Function(BuildContext, int) card) => SliverLayoutBuilder(
-        builder: (context, box) {
-          final across = (box.crossAxisExtent / 220).floor().clamp(2, 3);
-          final width = (box.crossAxisExtent - 2 * Space.gutter - (across - 1) * Space.md) / across;
-          return SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gutter),
-            sliver: SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: across,
-                mainAxisSpacing: Space.md,
-                crossAxisSpacing: Space.md,
-                mainAxisExtent: width * 1.3 + MediaQuery.textScalerOf(context).scale(62) + Space.xxl,
-              ),
-              itemCount: count,
-              itemBuilder: card,
-            ),
-          );
-        },
-      );
+  Widget _grid(int count, Widget Function(BuildContext, int) card) => PictureCards(count, card, words: 62, ratio: 1.3, alone: 0.9);
 }
 
 /// What is kept already, here or before, so a look opened again still says so. By
@@ -497,21 +479,15 @@ class _IdeaSheetState extends State<_IdeaSheet> with TickerProviderStateMixin {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Semantics(
-            image: true,
+          Turnable(
             label: onModel ? 'A model wearing $names' : 'The pieces of this look: $names',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              excludeFromSemantics: true,
-              onHorizontalDragUpdate: (d) => _turn.drag(d.delta.dx),
-              onHorizontalDragEnd: (d) => _turn.fling(d.primaryVelocity ?? 0),
-              child: SizedBox(
-                height: (size.height * 0.42).clamp(220.0, 460.0),
-                width: double.infinity,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.xxl),
-                  child: LookPicture(items: pieces, turn: _turn),
-                ),
+            turn: _turn,
+            child: SizedBox(
+              height: (size.height * 0.42).clamp(220.0, 460.0),
+              width: double.infinity,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.xxl),
+                child: LookPicture(items: pieces, turn: _turn),
               ),
             ),
           ),

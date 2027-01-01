@@ -160,7 +160,7 @@ class _RainTile extends StatelessWidget {
         title: '$name today',
         value: CountTo(chance, from: 0, format: (v) => '${v.round()}%', style: AppText.figure()),
         note: chance > 60 ? (name == 'Snow' ? 'Wrap up and watch your step' : 'Expect to get wet') : (chance > 30 ? 'Might catch a ${name == 'Snow' ? 'flurry' : 'shower'}' : (now ? 'There’s ${name.toLowerCase()} around right now' : 'Should stay dry')),
-        behind: _Loop((t) => _WaterPainter(t, chance / 100)),
+        behind: WhileSeen.child(_Loop((t) => _WaterPainter(t, chance / 100))),
       );
 }
 
@@ -204,7 +204,7 @@ class _WindTile extends StatelessWidget {
           style: AppText.figure(),
         ),
         note: kmh < 8 ? 'Barely a breeze' : (kmh < 25 ? 'Enough to open a loose jacket' : 'Hold on to your hat'),
-        behind: _Loop((t) => _WindPainter(t, (kmh / 45).clamp(0.05, 1))),
+        behind: WhileSeen.child(_Loop((t) => _WindPainter(t, (kmh / 45).clamp(0.05, 1)))),
       );
 }
 

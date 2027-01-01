@@ -23,7 +23,7 @@ class _QuietLine extends StatelessWidget {
           onTap: onTap,
           semanticLabel: label,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
