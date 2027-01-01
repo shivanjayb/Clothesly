@@ -101,6 +101,13 @@ A personal account made after November 13, 2023 can't publish before [a closed t
 - From February 15, 2027, [Google Play](https://developer.android.com/google/play/vitals/code-optimization) may show an app less often when it has 10 MB or more of code and is not shrunk, optimized and renamed by at least 25% each. We stay below 10 MB, so a code optimization tip in Play Console is only advice. If `check_android.py` says the code has reached 10 MB, first look at what the new library brought in. If it has to stay, remove `-dontoptimize` and `-dontobfuscate` from `android/app/proguard-rules.pro`, keep fewer packages whole, and try everything on a real phone again.
 - From April 2027, Google Play asks apps with sign-in to sign people in again by themselves on a new phone, with Android's Restore Credentials. Not built yet.
 
+## GitHub download
+Until the app is on Google Play, people install the APK from [GitHub releases](https://github.com/shivanjayb/Clothesly/releases/latest). The README and other sites link to `releases/latest/download/clothesly.apk`.
+
+1. Build the APK as in step 3 above, with `key.properties` in place and a higher build number. Every download must be signed with the same upload key: Android refuses an update signed with another one.
+2. Name the file `clothesly.apk`, attach it to a new release, and mark that release as latest. Another name breaks the links.
+3. The Google Play version will be signed with Google's own key, so someone with the GitHub version has to uninstall it before installing from Google Play. Say so when that day comes.
+
 ## App Store
 Apple's [guideline 4.8](https://developer.apple.com/app-store/review/guidelines/#login-services) asks apps that offer Google sign-in to also offer a sign-in that can hide the email address, such as **Sign in with Apple**. The app doesn't have one yet: add it, or leave Google out on iPhone, before the App Store release.
 
