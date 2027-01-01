@@ -13,6 +13,8 @@ Future<void> writeText(String name, String text) async {
 
 Future<void> deleteText(String name) async => (await _prefs).remove('store/$name');
 
+Future<bool> hasText(String name) async => (await _prefs).containsKey('store/$name');
+
 // A browser has room for a few photos only, so the app keeps just the ones that
 // wait to be uploaded.
 Future<Uint8List?> readBytes(String name) async {
@@ -20,7 +22,7 @@ Future<Uint8List?> readBytes(String name) async {
   return text == null ? null : base64Decode(text);
 }
 
-Future<bool> hasBytes(String name) async => (await _prefs).containsKey('store/$name');
+Future<bool> hasBytes(String name) => hasText(name);
 
 Future<void> writeBytes(String name, Uint8List bytes) => writeText(name, base64Encode(bytes));
 
