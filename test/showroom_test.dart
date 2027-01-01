@@ -269,6 +269,17 @@ void main() {
     expect(todayHeadline(_weather(rain: 10, snow: 60)), endsWith('Up to 60% chance of snow.'));
   });
 
+  test('the headline fits every plan, and the jacket weather between a coat and none', () {
+    for (var t = -20; t < 27; t++) {
+      for (final sky in ['Clear', 'Light rain']) {
+        expect(wearTip(_day(t.toDouble(), sky)).text, isNot(matches(RegExp(r'\btee\b|hoodie|knit'))), reason: 'a wedding at $t');
+        expect(wearTip(_day(t.toDouble(), sky), training: true).text, isNot(contains('coat')), reason: 'a workout at $t');
+      }
+    }
+    expect(wearTip(_day(7, 'Clear')).text, isNot(contains('Warm coat')));
+    expect(wearTip(_day(-3, 'Snow'), snowChance: 90, training: true).text, 'Warm layers and shoes with grip');
+  });
+
   test('the timeline starts with the measured weather, then real forecast hours', () {
     final t = _weather().timeline;
     expect([for (final h in t) h.time], ['Now', '12 PM']);

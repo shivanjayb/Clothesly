@@ -457,7 +457,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, 
                   children: [
                     Text('WEAR TODAY', style: AppText.eyebrow()),
                     const SizedBox(height: Space.xs + Space.xxs),
-                    RevealWords(todayHeadline(weather), key: ValueKey(todayHeadline(weather)), style: AppText.title1()),
+                    if (todayHeadline(weather, training: _TodayMemory.occasion == Occasion.workout) case final words)
+                      RevealWords(words, key: ValueKey(words), style: AppText.title1()),
                   ],
                 ),
         )),
