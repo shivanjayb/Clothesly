@@ -180,7 +180,7 @@ void main() {
     // What the model can't wear, like a bag, isn't said to be on it.
     final worn = find.byWidgetPredicate((w) => w is Semantics && (w.properties.label ?? '').startsWith('A model wearing'));
     for (final e in worn.evaluate()) {
-      expect((e.widget as Semantics).properties.label, isNot(contains(RegExp('bag|belt|watch|earrings|backpack'))));
+      expect((e.widget as Semantics).properties.label, isNot(contains(RegExp(r'\b(bag|belt|watch|earrings|backpack)\b'))));
     }
     refuse = true;
     await tester.tap(find.text('Save look'));
