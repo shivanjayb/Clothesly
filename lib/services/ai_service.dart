@@ -72,7 +72,8 @@ class _Piece {
   final Swatch? color;
   final int warmth; // 0 light, 1 warm, 2 a winter coat
   double score = 0;
-  bool wrong = false; // something today speaks firmly against it
+  double against = 0; // how much today's weather and plans speak against it
+  bool get wrong => against > 0;
 
   _Piece(this.item)
       : name = '${item['name'] ?? ''}'.toLowerCase(),
@@ -192,16 +193,32 @@ class AIService {
     final need = training // moving keeps you warm
         ? (feels < -8 ? 3 : feels < 3 ? 2 : feels < 12 ? 1 : 0)
         : feels < 5 ? 3 : feels < 12 ? 2 : feels < kCold + guide.layerSooner ? 1 : 0;
-    bool speaksAgainst(_Piece p) => rules.firmly(p.name, p.type) || wet && p.type == 'Shoes' && RegExp(_open).hasMatch(p.name);
-
     final pieces = [for (final e in wardrobe) _Piece(e)];
+    // Going out, a hoodie only when it is their style for it, or there is no shirt.
+    final plain = !pieces.any((p) => p.type == 'Top' && !rules.firmly(p.name, p.type))
+        ? const <String>{}
+        : switch (plans) {
+            Occasion.date || Occasion.party => const {'Hoodie'},
+            Occasion.festival => const {'Hoodie', 'T-shirt'},
+            _ => const <String>{},
+          };
+    // Bare feet in the cold are worse than the wrong style of shoe, and a hoodie at a wedding worse than a chill.
+    double speaksAgainst(_Piece p) {
+      bool firm(List<AvoidRule> of) => of.any((r) => r.firm && r.hitsPiece(p.name, p.type));
+      final open = p.type == 'Shoes' && RegExp(_open).hasMatch(p.name);
+      return (firm(rules.weather) ? 1 : 0) +
+          (firm(rules.occasion) ? plans.dressy ? 1.5 : 1 : 0) +
+          (open && (wet || feels < 14) ? 1 : 0) +
+          (plain.contains(p.type) && p.style != style ? 1.5 : 0);
+    }
+
     for (final p in pieces) {
-      p.wrong = speaksAgainst(p);
+      p.against = speaksAgainst(p);
       p.score = _score(p, style: style, feels: feels, rainy: rainy, palette: palette, guide: guide, rules: rules) +
           (_cutFor(fit, p) ? 0.4 : 0) +
           0.3 * daily('${day.year}-${day.month}-${day.day} $style ${p.item['id'] ?? p.name}');
     }
-    final looks = _looks(pieces, style, need: need, feels: feels, rainy: rainy, training: training, cools: cooler != null && !(training && cooler.temp >= 11),
+    final looks = _looks(pieces, style, need: need, feels: feels, rainy: rainy, plans: plans, cools: cooler != null && !(training && cooler.temp >= 11),
         warms: warmer != null, guide: guide, heritage: heritage, traditional: traditional || plans.traditional);
 
     final f = formatTemp(feels, useCelsius: useCelsius);
@@ -318,7 +335,7 @@ class AIService {
     final missing = look?.traditional == true
         ? null
         : _missing(pieces, style, need: need, rate: (p) {
-            p.wrong = speaksAgainst(p);
+            p.against = speaksAgainst(p);
             p.score = _score(p, style: style, feels: feels, rainy: rainy, palette: palette, guide: guide, rules: rules);
           });
     if (missing != null) {
@@ -488,10 +505,11 @@ class AIService {
   List<_Look> _looks(
     List<_Piece> pieces,
     String style, {
-    required int need, required double feels, required bool rainy, required bool training, required bool cools, required bool warms, //
+    required int need, required double feels, required bool rainy, required Occasion plans, required bool cools, required bool warms, //
     required AboutGuide guide,
     required Tradition? heritage, required bool traditional,
   }) {
+    final training = plans == Occasion.workout;
     // The best few of each kind are plenty, and keep this quick on a phone.
     List<_Piece> top(bool Function(_Piece) of, int most, {bool warm = false}) {
       double rank(_Piece p) => p.score - (p.wrong ? 2 : 0) + (warm ? min(need, p.warmth) : 0);
@@ -504,7 +522,7 @@ class AIService {
     final bottoms = top(_isBottom, 10);
     final shoes = top((p) => p.type == 'Shoes', 6);
     var dresses = top((p) => p.type == 'Dress', 6, warm: true);
-    if (tops.isNotEmpty && bottoms.isNotEmpty) dresses = dresses.where((p) => !_farFrom(style, p)).toList();
+    if (tops.isNotEmpty && bottoms.isNotEmpty) dresses = training ? [] : dresses.where((p) => !_farFrom(style, p)).toList();
     if (tops.isEmpty && dresses.isEmpty) tops = layers; // a jacket is better than nothing
 
     final bodies = <({List<_Piece> body, bool traditional})>[
@@ -541,7 +559,7 @@ class AIService {
             final w = p == layer || p == shoe ? 0.8 : (body.length == 1 ? 2.0 : 1.0);
             total += p.score * w;
             weights += w;
-            if (p.wrong) wrong += 1;
+            wrong += p.against;
             if (p.type != 'Traditional' && _farFrom(style, p)) wrong += 0.5;
           }
           // A layer for tonight, and nothing hot under one that comes off.
@@ -549,11 +567,18 @@ class AIService {
           if (warms && body.isNotEmpty && body.first.warmth > 0) wrong += 0.5;
           // The headline asks for a waterproof layer, so one they have is worn.
           if (rain && layer == null && layers.any((l) => l.waterproof && !l.wrong)) wrong += 1.2;
+          if (rain && layer != null && !layer.waterproof && layers.any((l) => l.waterproof && !l.wrong)) wrong += 0.5;
           if (need > 1 && !training && layer == null && layers.any((l) => !l.wrong)) wrong += 1;
           if (training && feels >= -8 && (layer?.warmth ?? 0) > 1) wrong += 0.5;
-          if (training && layer != null && street(layer) && !layers.every(street)) wrong += 1;
+          // Nobody trains in a street coat, unless it is bitter cold or there is nothing else warm.
+          if (training && layer != null && street(layer) && (feels >= -8 || layer.warmth < 2) &&
+              (!layers.every(street) || tops.any((t) => t.warmth > 0 && !t.wrong))) {
+            wrong += 1;
+          }
           if (feels < 12 && !training && body.any((p) => RegExp(r'\btank|\bcrop|camisole').hasMatch(p.name) && _isTop(p))) wrong += 0.5;
-          if (feels < 8 && !tights && body.any((p) => p.bareLegs)) wrong += 1.5;
+          if (feels < 12 && !tights && body.any((p) => p.bareLegs)) wrong += feels < 8 ? 1.5 : 0.5;
+          if (feels >= 14 && feels < kCold && !own && shoe != null && RegExp(_open).hasMatch(shoe.name)) wrong += 0.5;
+          if (layer != null && layer.jacketOfSuit && body.any(_isShorts)) wrong += 0.5;
           if (feels < 0 && layer != null && layer.warmth < 2 && !training && layers.any((l) => l.warmth > 1 && !l.wrong)) wrong += 1;
           if (worn.where((p) => p.print).length > 1) wrong += 0.5;
           if (shoe != null && !training && (feels < -3 ? !shoe.name.contains('boot') : feels >= 27 && shoe.name.contains('boot'))) wrong += 0.5;

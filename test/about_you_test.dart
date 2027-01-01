@@ -235,6 +235,56 @@ void main() {
       expect(outfits / 12, greaterThan(6));
     });
 
+    test('dresses for the plan from what there is, also in the cold', () async {
+      const colors = ['Navy', 'White', 'Rust', 'Olive', 'Black', 'Cream', 'Burgundy', 'Sky blue'];
+      const kinds = [
+        ('oxford shirt', 'Top'), ('tee', 'T-shirt'), ('hoodie', 'Hoodie'), ('wool overcoat', 'Outerwear'), ('chinos', 'Pants'), //
+        ('leather sneakers', 'Shoes'), ('wool scarf', 'Accessory'), ('midi dress', 'Dress'), ('jeans', 'Pants'),
+      ];
+      final wardrobe = [
+        for (var i = 0; i < 58; i++) _piece('${colors[(i * 3 + i ~/ 9) % 8]} ${kinds[i % 9].$1}', '${kinds[i % 9].$2} - Casual'),
+        _piece('Black leather loafers', 'Shoes - Casual'),
+      ];
+      for (final temp in [-4.0, 2.0, 9.0, 14.0, 22.0]) {
+        for (var i = 0; i < 4; i++) {
+          Future<String> worn(Occasion o) async => _names(await _own(wardrobe, _weather(temp), occasion: o, shuffle: i));
+          for (final o in [Occasion.formal, Occasion.wedding]) {
+            expect(await worn(o), allOf(isNot(matches('hoodie|tee|jeans|sneakers')), contains('loafers')), reason: '${o.name} at $temp');
+          }
+          for (final o in [Occasion.party, Occasion.date, Occasion.festival]) {
+            expect(await worn(o), isNot(contains('hoodie')), reason: '${o.name} at $temp');
+          }
+          expect(await worn(Occasion.workout), isNot(matches('dress|overcoat')), reason: 'a workout at $temp');
+        }
+      }
+    });
+
+    test('keeps feet and legs out of the cold and the rain when it can', () async {
+      final few = [
+        for (final (name, type) in [
+          ('Cream sweater', 'Top'), ('White tee', 'T-shirt'), ('Blue jeans', 'Pants'), ('Black shorts', 'Pants'), ('White summer dress', 'Dress'), //
+          ('Beige trench coat', 'Outerwear'), ('Cream teddy coat', 'Outerwear'), ('Leather sandals', 'Shoes'), ('White sneakers', 'Shoes'),
+        ])
+          _piece(name, '$type - Casual'),
+      ];
+      for (final temp in [-3.0, 7.0, 14.0]) {
+        for (final o in Occasion.values) {
+          if (o.dressy && temp == 14) continue; // sneakers are no better there
+          expect(_names(await _own(few, _weather(temp), occasion: o)), isNot(contains('sandals')), reason: '${o.name} at $temp');
+        }
+      }
+      final wet = _names(await _own(few, _weather(9, rain: 85, condition: 'Light rain')));
+      expect(wet, allOf(contains('trench'), contains('jeans'), contains('sneakers')));
+    });
+
+    test('no shorts under a blazer when there are trousers', () async {
+      final r = await _own([
+        _piece('Light blue Oxford shirt', 'Top - Casual'), _piece('Black shorts', 'Pants - Casual'), _piece('Beige chinos', 'Pants - Casual'), //
+        _piece('Navy blazer', 'Outerwear - Formal'), _piece('White sneakers', 'Shoes - Casual'),
+      ], _weather(22), occasion: Occasion.festival);
+      expect(_names(r), allOf(contains('blazer'), contains('chinos')));
+    });
+
     test('a favorite wins between equals', () async {
       final wardrobe = [
         for (var i = 0; i < 4; i++) _piece('White Shirt $i', 'Top - Casual'), //
