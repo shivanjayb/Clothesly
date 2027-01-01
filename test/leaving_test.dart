@@ -50,6 +50,7 @@ void main() {
     await LocalStore.writeBytes('scan/p.jpg', jpg);
     await LocalStore.write('photo_use', {'use': 'face', 'piece': null});
     await LocalStore.write('forecast', {'key': 'Oslo'});
+    await DatabaseService.browse();
     await LocalStore.write('catalog', {'version': 2}); // nobody's
     final recent = await RecentLooks.load()..saw('look', yesterday);
     await pumpEventQueue();
@@ -139,6 +140,11 @@ void main() {
     test('a first scan that isn’t added yet, instead of the sign-in page', () async {
       expect(await DatabaseService.guestIsHere(), isFalse);
       await LocalStore.write('scan/list', {'who': null, 'pieces': <Object>[], 'photos': [{'id': 'p'}]});
+      expect(await DatabaseService.guestIsHere(), isTrue);
+    });
+
+    test('Today, when they chose to browse and kept nothing yet', () async {
+      await DatabaseService.browse();
       expect(await DatabaseService.guestIsHere(), isTrue);
     });
 

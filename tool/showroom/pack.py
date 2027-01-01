@@ -77,18 +77,23 @@ HEELED = ('_arch', '_pump', '_boot', '_tallboot')                            # t
 SOLED = {'sneaker', 'loafer', 'sandal', 'flat', 'pump', 'boot', 'tallboot'} | {f + k for f in FIGURES for k in ('boot', 'tallboot')}
 
 HEMS = {'zipup': .532, 'denim': .532, 'jacket': .562}                       # done up jackets, and how far down their hems are
+LONG = {'blazer': .516, 'coat': .516}                                       # and where a longer one's cuffs begin: `_closed` in garment3d.dart
 
 
-def edge(alpha, body, hem):
+def edge(alpha, body, hem, long=False):
     """How wide a jacket is, so that the app can keep what is under it from sticking out beside it: the height it
     starts at, left and right of its hem without the sleeves, then left and right for every two hundredths of the
-    picture's height from its collar down to where it is closed. All as parts of the picture."""
+    picture's height from its collar down to where it is closed. All as parts of the picture. A long one is cut
+    off at its cuffs instead, sleeves and all."""
     a = np.asarray(alpha) > 60; h, w = a.shape
     top = int(a.any(1).argmax())
-    # The hand in front of the hem has left a hole in it.
-    y = round(hem * h); runs, _ = ndimage.label((np.asarray(alpha)[y] > 20) | (body[y] > 20)); trunk = np.flatnonzero(runs == runs[w // 2])
-    sides = [trunk]
-    for y in np.arange(top, .33 * h, h / 200): sides.append(np.flatnonzero(a[round(y)]))
+    y = round(hem * h)
+    if long:
+        sides = [np.flatnonzero(a[y])]
+    else:
+        # The hand in front of the hem has left a hole in it.
+        runs, _ = ndimage.label((np.asarray(alpha)[y] > 20) | (body[y] > 20)); sides = [np.flatnonzero(runs == runs[w // 2])]
+    for y in np.arange(top, (.4 if long else .33) * h, h / 200): sides.append(np.flatnonzero(a[round(y)]))
     return [round(top / h, 4)] + [round(float(v), 3) for x in sides for v in (x[0] / w + .002, x[-1] / w - .002)]
 
 
@@ -127,7 +132,7 @@ def pack(clothes, model, out, *only):
                 blob += data
             if alpha is None: break
             if worn(kind) and not kind.endswith('_body'):
-                if kind.split('_')[1] in HEMS: edges.append(edge(alpha, body, HEMS[kind.split('_')[1]]))
+                if (k := kind.split('_')[1]) in HEMS | LONG: edges.append(edge(alpha, body, (HEMS | LONG)[k], k in LONG))
                 steps.append(step); continue
             small = alpha.resize((round(size[0] * 90), round(size[1] * 90)), Image.LANCZOS)
             pad = 12

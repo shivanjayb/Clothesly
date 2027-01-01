@@ -32,10 +32,22 @@ WearTip wearTip(DailyForecast day, {double rainChance = 0, double snowChance = 0
   );
 }
 
+/// Today's advice, for what is left of the day: once the rain and the warm hours
+/// are over, they are no reason to dress for them. Half way between now and the
+/// warmest hour to come, so a cold morning isn't dressed for its afternoon.
+WearTip wearTipToday(WeatherData weather) {
+  final now = weather.wearTemp, later = weather.laterToday?.warmest.temp ?? now, day = weather.daily.first;
+  return wearTip(
+    DailyForecast(day: day.day, maxTemp: later > now ? (now + later) / 2 : now, minTemp: day.minTemp, condition: weather.condition),
+    rainChance: weather.rainChance,
+    snowChance: weather.snowChance,
+  );
+}
+
 /// Today's advice as the headline on the window. Mentions rain or snow when it's likely.
 String todayHeadline(WeatherData weather) {
   if (weather.daily.isEmpty) return weather.condition;
-  final tip = wearTip(weather.daily.first, rainChance: weather.rainChance, snowChance: weather.snowChance).text;
+  final tip = wearTipToday(weather).text;
   final (:name, :chance) = weather.falling;
   return chance > kLikelyRain ? '$tip. Up to $chance% chance of ${name.toLowerCase()}.' : '$tip.';
 }

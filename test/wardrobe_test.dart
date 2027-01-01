@@ -12,6 +12,7 @@ import 'package:shivanjay/screens/looks_screen.dart';
 import 'package:shivanjay/screens/piece_screen.dart';
 import 'package:shivanjay/screens/rail_screen.dart';
 import 'package:shivanjay/screens/wardrobe_screen.dart';
+import 'package:shivanjay/services/outfit_photos.dart';
 import 'package:shivanjay/theme/app_theme.dart';
 import 'package:shivanjay/widgets/bottom_nav.dart';
 import 'package:shivanjay/widgets/garment.dart';
@@ -68,6 +69,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Server server;
 
+  setUpAll(PhotoLibrary.load);
   setUpAll(() {
     SharedPreferences.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -324,6 +326,48 @@ void main() {
     await wait(tester);
     expect(find.text('Added to your wardrobe'), findsOneWidget);
     expect(server.clothes.first['name'], 'Olive Jacket');
+  });
+
+  testWidgets('back asks before it throws away what was typed', (tester) async {
+    await show(tester, size: const Size(390, 1200));
+    Future<void> open() async {
+      await tester.tap(find.bySemanticsLabel('Add a piece'));
+      await wait(tester);
+      await tester.tap(find.text('Add one by hand'));
+      await wait(tester);
+    }
+
+    await open();
+    await tester.binding.handlePopRoute();
+    await wait(tester);
+    expect(find.text('Add a photo'), findsNothing, reason: 'nothing was typed');
+
+    await open();
+    await tester.enterText(find.byType(TextField), 'Olive Jacket');
+    await tester.binding.handlePopRoute();
+    await wait(tester);
+    expect(find.text('Discard this piece?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await wait(tester);
+    expect(find.text('Olive Jacket'), findsOneWidget);
+
+    await tester.tapAt(const Offset(200, 5)); // beside the sheet
+    await wait(tester);
+    await tester.tap(find.text('Discard'));
+    await wait(tester);
+    expect(find.text('Add a photo'), findsNothing);
+  });
+
+  testWidgets('photos to choose from are told apart without a connection', (tester) async {
+    await show(tester);
+    await tester.tap(find.bySemanticsLabel('Add a piece'));
+    await wait(tester);
+    await tester.tap(find.text('Add one by hand'));
+    await wait(tester);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20))); // the library, loaded outside the test's clock
+    await wait(tester);
+    final photos = tester.widgetList<GarmentPicture>(find.byType(GarmentPicture)).where((p) => p.imageUrl?.startsWith('http') ?? false);
+    expect(photos.map((p) => p.name).toSet(), hasLength(greaterThan(3)), reason: 'without a connection their drawings differ');
   });
 
   testWidgets('saved looks open, and are deleted only when asked twice', (tester) async {

@@ -278,6 +278,10 @@ class _ModelPainter extends CustomPainter {
 
   bool get worn => who != null;
 
+  /// The last outfit each screen drew whole. It stays until the pictures of the
+  /// next are there, or the model would stand half dressed in between.
+  static final _shown = Expando<List<_Part>>();
+
   /// Where the board of the shelf is and what a metre measures there. Between
   /// two pictures the lowest point moves on, and shoes stay on the board. A cap
   /// stays where it is, with its brim over the edge.
@@ -312,6 +316,7 @@ class _ModelPainter extends CustomPainter {
     // Seen a little from above, the hem of the leg further away is higher.
     double hem(String slacks, int step) =>
         (models.turn(slacks)?.steps[step]['cloth']?.box.bottom ?? .966) - .007 - .016 * sin(step * 2 * pi / _steps).abs();
+    var parts = this.parts;
     final whole = models.turn(parts.first.kind)?.size;
     if (whole == null) return;
     final at = _at;
@@ -319,8 +324,6 @@ class _ModelPainter extends CustomPainter {
     final scale = shelved?.scale ?? min(size.width / whole.width, (size.height - (worn ? 0 : 4)) / whole.height);
     final top = shelved?.top ?? (worn ? size.height - whole.height * scale : GarmentView.hook - _hookDown * scale);
     final stands = Rect.fromLTWH((size.width - whole.width * scale) / 2, top, whole.width * scale, whole.height * scale);
-    final lift = !worn ? null : parts.map((p) => _heel[p.kind.split('_').last]).nonNulls.firstOrNull;
-    final frame = stands.translate(0, -(lift ?? 0) * scale);
     // Pixels to the metre; the pictures have 560 to 800. Never drawn at much less
     // than half its size, a picture needs no smaller copies on the graphics chip:
     // where Android draws with OpenGL, those left thin lines around every piece.
@@ -332,18 +335,36 @@ class _ModelPainter extends CustomPainter {
       ..filterQuality = FilterQuality.low
       ..isAntiAlias = true;
 
+    // Pictures of one angle belong together, or a zip leaves the gap cut for it.
+    // The nearest angle that has them all stands in until the right one does.
+    final around = [for (var d = 0; d <= _steps ~/ 2; d++) ...{(near + d) % _steps, (near - d) % _steps}];
+    int? wholeAt(List<_Part> parts) => around
+        .where((step) => parts.every((part) =>
+            models.turn(part.kind)?.steps[step].keys.every((layer) => models.has((part.kind, step, layer, smaller))) ?? false))
+        .firstOrNull;
+    var together = wholeAt(parts);
+    if (turn case final turn? when worn) {
+      if (together != null) {
+        _shown[turn] = parts;
+      } else if (_shown[turn] case final before? when before.any((p) => p.kind == '${who!.figure.prefix}body')) {
+        if (wholeAt(before) case final step?) {
+          for (final part in parts) {
+            for (final layer in models.turn(part.kind)?.steps[near].keys ?? const <String>[]) {
+              models.want((part.kind, near, layer, smaller));
+            }
+          }
+          (parts, together) = (before, step);
+        }
+      }
+    }
+    final lift = !worn ? null : parts.map((p) => _heel[p.kind.split('_').last]).nonNulls.firstOrNull;
+    final frame = stands.translate(0, -(lift ?? 0) * scale);
+
     if (worn) {
       final ground = Rect.fromCenter(
           center: Offset(stands.center.dx, stands.bottom - stands.height * 0.022), width: frame.width * 0.62, height: frame.height * 0.035);
       canvas.drawOval(ground, Paint()..color = AppColors.shadowDeep..maskFilter = MaskFilter.blur(BlurStyle.normal, frame.width * 0.035));
     }
-    // Pictures of one angle belong together, or a zip leaves the gap cut for it.
-    // The nearest angle that has them all stands in until the right one does.
-    bool whollyReady(int step) => parts.every((part) =>
-        models.turn(part.kind)?.steps[step].keys.every((layer) => models.has((part.kind, step, layer, smaller))) ?? false);
-    final around = [for (var d = 0; d <= _steps ~/ 2; d++) ...{(near + d) % _steps, (near - d) % _steps}];
-    final together = around.where(whollyReady).firstOrNull;
-
     // Between two pictures the outline moves on, so the turn doesn't tick.
     // Everything moves as one.
     Rect outline(int step) => [
@@ -699,11 +720,18 @@ class DressedModel extends StatelessWidget {
       final m when type == 'Shoes' || (m?.stands ?? false) && m != GarmentModel.cap => _footwear(n, Catalog.styleOf(item)),
       GarmentModel.tee || GarmentModel.polo => 'tee',
       GarmentModel.saree || GarmentModel.scarf || GarmentModel.cap => null,
+      // The kurta worn ends at the knee, where a robe goes on to the ankles.
+      GarmentModel.kurta when _robe.hasMatch(n) => null,
       null when _skirt.hasMatch(n) => 'skirt',
       null => null,
       final m => m.name,
     };
   }
+
+  static final _robe = RegExp(r'\b(thobe|kaftan|jubba|agbada)\b');
+
+  /// One name for a top and its trousers.
+  static final _withTrousers = RegExp(r'\b(salwar|shalwar) (suit|kameez)\b');
 
   static String _footwear(String name, String style) =>
       _shoes.where((s) => s.$2.hasMatch(name)).firstOrNull?.$1 ?? (style == 'Formal' ? 'loafer' : 'sneaker');
@@ -757,10 +785,13 @@ class DressedModel extends StatelessWidget {
               dye: GarmentTint.of((item['name'] ?? '').toString(), Catalog.typeOf(item), item['image_url'] as String?),
               over: Catalog.typeOf(item) == 'Outerwear' ? 1 : 0,
             ),
-        ]..sort((a, b) {
-            final over = a.over.compareTo(b.over);
-            return over != 0 ? over : _order.indexOf(a.kind).compareTo(_order.indexOf(b.kind));
-          });
+        ];
+        final suit = pieces.indexWhere((item) => _withTrousers.hasMatch('${item['name']}'.toLowerCase()));
+        if (suit >= 0 && !parts.any((p) => _place(p.kind) == 'legs')) parts.add((kind: 'trousers', dye: parts[suit].dye, over: 0));
+        parts.sort((a, b) {
+          final over = a.over.compareTo(b.over);
+          return over != 0 ? over : _order.indexOf(a.kind).compareTo(_order.indexOf(b.kind));
+        });
         final heels = parts.any((p) => p.kind == 'pump'), sneakers = parts.any((p) => p.kind == 'sneaker');
         final legs = parts.any((p) => _place(p.kind) == 'legs');
         final boots = parts.any((p) => _boots.contains(p.kind)), covered = parts.any((p) => p.kind == 'trousers');

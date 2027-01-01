@@ -26,13 +26,13 @@ final _usual = [
   (RegExp(r'silver|pearl|wristwatch|solje'), const Color(0xFFB9BDC4)),
   (RegExp(r'jade'), const Color(0xFF6E9C7C)),
   (RegExp(r'abaya|shayla|bisht|songkok|charro suit|prince charlie|traje corto|chokha|cordoba|montera|sporran|silver-buckle|khan dong'
-      r'|dark trousers|hakama|bunad|toghu|isiagu|karakou|najdi|tatreez|jordanian|tupenu|vakataga|faitaga|nehru vest|waistcoat|cepken|fermeli|haori|doppa|heeled shoes|cloth shoes'),
+      r'|dark trousers|hakama|bunad|toghu|isiagu|karakou|najdi|tatreez|jordanian|tupenu|vakataga|faitaga|nehru vest|waistcoat|cepken|fermeli|haori|doppa|heeled shoes|cloth shoes|glasses\b|umbrella'),
       const Color(0xFF2B2B2E)),
   (RegExp(r'tartan|chechia|tsarouchi|shemagh|gamcha|\bgho\b|plakhta|fota\b|obi sash|krajka|safa turban|phulkari|chullo|lliclla|uc etek|poblana'), const Color(0xFFA63A36)),
   (RegExp(r'\bloden'), const Color(0xFF55694F)),
   (RegExp(r'kasavu|dho?ti\b|panch[ae]\b|garad|mekhela|barong|dishdasha|jalabiya|kanzu|foustanella|vyshyvanka|\bie blouse|romanian shirt|guayabera|huipil'
       r'|panamanian|kemis|gabi|netela|kofia|kumma|ghutra|keffiyeh|marama|churidar|pajama|gamosa|gomusin|kkotsin|djellaba|gandoura|jebba|burnous'
-      r'|punjabi (salwar|tehmat)|daura|raj pattern|(?<!nyonya )kebaya|eingyi|filipiniana|maria clara|holoku|kosovorotka|kediyu|\blei\b|wreath|massar|bombachas'), const Color(0xFFF0E8D8)),
+      r'|punjabi (salwar|tehmat)|daura|raj pattern|(?<!nyonya )kebaya|eingyi|filipiniana|maria clara|holoku|kosovorotka|kediyu|\blei\b|wreath|massar|bombachas|\bmask\b'), const Color(0xFFF0E8D8)),
   (RegExp(r'straw|leaf hat|sombrero|chupalla|pintado|espadrille|zori|\bgeta\b|\bmat\b|kiekie|woven clutch|babouche'), const Color(0xFFCDB37E)),
   (RegExp(r'lederhosen|pakol|chappal|jutti|mojari|khussa|opinci|boots|brogue|haferl|ahenema|tweed|gaucho|mdamma|fedora|batik|blangkon|sarong|longyi|ruana'), const Color(0xFF7C5A40)),
 ];
@@ -292,11 +292,13 @@ class GarmentCard extends StatelessWidget {
 /// Drawings for pieces without a photo, on a 100 by 100 grid.
 enum GarmentShape {
   tee, hoodie, jacket, dress, trousers, shorts, shoe, umbrella, beanie, hanger, //
-  skirt, robe, pair, vest, cape, hat, roundCap, turban, bag, belt, band, tie, gloves, jewelry, cloth; //
+  skirt, robe, pair, vest, cape, hat, roundCap, turban, bag, belt, band, tie, gloves, jewelry, cloth, wrap, glasses, mask; //
 
   static final _words = {
     for (final (shape, words) in const [
       (umbrella, 'umbrella'),
+      (glasses, 'sunglasses|glasses'),
+      (mask, 'mask'),
       (gloves, 'gloves?'),
       (tie, 'tie'),
       (vest, 'vest|waistcoat'),
@@ -315,7 +317,8 @@ enum GarmentShape {
   };
 
   // Traditional dress by its outline; what isn't named here is drawn as a dress.
-  static final _skirts = RegExp(r'(?<!lehenga.*)(skirt$|kilt|sarong|longyi|mundu|veshti|tehmat|macawiis|foustanella|^tupenu|ie faitaga|sulu vakataga)');
+  static final _skirts = RegExp(r'(?<!lehenga.*)(skirt$|kilt|foustanella)');
+  static final _wraps = RegExp(r'sarong|longyi|mundu|veshti|tehmat|macawiis|^tupenu|ie faitaga|sulu vakataga');
   static final _pairs = RegExp(r'suruwal|tunban|baju melayu|and baji|bandhgala|beskap|traje corto|chokha|jabador|karakou|breeches|suit$|kameez|poshak|^punjabi salwar suit');
   static final _robes = RegExp(r'robe|kimono|yukata|kandura|dishdasha|galabeya|jalabiya|djellaba|gandoura|jebba|daraa|abaya|\bdeel|\bgho\b|'
       r'pheran|kanzu|toghu|thobe|kaftan|jubba|takchita|muumuu|ao dai|kurta|haori|overcoat');
@@ -332,6 +335,7 @@ enum GarmentShape {
     if (type != 'T-shirt' && RegExp(r'\b(hat|cap)\b').hasMatch(own)) return beanie;
     if (type == 'Traditional') {
       if (_skirts.hasMatch(own) && !own.contains(' set ')) return skirt;
+      if (_wraps.hasMatch(own) && !own.contains(' set ')) return wrap;
       if (own.contains('lederhosen')) return shorts;
       if (has(['jacket', 'janker']) && !own.contains('skirt')) return jacket;
       if (_words[cape]!.hasMatch(own)) return cape;
@@ -564,6 +568,22 @@ class _GarmentPainter extends CustomPainter {
           ..lineTo(36, 82)
           ..moveTo(58, 34)
           ..lineTo(64, 82));
+      case GarmentShape.wrap: // one length of cloth, folded over in front
+        body(Path()
+          ..moveTo(30, 10)
+          ..lineTo(70, 10)
+          ..lineTo(73, 94)
+          ..lineTo(27, 94)
+          ..close());
+        stroke(Path()
+          ..moveTo(30, 17)
+          ..lineTo(70, 17)
+          ..moveTo(44, 17)
+          ..lineTo(47, 94)
+          ..moveTo(56, 17)
+          ..quadraticBezierTo(60, 56, 59, 94)
+          ..moveTo(27, 88)
+          ..lineTo(73, 88));
       case GarmentShape.robe:
         body(Path()
           ..moveTo(38, 7)
@@ -773,6 +793,44 @@ class _GarmentPainter extends CustomPainter {
             ..moveTo(x, 85)
             ..lineTo(x, 92));
         }
+      case GarmentShape.glasses:
+        line.strokeWidth = 3;
+        stroke(Path()
+          ..moveTo(42, 46)
+          ..quadraticBezierTo(50, 40, 58, 46)
+          ..moveTo(10, 44)
+          ..lineTo(5, 38)
+          ..moveTo(90, 44)
+          ..lineTo(95, 38));
+        for (final flip in const [false, true]) {
+          double x(double v) => flip ? 100 - v : v;
+          body(Path()
+            ..moveTo(x(9), 41)
+            ..lineTo(x(43), 41)
+            ..quadraticBezierTo(x(45), 66, x(27), 67)
+            ..quadraticBezierTo(x(10), 66, x(9), 41)
+            ..close());
+        }
+      case GarmentShape.mask:
+        line.strokeWidth = 1.8;
+        stroke(Path()
+          ..moveTo(24, 40)
+          ..quadraticBezierTo(0, 34, 8, 52)
+          ..quadraticBezierTo(14, 62, 26, 60)
+          ..moveTo(76, 40)
+          ..quadraticBezierTo(100, 34, 92, 52)
+          ..quadraticBezierTo(86, 62, 74, 60));
+        line.strokeWidth = 1.2;
+        body(Path()
+          ..moveTo(50, 24)
+          ..quadraticBezierTo(62, 32, 77, 36)
+          ..quadraticBezierTo(80, 66, 50, 80)
+          ..quadraticBezierTo(20, 66, 23, 36)
+          ..quadraticBezierTo(38, 32, 50, 24)
+          ..close());
+        stroke(Path()
+          ..moveTo(50, 25)
+          ..lineTo(50, 79));
       case GarmentShape.hanger:
         line.strokeWidth = 2.6;
         stroke(Path()

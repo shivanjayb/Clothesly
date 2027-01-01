@@ -67,12 +67,10 @@ enum SceneKind { clear, cloudy, rain, snow, storm }
 
 SceneKind sceneFor(String condition) {
   final c = condition.toLowerCase();
-  if (c.contains('thunder') || c.contains('storm')) return SceneKind.storm;
-  if (c.contains('snow') || c.contains('sleet') || c.contains('ice') || c.contains('blizzard')) return SceneKind.snow;
+  if (_thunders(c)) return SceneKind.storm;
+  if (_snows(c)) return SceneKind.snow;
   if (c.contains('rain') || c.contains('drizzle') || c.contains('shower')) return SceneKind.rain;
-  if (c.contains('cloud') || c.contains('overcast') || c.contains('mist') || c.contains('fog') || c.contains('haze')) {
-    return SceneKind.cloudy;
-  }
+  if (c.contains('cloud') || c.contains('overcast') || _hazy.hasMatch(c)) return SceneKind.cloudy;
   return SceneKind.clear;
 }
 
@@ -93,21 +91,31 @@ class Daylight {
 
 IconData weatherIcon(String condition, {bool filled = true}) {
   final c = condition.toLowerCase();
-  if (c.contains('thunder') || c.contains('storm')) return CupertinoIcons.cloud_bolt_rain_fill;
-  if (c.contains('snow') || c.contains('sleet')) return CupertinoIcons.cloud_snow_fill;
+  if (_thunders(c)) return CupertinoIcons.cloud_bolt_rain_fill;
+  if (_snows(c)) return CupertinoIcons.cloud_snow_fill;
   if (c.contains('rain') || c.contains('drizzle') || c.contains('shower')) {
     return CupertinoIcons.cloud_rain_fill;
   }
-  if (c.contains('fog') || c.contains('mist')) return CupertinoIcons.cloud_fog_fill;
+  if (_hazy.hasMatch(c)) return CupertinoIcons.cloud_fog_fill;
   if (c.contains('partly')) return CupertinoIcons.cloud_sun_fill;
   if (c.contains('cloud') || c.contains('overcast')) return CupertinoIcons.cloud_fill;
+  if (c == 'clear') return CupertinoIcons.moon_stars_fill; // by day the service says Sunny
   return CupertinoIcons.sun_max_fill;
 }
 
+/// Whether it gets you wet: showers of snow or ice pellets don't.
 bool isRainy(String condition) {
   final c = condition.toLowerCase();
-  return c.contains('rain') || c.contains('drizzle') || c.contains('shower') || c.contains('storm');
+  return c.contains('rain') || c.contains('drizzle') || c.contains('sleet') || _thunders(c) || (c.contains('shower') && !_snows(c));
 }
+
+/// Whether rain or snow comes down while the sky is called this.
+bool isWet(String condition) => isRainy(condition) || isSnowy(condition);
+bool isSnowy(String condition) => _snows(condition.toLowerCase());
+
+final _hazy = RegExp('fog|mist|haze|smoke|dust|sand|ash');
+bool _thunders(String c) => c.contains('thunder') || (c.contains('storm') && !RegExp('snow|sand|dust').hasMatch(c));
+bool _snows(String c) => c.contains('snow') || c.contains('sleet') || c.contains('ice') || c.contains('blizzard');
 
 /// Temperatures arrive in Celsius; honour the user's unit preference.
 String formatTemp(num? celsius, {bool useCelsius = true, bool showUnit = false}) {
@@ -115,6 +123,9 @@ String formatTemp(num? celsius, {bool useCelsius = true, bool showUnit = false})
   final v = useCelsius ? celsius : celsius * 9 / 5 + 32;
   return '${v.round()}°${showUnit ? (useCelsius ? 'C' : 'F') : ''}';
 }
+
+/// Wind arrives in km/h; people who read Fahrenheit read miles.
+String formatWind(double kmh, {bool metric = true}) => metric ? '${kmh.round()} km/h' : '${(kmh / 1.609).round()} mph';
 
 /// Spacing scale (4pt grid).
 class Space {

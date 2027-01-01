@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' show max;
 import 'package:http/http.dart' as http;
 
+import '../theme/app_theme.dart' show isSnowy;
 import 'local_store.dart';
 import 'location_service.dart';
 
@@ -33,7 +34,7 @@ class WeatherData {
   final double? windKmh; // null when the station doesn't report it, like the four below
   final double? feelsLike; // Celsius, with wind and humidity counted in
   final double? humidity; // percent
-  final double? uv;
+  final double? uv; // the highest still to come today
   final int? aqi; // US index
   final String? country, region; // for what people wear locally
   final List<HourlyForecast> hourly;
@@ -43,6 +44,10 @@ class WeatherData {
   /// one couldn't be had; null when it is fresh. "Now" is then what was
   /// forecast for this hour, not measured.
   final DateTime? savedAt;
+
+  /// How far the clocks there are ahead of UTC; null when the service didn't
+  /// say, and then the phone's own clock has to do.
+  final Duration? ahead;
 
   WeatherData({
     required this.temp,
@@ -61,13 +66,18 @@ class WeatherData {
     this.hourly = const [],
     this.daily = const [],
     this.savedAt,
+    this.ahead,
   });
+
+  /// The date and time there now: a city someone typed can be a day away.
+  DateTime get today => _clock(ahead);
 
   /// The temperature to dress for: what it feels like, when that's known.
   double get wearTemp => feelsLike ?? temp;
 
-  /// The likelier of rain and snow: its name and its chance.
-  ({String name, int chance}) get falling => snowChance > rainChance
+  /// The likelier of rain and snow: its name and its chance. As likely as each
+  /// other, it's the one coming down now.
+  ({String name, int chance}) get falling => snowChance > rainChance || snowChance == rainChance && isSnowy(condition)
       ? (name: 'Snow', chance: snowChance.round())
       : (name: 'Rain', chance: rainChance.round());
 
@@ -89,8 +99,19 @@ class WeatherData {
   }
 }
 
+DateTime _clock(Duration? ahead) => ahead == null ? DateTime.now() : DateTime.now().toUtc().add(ahead);
+
+/// The day and the three hours that a forecast counts as now.
+(int, int) _slot(Duration? ahead) => switch (_clock(ahead)) { final now => (now.day, now.hour ~/ 3) };
+
 class WeatherService {
-  static ({String key, DateTime at, WeatherData weather})? _latest;
+  static ({String key, DateTime at, (int, int) slot, WeatherData weather})? _latest;
+
+  /// Whether the last forecast is worth fetching again.
+  static bool get isOld => switch (_latest) {
+        null => true,
+        final l => DateTime.now().difference(l.at).inMinutes >= 10 || l.slot != _slot(l.weather.ahead),
+      };
   static int _forgotten = 0; // an answer asked for before that isn't kept
 
   /// Weather where the phone is, or in the person's saved city when location
@@ -118,9 +139,7 @@ class WeatherService {
             ? city
             : saved!.key; // no position just now, so where the phone was last
     final latest = _latest;
-    if (!refresh && latest != null && latest.key == key && DateTime.now().difference(latest.at).inMinutes < 10) {
-      return latest.weather;
-    }
+    if (!refresh && latest != null && latest.key == key && !isOld) return latest.weather;
     // The map service knows city and state names better than weather stations.
     final place = here != null
         ? await placeAt(here.lat, here.lon).then<Place?>((p) => p, onError: (_) => null)
@@ -132,7 +151,7 @@ class WeatherService {
       final weather = await _fresh(data, key, place);
       final now = DateTime.now();
       if (forgotten == _forgotten) {
-        _latest = (key: key, at: now, weather: weather);
+        _latest = (key: key, at: now, slot: _slot(weather.ahead), weather: weather);
         _Saved(key, now, place, data).write().ignore();
       }
       return weather;
@@ -189,7 +208,7 @@ class WeatherService {
       _fresh(await _fetch(location), location, place);
 
   Future<Map<String, dynamic>> _fetch(String location) async {
-    final query = location.trim().replaceAll(' ', '+');
+    final query = Uri.encodeComponent(location.trim()).replaceAll('%20', '+').replaceAll('%2C', ',');
     if (query.isEmpty) throw const WeatherException('Set a city in Profile to see your weather.');
 
     final http.Response response;
@@ -222,14 +241,17 @@ class WeatherService {
   static WeatherData? _read(Map<String, dynamic> data, Place? place, {int? aqi, DateTime? savedAt}) {
     try {
       final area = data['nearest_area'][0];
-      final now = DateTime.now();
+      dynamic current = data['current_condition'][0];
+      final ahead = _ahead(current as Map, savedAt ?? DateTime.now());
+      final now = _clock(ahead);
       final nowSlot = (now.hour ~/ 3) * 3;
       var days = data['weather'] as List;
-      dynamic current = data['current_condition'][0];
+      // An answer from before midnight there still starts with yesterday.
+      final today = now.toIso8601String().substring(0, 10);
+      final left = days.skipWhile((d) => d['date'] != today).toList();
+      if (left.isNotEmpty) days = left;
       if (savedAt != null) {
-        final today = now.toIso8601String().substring(0, 10);
-        days = days.skipWhile((d) => d['date'] != today).toList();
-        if (days.isEmpty) return null;
+        if (left.isEmpty) return null;
         final hour = (days.first['hourly'] as List).firstWhere((h) => int.parse(h['time']) ~/ 100 == nowSlot);
         current = {...hour as Map, 'temp_C': hour['tempC']};
       }
@@ -238,6 +260,7 @@ class WeatherService {
       // Rain chance = today's remaining peak, so the evening doesn't hide a wet morning.
       final hourly = <HourlyForecast>[];
       var rainChance = 0.0, snowChance = 0.0;
+      double? uv; // likewise: noon's sun is no reason for sunglasses at night
       for (var day = 0; day < days.length && hourly.length < 8; day++) {
         for (final h in days[day]['hourly'] as List) {
           final hour24 = int.parse(h['time']) ~/ 100;
@@ -246,6 +269,7 @@ class WeatherService {
           if (day == 0) {
             rainChance = max(rainChance, double.tryParse('${h['chanceofrain']}') ?? 0);
             snowChance = max(snowChance, double.tryParse('${h['chanceofsnow']}') ?? 0);
+            if (double.tryParse('${h['uvIndex']}') case final sun?) uv = max(uv ?? 0, sun);
           }
           final suffix = hour24 >= 12 ? 'PM' : 'AM';
           final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
@@ -294,18 +318,36 @@ class WeatherService {
         windKmh: double.tryParse('${current['windspeedKmph']}'),
         feelsLike: double.tryParse('${current['FeelsLikeC']}'),
         humidity: double.tryParse('${current['humidity']}'),
-        // Today's peak, because the sun at breakfast says little about noon.
-        uv: double.tryParse('${days[0]['uvIndex'] ?? current['uvIndex']}'),
+        uv: uv ?? double.tryParse('${days[0]['uvIndex'] ?? current['uvIndex']}'),
         aqi: aqi,
         country: place?.country ?? named('country'),
         region: place?.region ?? named('region'),
         hourly: hourly,
         daily: daily,
         savedAt: savedAt,
+        ahead: ahead,
       );
     } catch (_) {
       return null;
     }
+  }
+
+  /// From the two times in an answer, the place's own and UTC's: "2026-12-31
+  /// 09:05 AM" and "05:05 PM". The second has no date, and clocks go from 12
+  /// hours behind to 14 ahead, so the one that fits when it was [asked] counts.
+  static Duration? _ahead(Map current, DateTime asked) {
+    int? minutes(Object? clock) {
+      final m = RegExp(r'(\d+):(\d+) ([AP])M$').firstMatch('$clock');
+      return m == null ? null : (int.parse(m[1]!) % 12 + (m[3] == 'P' ? 12 : 0)) * 60 + int.parse(m[2]!);
+    }
+
+    final said = '${current['localObsDateTime']}';
+    final there = minutes(said), utc = minutes(current['observation_time']);
+    final day = there == null ? null : DateTime.tryParse('${said.split(' ').first}T00:00:00Z');
+    if (day == null || utc == null) return null;
+    Duration off(int by) => day.add(Duration(minutes: there! - by)).difference(asked).abs();
+    final by = (there! - utc) % 1440;
+    return Duration(minutes: by > 840 || (by >= 720 && off(by - 1440) < off(by)) ? by - 1440 : by);
   }
 }
 

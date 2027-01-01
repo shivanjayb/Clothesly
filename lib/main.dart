@@ -49,7 +49,7 @@ class ClotheslyApp extends StatelessWidget {
   /// The morning reminder opened the app, so a guest goes to Today too.
   final bool fromReminder;
 
-  /// A guest who kept something on this phone goes straight back to it.
+  /// A guest goes straight back to what they had.
   final bool guest;
   const ClotheslyApp({super.key, this.guest = false, this.fromReminder = false});
 
@@ -105,6 +105,7 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
   // Phones close apps to free memory; this comes back to the tab that was open.
   final _tab = RestorableEnum<NavTab>(NavTab.home, values: NavTab.values);
   NavTab get _activeTab => _tab.value;
+  bool _toCity = false; // Profile opens at its city field
   int _saved = 0; // makes the open tab load again after something was saved over it
 
   @override
@@ -139,8 +140,11 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
     _onNavTap(NavTab.home);
   }
 
-  void _onNavTap(NavTab tab) {
-    setState(() => _tab.value = tab);
+  void _onNavTap(NavTab tab, {bool toCity = false}) {
+    setState(() {
+      _tab.value = tab;
+      _toCity = toCity;
+    });
   }
 
   @override
@@ -180,7 +184,7 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
   Widget _buildScreen() {
     switch (_activeTab) {
       case NavTab.home:
-        return HomeScreen(key: ValueKey(('home', _saved)), onNavTap: _onNavTap);
+        return HomeScreen(key: ValueKey(('home', _saved)), onNavTap: _onNavTap, onSetCity: () => _onNavTap(NavTab.profile, toCity: true));
       case NavTab.forecast:
         return ForecastScreen(
             key: ValueKey(('forecast', _saved)), onNavTap: _onNavTap);
@@ -189,7 +193,7 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
             key: ValueKey(('wardrobe', _saved)), onNavTap: _onNavTap);
       case NavTab.profile:
         return ProfileScreen(
-            key: ValueKey(('profile', _saved)), onNavTap: _onNavTap);
+            key: ValueKey(('profile', _saved)), onNavTap: _onNavTap, toCity: _toCity);
     }
   }
 }

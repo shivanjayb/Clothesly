@@ -11,6 +11,7 @@ import '../services/outfit_photos.dart';
 import '../services/style_profile.dart';
 import '../services/style_rules.dart';
 import '../services/stylist.dart';
+import '../services/sync.dart';
 import '../services/try_on.dart';
 import '../services/wear_tips.dart';
 import '../services/weather_service.dart';
@@ -20,6 +21,7 @@ import '../widgets/controls.dart';
 import '../widgets/garment.dart';
 import '../widgets/garment3d.dart';
 import '../widgets/hour_timeline.dart';
+import '../widgets/keeps_up.dart';
 import '../widgets/links.dart';
 import '../widgets/motion.dart';
 import '../widgets/rail.dart';
@@ -54,13 +56,16 @@ class _TodayMemory {
 class HomeScreen extends StatefulWidget {
   final ValueChanged<NavTab> onNavTap;
 
-  const HomeScreen({super.key, required this.onNavTap});
+  /// Opens Profile at the city, which is far down that page.
+  final VoidCallback? onSetCity;
+
+  const HomeScreen({super.key, required this.onNavTap, this.onSetCity});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin, KeepsUp {
   final _db = DatabaseService();
   final _weatherService = WeatherService();
   final _aiService = AIService();
@@ -72,7 +77,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   bool _noPlace = false;
   StyleProfile? _style;
   AboutYou _about = const AboutYou();
-  final _owned = <String>{}; // ideas added to the wardrobe just now
+  final _owned = <String>{}; // what the wardrobe holds, by type and name
   String? _addError;
   RecommendationResult? _recommendation;
   String? _outfitError;
@@ -96,6 +101,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     super.initState();
     _TodayMemory.isFor(DatabaseService.client.auth.currentUser?.id);
     _loadAll();
+    Sync.changes.addListener(_follow);
+  }
+
+  /// A city typed in Profile is checked first, so it can be saved after they came here.
+  Future<void> _follow() async {
+    if (_weather == null && _weatherError == null) return; // still asking
+    final before = _profile;
+    final now = await _db.profileOnPhone().onError((_, _) => before);
+    if (mounted && identical(before, _profile) && now != null && now['location'] != before?['location']) _loadAll();
   }
 
   @override
@@ -106,9 +120,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    Sync.changes.removeListener(_follow);
     _turn.dispose();
     super.dispose();
   }
+
+  @override
+  void loadAgain() => _loadAll();
 
   Future<void> _loadAll({bool refresh = false}) async {
     setState(() {
@@ -131,6 +149,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _hour = 0;
       });
       WindowWeather.show(weather.condition);
+      keepUp(weather);
       _decide = true;
       await _recommend();
     } catch (e) {
@@ -228,7 +247,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _onlyOutfit = shuffle == null;
         _loadingRecommend = false;
         if (!_onlyOutfit) {
-          _saved = null;
+          if (SavedLook.wearing(result.items) != SavedLook.wearing(_recommendation?.items ?? const [])) _saved = null;
           _saveError = null;
           _show = null;
           _front = 0;
@@ -236,6 +255,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _recommendation = result;
       });
       _turn.turnTo(0);
+      _findKept(result).ignore();
     } catch (_) {
       if (!mounted || id != _request) return;
       setState(() {
@@ -245,6 +265,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             : "Couldn't load your wardrobe. Check your connection.";
       });
     }
+  }
+
+  /// Marks what was kept before, so the heart and "I own this" can't keep it twice.
+  Future<void> _findKept(RecommendationResult outfit) async {
+    final wearing = SavedLook.wearing(outfit.items);
+    final (looks, clothes) = await (_db.getLooks(), _db.getClothes()).wait;
+    if (!mounted || !identical(_recommendation, outfit)) return;
+    setState(() {
+      _owned.addAll(clothes.map((p) => SavedLook.wearing([p])));
+      if (!_saving) _saved ??= looks.where((l) => SavedLook.wearing(l.pieces) == wearing).firstOrNull;
+    });
   }
 
   void _showHour(int hour) {
@@ -279,7 +310,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   /// Adds a suggested piece the person already has to their wardrobe.
   Future<void> _own(Map<String, dynamic> idea) async {
-    final id = idea['id'] as String;
+    final id = SavedLook.wearing([idea]);
     if (_owned.contains(id)) return;
     setState(() {
       _owned.add(id);
@@ -317,7 +348,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     try {
       if (before == null) {
         final occasion = _TodayMemory.occasion.label;
-        after = await _db.saveLook(name: '$occasion look', occasion: occasion, pieces: outfit.items);
+        after = await _db.saveLook(name: SavedLook.nameFor(outfit.items) ?? '$occasion look', occasion: occasion, pieces: outfit.items);
       } else {
         await _db.deleteLook(before.id);
       }
@@ -384,7 +415,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         actionLabel: 'Use my location',
                         onAction: _useLocation,
                         secondaryLabel: 'Set my city',
-                        onSecondary: () => widget.onNavTap(NavTab.profile),
+                        onSecondary: widget.onSetCity ?? () => widget.onNavTap(NavTab.profile),
                       )
                     : ErrorState(title: 'Weather unavailable', message: _weatherError!, onRetry: _loadAll),
               ),
@@ -633,7 +664,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final item = items[front];
     final name = '${item['name']}';
     final idea = '${item['id']}'.startsWith('idea-'); // the rest is theirs already
-    final owned = _owned.contains(item['id']);
+    final owned = _owned.contains(SavedLook.wearing([item]));
     final width = MediaQuery.sizeOf(context).width;
     final piece = min(width * 0.66, 300.0);
 
@@ -641,7 +672,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(Space.gutter, Space.xxxl + Space.sm, Space.gutter, Space.lg),
-          child: Heading('Piece by piece', eyebrow: '${items.length} pieces', centered: true, style: AppText.title2()),
+          child: Heading('Piece by piece', eyebrow: items.length == 1 ? '1 piece' : '${items.length} pieces', centered: true, style: AppText.title2()),
         ),
         Rail(
           lineKey: '${_TodayMemory.occasion}/${_TodayMemory.shuffle}/${items.map((e) => e['id']).join()}',
@@ -750,7 +781,7 @@ class _Conditions extends StatelessWidget {
     String temp(double c) => formatTemp(c, useCelsius: celsius);
 
     final now = [
-      Text(_dateLine(DateTime.now()), style: AppText.footnote(color: AppColors.accent, weight: FontWeight.w700)),
+      Text(_dateLine(weather.today), style: AppText.footnote(color: AppColors.accent, weight: FontWeight.w700)),
       FittedBox(
         fit: BoxFit.scaleDown,
         child: CountTo(at.temp, from: at.temp - 9, format: temp, style: AppText.hero(size: 76)),

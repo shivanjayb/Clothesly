@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph, RenderRepaintBoundary;
@@ -124,6 +125,35 @@ void main() {
     expect(color.a, 1);
     expect(HSVColor.fromColor(color).saturation, greaterThan(0.4));
     expect(color.r, greaterThan(max(color.g, color.b)));
+  });
+
+  testWidgets('the model keeps its outfit until the pictures of the next are there', (tester) async {
+    final spot = GlobalKey(), turn = ValueNotifier(0.0);
+    addTearDown(turn.dispose);
+    Future<List<int>> wearing(List<Map<String, dynamic>> items) async {
+      await tester.pumpWidget(_app(Center(
+        child: RepaintBoundary(key: spot, child: SizedBox(width: 180, height: 360, child: DressedModel(key: ValueKey(items.length), items: items, turn: turn))),
+      )));
+      final image = await tester.runAsync(() => (spot.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage());
+      return (await tester.runAsync(image!.toByteData))!.buffer.asUint8List();
+    }
+
+    Future<List<int>> loaded(List<Map<String, dynamic>> items) async {
+      var shows = await wearing(items);
+      for (var same = 0, i = 0; same < 6 && i < 200; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        final now = await wearing(items);
+        same = listEquals(now, shows) ? same + 1 : 0;
+        shows = now;
+      }
+      return shows;
+    }
+
+    final jeans = _piece('Blue Jeans', 'Pants - Casual'), tee = _piece('Red Tee', 'T-shirt - Casual');
+    final before = await loaded([tee, jeans]);
+    final next = [_piece('Green Dress', 'Dress - Casual'), _piece('Black Blazer', 'Outerwear - Formal'), _piece('Black Heels', 'Shoes - Formal')];
+    expect(listEquals(await wearing(next), before), isTrue, reason: 'nothing of the new outfit is there yet');
+    expect(listEquals(await loaded(next), before), isFalse);
   });
 
   group('text and icons can be read', () {
@@ -767,6 +797,16 @@ void main() {
       );
     });
 
+    testWidgets('a salwar suit has its trousers, and a robe that would end at the knee is not worn', (tester) async {
+      await tester.pumpWidget(_app(DressedModel(items: [_piece('Burgundy velvet salwar suit', 'Traditional')])));
+      expect(layers(tester), ['on_body', 'on_slacks', 'on_kurta']);
+      await tester.pumpWidget(_app(DressedModel(items: [_piece('Cream shalwar kameez', 'Traditional'), jeans])));
+      expect(layers(tester), ['on_body', 'on_slacks', 'on_kurta'], reason: 'one pair of trousers');
+      for (final robe in ['White thobe', 'Moroccan kaftan', 'Cream silk jubba', 'White agbada']) {
+        expect(DressedModel.worn([_piece(robe, 'Traditional')]), isEmpty, reason: robe);
+      }
+    });
+
     testWidgets('puts outerwear over the shirt, whatever order they come in', (tester) async {
       await tester.pumpWidget(_app(DressedModel(items: [coat, sneakers, oxford, jeans])));
       expect(layers(tester), ['on_body', 'on_sneaker', 'on_trousers', 'on_shirt', 'on_coat']);
@@ -913,7 +953,7 @@ void main() {
       await show(_weather(rain: 70));
       expect(find.text('70%'), findsOneWidget);
       expect(find.text('Today runs from 8° to 14°'), findsOneWidget);
-      for (final missing in ['Wind', 'Humidity', 'UV at its peak', 'Air quality index']) {
+      for (final missing in ['Wind', 'Humidity', 'UV today', 'Air quality index']) {
         expect(find.text(missing), findsNothing);
       }
       expect(find.textContaining('Open-Meteo'), findsNothing);

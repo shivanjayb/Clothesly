@@ -24,13 +24,19 @@ class DatabaseService {
   /// Keeps the phone and the account the same from now on.
   static void start() => Sync.start(first: _moveGuest);
 
-  /// Whether a guest kept something on this phone, or was adding their first
-  /// clothes when it closed the app, and nobody was just signed out.
+  /// Remembers that someone chose to go on without an account, so the app doesn't
+  /// ask them again at every start.
+  static Future<void> browse() => LocalStore.write('guest', const <String, Object>{});
+
+  /// Whether someone uses this phone as a guest: they chose to, kept something, or
+  /// were adding their first clothes when it closed the app. Not when someone was
+  /// just signed out.
   static Future<bool> guestIsHere() async {
     if (isSignedIn) return false;
     final it = await Sync.current();
     return !Sync.state.value.signedOut &&
         (it.rows('clothes').isNotEmpty || it.rows('saved_looks').isNotEmpty || it.rows('profiles').first.length > 1 ||
+            await LocalStore.read('guest') != null ||
             await ScanQueue.waiting() > 0 ||
             await LocalStore.read('photo_use') != null); // of `photo_picker.dart`
   }
@@ -476,6 +482,16 @@ class SavedLook {
         pieces: [for (final p in row['pieces'] as List) Map<String, dynamic>.from(p as Map)],
         createdAt: DateTime.parse(row['created_at'] as String).toLocal(),
       );
+
+  /// What is worn, in words: a look or a piece met again says it is kept already.
+  static String wearing(Iterable<Map<String, dynamic>> pieces) => pieces.map((p) => '${Catalog.typeOf(p)} ${p['name']}').join(', ');
+
+  /// Its clothes, to tell it from the other looks kept for the same occasion.
+  /// Null when their names are longer than a look's may be.
+  static String? nameFor(List<Map<String, dynamic>> pieces) {
+    final body = [for (final p in pieces) if (Catalog.wornOrder(p) < 2) '${p['name']}'];
+    return [body.join(', '), ...body, '${pieces.first['name']}'].where((n) => n.isNotEmpty && n.length <= 80).firstOrNull;
+  }
 
   static Map<String, dynamic> copyOf(Map<String, dynamic> piece) => {
         for (final key in const ['id', 'name', 'category', 'image_url', 'image_credit', 'image_source']) key: piece[key],

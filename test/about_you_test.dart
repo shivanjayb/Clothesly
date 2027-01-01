@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shivanjay/services/ai_service.dart';
 import 'package:shivanjay/services/catalog.dart';
@@ -28,10 +30,10 @@ Map<String, dynamic> _piece(String name, String category, {bool favorite = false
     {'id': name, 'name': name, 'category': category, 'favorite': favorite};
 
 Future<RecommendationResult> _own(List<Map<String, dynamic>> wardrobe, WeatherData weather,
-        {Occasion occasion = Occasion.everyday, AboutYou? about, Palette? palette, BodyShape? body, int shuffle = 0, double sensitivity = 0.5}) =>
+        {Occasion occasion = Occasion.everyday, AboutYou? about, Palette? palette, BodyShape? body, int shuffle = 0, double sensitivity = 0.5, DateTime? now}) =>
     AIService().predictClothes(
         weather: weather, wardrobe: wardrobe, style: occasion.style, occasion: occasion, about: about, palette: palette, body: body, //
-        shuffle: shuffle, sensitivity: sensitivity, traditional: occasion.traditional, now: _day);
+        shuffle: shuffle, sensitivity: sensitivity, traditional: occasion.traditional, now: now ?? _day);
 
 RecommendationResult _idea(WeatherData weather, Occasion occasion, {AboutYou? about, StyleProfile? style, int shuffle = 0}) =>
     Stylist().suggest(weather: weather, occasion: occasion, about: about, style: style, shuffle: shuffle, now: _day);
@@ -212,6 +214,25 @@ void main() {
         last = await nextOutfit((n) => _own(wardrobe, _weather(20), shuffle: n), last.shuffle! + 1, unlike: last.result);
       }
       expect(seen.length, 10);
+    });
+
+    test('two weeks of the same weather bring different outfits', () async {
+      const colors = ['Navy', 'White', 'Rust', 'Olive', 'Black', 'Cream', 'Burgundy', 'Sky blue'];
+      const kinds = [
+        ('oxford shirt', 'Top'), ('tee', 'T-shirt'), ('hoodie', 'Hoodie'), ('wool overcoat', 'Outerwear'), ('chinos', 'Pants'), //
+        ('leather sneakers', 'Shoes'), ('wool scarf', 'Accessory'), ('midi dress', 'Dress'), ('chinos', 'Pants'),
+      ];
+      var outfits = 0;
+      for (var person = 0; person < 12; person++) {
+        final random = Random(person);
+        String id() => [for (var i = 0; i < 32; i++) random.nextInt(16).toRadixString(16)].join();
+        final wardrobe = [
+          for (var i = 0; i < 58; i++)
+            {..._piece('${colors[random.nextInt(8)]} ${kinds[i % 9].$1}', '${kinds[i % 9].$2} - Casual'), 'id': id(), 'favorite': i % 7 == 0},
+        ];
+        outfits += {for (var d = 4; d < 18; d++) _names(await _own(wardrobe, _weather(9), now: DateTime(2027, 1, d)))}.length;
+      }
+      expect(outfits / 12, greaterThan(6));
     });
 
     test('a favorite wins between equals', () async {

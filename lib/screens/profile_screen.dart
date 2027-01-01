@@ -30,7 +30,10 @@ import 'your_model_screen.dart';
 class ProfileScreen extends StatefulWidget {
   final ValueChanged<NavTab> onNavTap;
 
-  const ProfileScreen({super.key, required this.onNavTap});
+  /// Opens ready to type a city, for someone who was just asked for one.
+  final bool toCity;
+
+  const ProfileScreen({super.key, required this.onNavTap, this.toCity = false});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -40,6 +43,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _db = DatabaseService();
   final _locationCtrl = TextEditingController();
   final _cityFocus = FocusNode();
+  final _whose = AuthService().currentUser?.id;
 
   double _tempSensitivity = 0.5;
   bool _celsius = true;
@@ -63,7 +67,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _loadProfile();
+    // Once the parts above it are there, or they would push it off the screen again.
+    _loadProfile().whenComplete(() {
+      if (!mounted || !widget.toCity) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _cityFocus.requestFocus());
+    });
     Sync.changes.addListener(_follow);
     // Save a typed city when the field loses focus, not only on "Done".
     _cityFocus.addListener(() {
@@ -136,6 +144,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   /// Validates the city against the weather service, then saves it.
+  Future<void> _keepCity(String city) async {
+    await WeatherService().getWeather(city);
+    if (AuthService().currentUser?.id == _whose) await _db.updateProfile(location: city);
+  }
+
   Future<void> _saveCity({String? city}) async {
     final value = (city ?? _locationCtrl.text).trim();
     if (value.isEmpty || value == _savedCity || _checkingCity) return;
@@ -145,8 +158,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _cityStatus = null;
     });
     try {
-      await WeatherService().getWeather(value);
-      await _db.updateProfile(location: value);
+      await _keepCity(value);
       if (!mounted) return;
       setState(() {
         _savedCity = value;
@@ -315,6 +327,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void dispose() {
     Sync.changes.removeListener(_follow);
+    // Straight to another tab, without Done: the field never lost its focus.
+    final typed = _locationCtrl.text.trim();
+    if (_cityError == null && !_checkingCity && typed.isNotEmpty && typed != _savedCity) _keepCity(typed).ignore();
     _locationCtrl.dispose();
     _cityFocus.dispose();
     super.dispose();

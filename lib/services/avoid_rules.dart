@@ -1,6 +1,6 @@
 import 'package:flutter/painting.dart';
 
-import '../theme/app_theme.dart' show formatTemp, isRainy;
+import '../theme/app_theme.dart' show formatTemp, formatWind, isRainy;
 import 'catalog.dart';
 import 'color_harmony.dart';
 import 'style_rules.dart';
@@ -12,6 +12,9 @@ typedef AvoidLine = ({String what, String why});
 
 /// Below this it is cold enough for a warm top, long legs and a layer.
 const double kCold = 18;
+
+/// Above this many km/h an umbrella turns inside out.
+const double kTooWindy = 50;
 
 const _upper = {'Top', 'T-shirt', 'Hoodie', 'Outerwear', 'Dress', 'Traditional'};
 
@@ -65,6 +68,7 @@ class AvoidRules {
     final sky = weather.condition.toLowerCase();
     final humidity = weather.humidity ?? 0, uv = weather.uv ?? 0, wind = weather.windKmh ?? 0;
     final (name: falls, :chance) = weather.falling;
+    final blows = 'Wind is ${formatWind(wind, metric: useCelsius)}.';
     const feet = {'Shoes'};
     return AvoidRules([
       if (feels < (occasion == Occasion.workout ? 8 : kCold)) // people train in shorts long before others wear them
@@ -90,7 +94,10 @@ class AvoidRules {
         AvoidRule._words('Polyester and nylon', 'They trap sweat, and humidity is ${humidity.round()}%.', 'polyester|nylon|leather jacket'),
       if (feels >= kCold && feels < 24 && (weather.laterToday?.coldest.temp ?? feels) >= 12)
         AvoidRule._words('A thick coat', '$feel, so you would be too warm.', r'\bcoat|parka|puffer'),
-      if (wind >= 35) AvoidRule._words('Wide-brimmed hats', 'Wind is ${wind.round()} km/h.', r'\bhat\b|brim'),
+      if (wind >= 35)
+        wind >= kTooWindy
+            ? AvoidRule._words('Umbrellas and wide-brimmed hats', blows, r'umbrella|\bhat\b|brim')
+            : AvoidRule._words('Wide-brimmed hats', blows, r'\bhat\b|brim'),
     ], _forOccasion(occasion));
   }
 
