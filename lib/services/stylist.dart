@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import '../theme/app_theme.dart' show formatTemp, isRainy;
+import '../theme/app_theme.dart' show formatTemp, isRainy, isSnowy;
 import 'about_rules.dart';
 import 'ai_service.dart' show RecommendationResult;
 import 'avoid_rules.dart';
@@ -16,7 +16,7 @@ import 'weather_service.dart';
 
 const _tops = {'Top', 'T-shirt', 'Hoodie'};
 final _foulWeather = RegExp('rain|snow|ski |waterproof|wellington');
-const _bare = 'sandal|espadrille|slipper|huarache|flip';
+const _bare = r'sandal|espadrille|slipper|huarache|flip|chappal|\b(geta|zori)\b';
 
 bool _dark(String name) => isDark(swatchIn(name)?.color);
 
@@ -38,7 +38,7 @@ class _Day {
 
   _Day._(this.weather, this.occasion, this.style, this.about, this.date, this.recent, this.feels, this.rules, this.guide,
       ({HourlyForecast? cooler, HourlyForecast? warmer}) later)
-      : wet = isRainy(weather.condition) || weather.falling.chance > kLikelyRain,
+      : wet = isRainy(weather.condition) || isSnowy(weather.condition) || weather.falling.chance > kLikelyRain,
         strongSun = (weather.uv ?? 0) >= 6 && feels >= 22,
         fit = FitGuide.of(style?.body) ?? guide.fit,
         palette = Palette.of(style),
@@ -72,6 +72,7 @@ class _Day {
 
   bool suits(CatalogGarment g) =>
       (occasion == Occasion.workout || feels < 27 || (weather.humidity ?? 0) < 65 || !RegExp('polyester|nylon').hasMatch(g.material)) &&
+      !(g.rain == 0 && (g.type == 'Shoes' ? wet : g.type == 'Outerwear' && wet && !isSnowy(weather.condition))) &&
       !rules.firmly(g.name, g.type);
 
   static double _off(double air, int low, int high) =>
@@ -96,6 +97,7 @@ class _Day {
         if (dark) f += 0.4;
       }
     }
+    if (feels >= 27 && l.layers.any((g) => feels >= g.high)) f += 0.7; // a jacket in the heat is worse than a warm shirt
     if (feels < 5 && l.low > feels - 4) f += 0.31; // in the cold, rather a coat with something to spare
     if (wet && l.rain == 0) f += 0.6;
     if (!wet && l.layers.any((g) => RegExp('rain|waterproof').hasMatch(g.name))) f += 0.5;
@@ -200,12 +202,26 @@ class Stylist {
 
     // Walking on to the next outfit asks for the same list again and again.
     final of = [_all, weather, occasion, style, about, sensitivity, RecentLooks.dayOf(day.date)];
-    var last = _last[womens];
-    if (last == null || !of.indexed.every((e) => last!.of[e.$1] == e.$2)) last = _last[womens] = (of: of, looks: _lineUp(day, womens));
-    final looks = last.looks;
+    List<CatalogLook> list(bool womens) {
+      var last = _last[womens];
+      if (last == null || !of.indexed.every((e) => last!.of[e.$1] == e.$2)) {
+        last = _last[womens] = (of: of, looks: _lineUp(day, womens));
+        if (womens && wears == Wears.both) {
+          // Some looks are in both lists, with the same clothes.
+          final mens = {for (final l in list(false)) _clothes(l)}, others = [for (final l in last.looks) if (!mens.contains(_clothes(l))) l];
+          if (others.isNotEmpty) last = _last[womens] = (of: of, looks: others);
+        }
+      }
+      return last.looks;
+    }
+
+    final looks = list(womens);
     if (looks.isEmpty) throw StateError('The outfit collection has not been loaded.');
     return _explain(looks[turn % looks.length], day, photos: photos, shuffle: shuffle, useCelsius: useCelsius);
   }
+
+  static String _clothes(CatalogLook l) =>
+      ([for (final g in l.worn) if (g.type != 'Accessory' && g.type != 'Outerwear') g.id]..sort()).join(' ');
 
   /// Looks to page through, best first: the ones right for today, or all of
   /// them. No [occasion] means a day at home, and [place] asks for the dress of
@@ -323,9 +339,10 @@ class Stylist {
             ? ranked.where((l) => faults[l]! < 0.3).toList()
             : ranked.where((l) => faults[l]! <= least + 0.3).toList();
     if (!strict && fair.length < 24) {
-      // A little less right, and so further down the list.
+      // A little less right, and so further down the list. In a frost or heat few
+      // are made for, the closest few still beat the same one again.
       final more = ranked.skip(fair.length).toList();
-      fair.addAll(more.indexed.take(24 - fair.length).where((e) => faults[e.$2]! <= least + (fair.length + e.$1 < 8 ? 1 : 0.55)).map((e) => e.$2).toList());
+      fair.addAll(more.indexed.take(24 - fair.length).where((e) => fair.length + e.$1 < 4 || faults[e.$2]! <= least + (fair.length + e.$1 < 8 ? 1 : 0.55)).map((e) => e.$2).toList());
     }
     final worth = {for (final l in fair) l: day.worth(l) - 1.5 * faults[l]!};
     fair.sort((a, b) => worth[b]!.compareTo(worth[a]!));
@@ -490,6 +507,7 @@ class Stylist {
     String cutWhy(CatalogGarment g) => day.cutToAskFor(g) == null ? '' : ' ${_upper(fit!.why)}.';
 
     final pieces = _dye(look, day, photos, now: true);
+    if (_tightsFor(look, pieces, day) case final p?) pieces.add(p);
     final worn = [for (final p in pieces) if (p.garment.type != 'Accessory') p];
     final layers = [for (final p in worn) if (p.garment.type == 'Outerwear') p];
     final shoes = worn.where((p) => p.garment.type == 'Shoes').firstOrNull;
@@ -503,13 +521,16 @@ class Stylist {
 
     if (local) {
       for (final (i, (:garment, :color)) in pieces.indexed) {
+        // The dress stays as it is worn there; only the way to it needs other shoes.
+        final barefoot = garment.type == 'Shoes' && RegExp(_bare).hasMatch(garment.name);
+        final onTheWay = !barefoot ? '' : feels < 10 ? 'It feels like $f' : day.wet ? 'It’s wet outside' : '';
         add(
           garment,
           color,
           i == 0
               ? '${theirs ? 'Traditional dress from ${look.place}, the background you told us about.' : 'Traditional dress from ${look.place}.'}'
                   '${flatters(color)}'
-              : 'Goes with it in ${look.place}.',
+              : 'Goes with it in ${look.place}.${onTheWay.isEmpty ? '' : ' $onTheWay, so wear closed shoes on the way.'}',
         );
       }
       if (feels < look.low) {
@@ -520,7 +541,7 @@ class Stylist {
       final sheds = warmer != null && layers.isNotEmpty && look.bareHigh > warmer.temp + feels - weather.wearTemp;
       String cloth(CatalogGarment g) => sheds
           ? 'Light enough for ${at(warmer)}. Keep the layer on until then.'
-          : _fabric(g, feels, f, weather, layered: layers.isNotEmpty);
+          : _fabric(g, feels, f, weather, layered: layers.isNotEmpty, training: occasion == Occasion.workout);
       final tights = pieces.any((p) => p.garment.name.contains('tights') && p.garment.type == 'Accessory');
       final neck = occasion == Occasion.workout ? null : necklineFor(style?.face);
       final top = worn.where((p) => p.garment.type != 'Pants' && p.garment.type != 'Outerwear').first;
@@ -529,10 +550,16 @@ class Stylist {
         final name = p.garment.name;
         final open = RegExp('short|skirt').hasMatch(name);
         final length = open
-            ? tights ? 'With tights it suits $f.' : feels >= kCold ? 'Warm enough for bare legs at $f.' : 'Comfortable at $f.'
+            ? tights
+                ? 'With tights it suits $f.'
+                : feels >= 28 ? 'Keeps you cool at $f.' : feels >= kCold ? 'Warm enough for bare legs at $f.' : 'Comfortable at $f.'
             : name.contains('cropped')
                 ? 'Comfortable at $f.'
-                : rainy ? 'Full length, because rain is $falls.' : 'Full length, and comfortable at $f.';
+                : rainy
+                    ? 'Full length, because rain is $falls.'
+                    : feels < 12
+                        ? 'Full length, because it feels like $f.'
+                        : feels < 28 ? 'Full length, and comfortable at $f.' : 'Full length, but light enough for $f.';
         final (b, c) = (p.color, swatch(top));
         final line = b != null && c != null && closeInTone(b.color, c.color);
         final color = b == null
@@ -574,7 +601,8 @@ class Stylist {
             add(garment, color, '${closed ? 'Closed shoes, because rain is $falls.' : 'Right for ${_dressedFor(occasion)}.'}$why');
           case 'Accessory':
             // Small things only when today has a use for them.
-            if (day.suits(garment) && feels >= garment.low - 4 && feels < garment.high + 4 && !(rainy && garment.rain == 0)) {
+            if (day.suits(garment) && feels >= garment.low - 4 && feels < garment.high + 4 && !(rainy && garment.rain == 0) &&
+                !(day.wet && RegExp(r'\b(hat|cap)\b').hasMatch(garment.name))) {
               add(garment, color, _finish(garment, matches: color != null && color == shoes?.color, suit: layers.isNotEmpty, f: f, day: day));
             }
           default:
@@ -586,9 +614,9 @@ class Stylist {
     }
 
     // Whatever else the air asks for.
-    if (rainy && (weather.windKmh ?? 0) < kTooWindy) {
+    if (rainy && occasion != Occasion.workout && (weather.windKmh ?? 0) < kTooWindy) {
       final chance = weather.rainChance.round();
-      extra('Accessory', 'Black umbrella', chance > 0 ? 'The chance of rain reaches $chance% today.' : 'It’s raining right now.');
+      extra('Accessory', 'Black umbrella', chance > 0 ? 'The chance of rain reaches $chance% today.' : 'There’s rain around right now.');
     }
     if ((weather.aqi ?? 0) > 100) {
       extra('Accessory', 'N95 mask', 'Air quality is ${aqiLabel(weather.aqi!).toLowerCase()} (AQI ${weather.aqi}), so cover up outdoors.');
@@ -604,7 +632,10 @@ class Stylist {
     } else if (feels < 8 && !local && !items.any((i) => '${i['name']}'.contains('scarf'))) {
       final has = _all.garments['wool-scarf'];
       final taken = {for (final p in worn) p.color};
-      final colour = has?.colors.where((c) => c.base && !taken.contains(c)).firstOrNull ?? styleColors.firstWhere((c) => c.name == 'Charcoal');
+      final free = [...?has?.colors.where((c) => c.base && !taken.contains(c))];
+      final colour = free.isEmpty
+          ? styleColors.firstWhere((c) => c.name == 'Charcoal')
+          : free[(_daily('${look.id} scarf') * free.length).floor() % free.length];
       if (has == null) {
         extra('Accessory', '${colour.name} wool scarf', 'At $f you’ll want this too.');
       } else {
@@ -644,7 +675,16 @@ class Stylist {
     );
   }
 
-  static String _fabric(CatalogGarment g, double feels, String f, WeatherData w, {required bool layered}) {
+  /// Tights for bare legs in the cold, when the look has none of its own.
+  CatalogPiece? _tightsFor(CatalogLook look, List<CatalogPiece> pieces, _Day day) {
+    if (!look.womens || look.place != null || day.feels >= 12 || day.occasion == Occasion.workout) return null;
+    bool any(bool Function(CatalogGarment) of) => pieces.any((p) => of(p.garment));
+    if (any((g) => RegExp('tights|gown').hasMatch(g.name)) || !any((g) => g.type == 'Dress' || g.name.contains('skirt'))) return null;
+    final g = _all.garments[day.feels >= 7 && look.body.first.formality >= 4 ? 'sheer-tights' : 'wool-tights'];
+    return g == null ? null : (garment: g, color: g.colors.firstOrNull);
+  }
+
+  static String _fabric(CatalogGarment g, double feels, String f, WeatherData w, {required bool layered, required bool training}) {
     final humid = (w.humidity ?? 0) >= 65;
     if (feels >= 24) {
       if (_breathes(g)) {
@@ -653,6 +693,9 @@ class Stylist {
             : 'It breathes, which helps at $f.';
       }
       return 'Light enough for $f.';
+    }
+    if (feels < 16 && feels < g.low) {
+      return layered ? 'A light base under your layer.' : training ? 'You’ll warm up once you start.' : 'Comfortable at $f.';
     }
     if (feels < 16 && layered) return 'Warm enough to wear under a layer at $f.';
     return feels < 16 ? 'Warm enough for $f.' : 'Comfortable at $f.';

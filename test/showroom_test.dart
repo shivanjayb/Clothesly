@@ -260,7 +260,9 @@ void main() {
   test('advice follows temperature and rain', () {
     expect(wearTip(_day(5, 'Clear')).text, contains('Warm coat'));
     expect(wearTip(_day(30, 'Clear')).text, contains('Breathable'));
-    expect(wearTip(_day(30, 'Light rain')).text, contains('Waterproof'));
+    // At 30 degrees a rain jacket is hotter than the rain is wet.
+    expect(wearTip(_day(30, 'Light rain')).text, contains('dry fast'));
+    expect(wearTip(_day(20, 'Light rain')).text, contains('Waterproof'));
     expect(wearTip(_day(14, 'Overcast'), rainChance: 70).text, contains('Waterproof'));
     expect(todayHeadline(_weather(rain: 70)), endsWith('Up to 70% chance of rain.'));
     expect(todayHeadline(_weather(rain: 10)), isNot(contains('rain')));
