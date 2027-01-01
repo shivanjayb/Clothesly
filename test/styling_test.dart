@@ -273,6 +273,23 @@ void main() {
     expect(await worn(29, 0, 0), isNot(contains('Navy Rain Jacket')));
   });
 
+  test('a skirt of their own is never called full length, or pants', () async {
+    Map<String, dynamic> piece(String name, String category) => {'id': name, 'name': name, 'category': category};
+    Future<String> why(String bottom, double temp) async {
+      final r = await AIService().predictClothes(
+        weather: _weather(temp, rain: 70),
+        wardrobe: [piece('White Tee', 'T-shirt - Casual'), piece(bottom, 'Pants - Casual'), piece('White Sneakers', 'Shoes - Casual')],
+      );
+      return r.reasons[r.items.indexWhere((i) => i['name'] == bottom)];
+    }
+
+    for (final temp in [5.0, 18.0]) {
+      expect(await why('Burgundy Skirt', temp), 'One of your Casual skirts and pants.');
+      expect(await why('Khaki Chinos', temp), startsWith('Full length'));
+      expect(await why('Green Maxi Skirt', temp), startsWith('Full length'));
+    }
+  });
+
   test('another outfit is never the same one, and says so when there is no other', () async {
     Map<String, dynamic> piece(String name, String category) => {'id': name, 'name': name, 'category': category};
     final wardrobe = [piece('White Tee', 'T-shirt - Casual'), piece('Jeans', 'Pants - Casual'), piece('Boots', 'Shoes - Casual')];
