@@ -57,12 +57,13 @@ const session = {
 
 const skies = {
   rain: { words: ['Light rain', 'Light rain', 'Overcast', 'Partly cloudy'], temp: 11, feels: 9, rain: 70 },
-  fair: { words: ['Partly cloudy', 'Sunny', 'Sunny', 'Clear'], temp: 13, feels: 13, rain: 5 },
-  hot: { words: ['Sunny', 'Sunny', 'Sunny', 'Clear'], temp: 29, feels: 30, rain: 0 },
+  fair: { words: ['Partly cloudy', 'Sunny', 'Sunny', 'Sunny'], temp: 13, feels: 13, rain: 5 },
+  hot: { words: ['Sunny', 'Sunny', 'Sunny', 'Sunny'], temp: 29, feels: 30, rain: 0 },
 };
 function weather(city, sky) {
   const { words, temp, feels, rain } = skies[sky];
   const is = (value) => [{ value }];
+  const at = (h, word) => (word === 'Sunny' && (h < 2 || h > 5) ? 'Clear' : word); // what the service says by night
   return {
     current_condition: [{ temp_C: `${temp}`, FeelsLikeC: `${feels}`, windspeedKmph: '14', humidity: '72', weatherDesc: is(words[0]) }],
     request: [{ query: city }],
@@ -71,7 +72,7 @@ function weather(city, sky) {
       date: new Date(morning.getTime() + d * 864e5 + 432e5).toISOString().slice(0, 10),
       maxtempC: `${temp + 3 + d * 2}`, mintempC: `${temp - 4 + d}`, uvIndex: '4',
       hourly: [-4, -3, -1, 1, 3, 2, 0, -2].map((by, h) => ({
-        time: `${h * 300}`, tempC: `${temp + by + d}`, chanceofrain: `${d ? 20 : rain}`, chanceofsnow: '0', weatherDesc: is(words[(Math.max(h - 2, 0) + d) % 4]),
+        time: `${h * 300}`, tempC: `${temp + by + d}`, chanceofrain: `${d ? 20 : rain}`, chanceofsnow: '0', weatherDesc: is(at(h, words[(Math.max(h - 2, 0) + d) % 4])),
       })),
     })),
   };
