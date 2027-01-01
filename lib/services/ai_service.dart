@@ -436,7 +436,11 @@ class AIService {
     for (final c in words.codeUnits) {
       h = (h * 31 + c) & 0x1fffffff;
     }
-    return (h * 2654435 % 1000003) / 1000003;
+    // Mixed well, or the next day adds the same to every piece and they keep their order.
+    for (var i = 0; i < 3; i++) {
+      h = ((h ^ h >> 14) * 9176141) & 0x1fffffff;
+    }
+    return (h ^ h >> 14) / 0x20000000;
   }
 
   static bool _belongsTo(Tradition t, String name) {
