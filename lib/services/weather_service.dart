@@ -87,6 +87,13 @@ class WeatherData {
     ...hourly.skip(1),
   ];
 
+  /// The UV index to dress for: 0 when fog or mist hides the sun all day.
+  double get sun {
+    bool dim(String sky) => RegExp('fog|mist').hasMatch(sky.toLowerCase());
+    final light = hourly.skip(1).takeWhile((h) => h.time != '12 AM').where((h) => const {'9 AM', '12 PM', '3 PM'}.contains(h.time));
+    return dim(condition) && light.every((h) => dim(h.condition)) ? 0 : uv ?? 0;
+  }
+
   /// The coldest and warmest forecast hours still to come today, or null late
   /// in the evening. Someone leaving now is dressed for these too.
   ({HourlyForecast coldest, HourlyForecast warmest})? get laterToday {

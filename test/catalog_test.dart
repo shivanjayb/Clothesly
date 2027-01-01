@@ -358,6 +358,37 @@ void main() {
       }
     });
 
+    test('have grip for a workout in the snow', () {
+      for (final gender in [Gender.man, Gender.woman]) {
+        for (var i = 0; i < 12; i++) {
+          final result = Stylist(catalog: catalog)
+              .suggest(weather: _weather(-3, sky: 'Snow'), occasion: Occasion.workout, about: AboutYou(gender: gender), shuffle: i, now: day);
+          final shoes = result.items.singleWhere((e) => Catalog.typeOf(e) == 'Shoes');
+          expect('${shoes['name']}', contains('trail running shoes'), reason: 'number $i');
+        }
+      }
+    });
+
+    test('change from day to day when the weather does not, and never within one', () {
+      // For whoever pages through Looks to try, where nothing keeps the last ones back.
+      var again = 0, days = 0;
+      for (final temp in [2.0, 14.0, 20.0, 31.0]) {
+        for (final o in Occasion.values) {
+          for (final gender in [Gender.man, Gender.woman]) {
+            String first(int day, [int hour = 8]) => Stylist(catalog: catalog)
+                .browse(weather: _weather(temp), occasion: o, about: AboutYou(gender: gender), now: DateTime(2026, 5, day, hour)).first.id;
+            expect(first(4, 23), first(4));
+            final month = [for (var d = 1; d <= 30; d++) first(d)];
+            for (var d = 1; d < 30; d++) {
+              days++;
+              if (month[d] == month[d - 1]) again++;
+            }
+          }
+        }
+      }
+      expect(again / days, lessThan(0.25)); // 0.35 with a hash that isn’t mixed
+    });
+
     test('say of local dress only what is true, and leave folk dress to its own days', () {
       RecommendationResult ask(String country, int shuffle, {Occasion occasion = Occasion.wedding, String? ethnicity}) => Stylist(catalog: catalog)
           .suggest(weather: _weather(22, country: country), occasion: occasion, shuffle: shuffle, now: day,

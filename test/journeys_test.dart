@@ -167,15 +167,15 @@ void main() {
       answer = answerFrom(whereItIs(22), now: 6, temp: (d, h) => h < 6 ? 27 : 5, rain: (h) => h < 6 ? 90 : 0, words: (h) => h < 6 ? 'Heavy rain' : 'Clear');
       final w = await weatherIn('Somewhere');
       expect(w.rainChance, 0);
-      expect(todayHeadline(w), 'Warm coat, knit and a scarf.');
+      expect(todayHeadline(w), 'Jacket or coat, and closed shoes.');
     });
 
     test('but not only about the warmest hour of a cold morning', () async {
       answer = answerFrom(whereItIs(8), now: 4, temp: (d, h) => h < 4 ? 4 : 12);
-      expect(todayHeadline(await weatherIn('Somewhere')), 'Warm coat, knit and a scarf.', reason: 'the outfit has a coat too');
+      expect(todayHeadline(await weatherIn('Somewhere')), 'Jacket or coat, and closed shoes.', reason: 'the outfit has a layer too');
       WeatherService.forget();
       answer = answerFrom(whereItIs(8), now: 9, temp: (d, h) => h < 4 ? 9 : 23);
-      expect(todayHeadline(await weatherIn('Somewhere')), 'Light jacket or a hoodie over a tee.');
+      expect(todayHeadline(await weatherIn('Somewhere')), 'Light jacket or a warm top.');
     });
 
     test('nobody needs sunglasses at night', () async {
@@ -187,6 +187,35 @@ void main() {
       WeatherService.forget();
       answer = answerFrom(whereItIs(9), now: 26, temp: (_, _) => 26, uv: (h) => h == 4 ? 9 : 0);
       expect((await weatherIn('Somewhere')).uv, 9);
+    });
+
+    test('nobody is given a sun hat at night, or sunglasses in the mist', () async {
+      Future<Set<Object?>> worn(Future<WeatherData> weather) async {
+        final w = await weather;
+        return {
+          for (final o in Occasion.values)
+            for (var i = 0; i < 20; i++)
+              for (final item in Stylist().suggest(weather: w, occasion: o, shuffle: i).items) item['name'],
+        };
+      }
+
+      int noon(int h) => h == 4 ? 9 : 0;
+      answer = answerFrom(whereItIs(22), now: 28, temp: (_, _) => 28, uv: noon);
+      expect(await worn(weatherIn('Somewhere')), isNot(contains('Straw sun hat')));
+      WeatherService.forget();
+      answer = answerFrom(whereItIs(10), now: 28, temp: (_, _) => 28, uv: noon);
+      expect(await worn(weatherIn('Somewhere')), containsAll(['Straw sun hat', 'Sunglasses']));
+      WeatherService.forget();
+      answer = answerFrom(whereItIs(10), now: 28, sky: 'Mist', temp: (_, _) => 28, uv: noon, words: (_) => 'Fog');
+      expect(await worn(weatherIn('Somewhere')), isNot(contains('Sunglasses')));
+      final own = await AIService().predictClothes(weather: await weatherIn('Somewhere'), wardrobe: [
+        for (final (name, type) in [('White tee', 'T-shirt'), ('Blue jeans', 'Pants'), ('Sunglasses', 'Accessory')])
+          {'id': name, 'name': name, 'category': '$type - Casual'},
+      ]);
+      expect(own.items.map((i) => i['name']), isNot(contains('Sunglasses')));
+      WeatherService.forget();
+      answer = answerFrom(whereItIs(7), now: 28, sky: 'Mist', temp: (_, _) => 28, uv: noon); // it clears up
+      expect(await worn(weatherIn('Somewhere')), contains('Sunglasses'));
     });
   });
 

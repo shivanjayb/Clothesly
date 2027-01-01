@@ -69,7 +69,7 @@ class AvoidRules {
     final own = (feels - weather.wearTemp).abs() >= 0.5 ? ' for you' : '';
     final feel = 'It feels like ${formatTemp(feels, useCelsius: useCelsius)}$own';
     final sky = weather.condition.toLowerCase();
-    final humidity = weather.humidity ?? 0, uv = weather.uv ?? 0, wind = weather.windKmh ?? 0;
+    final humidity = weather.humidity ?? 0, uv = weather.sun, wind = weather.windKmh ?? 0;
     final (name: falls, :chance) = weather.falling;
     final blows = 'Wind is ${formatWind(wind, metric: useCelsius)}.';
     const feet = {'Shoes'};

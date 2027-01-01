@@ -52,6 +52,19 @@ Future<({RecommendationResult result, int? shuffle})> nextOutfit(
   return other ?? (result: first, shuffle: null);
 }
 
+/// 0 to 1, the same for the same words on every phone and every start.
+double daily(String words) {
+  var h = 17;
+  for (final c in words.codeUnits) {
+    h = (h * 31 + c) & 0x1fffffff;
+  }
+  // Mixed well, or the next day adds the same to every piece and look, and they keep their order.
+  for (var i = 0; i < 3; i++) {
+    h = ((h ^ h >> 14) * 9176141) & 0x1fffffff;
+  }
+  return (h ^ h >> 14) / 0x20000000;
+}
+
 /// One of their own pieces, with everything the picker weighs about it.
 class _Piece {
   final Map<String, dynamic> item;
@@ -186,7 +199,7 @@ class AIService {
       p.wrong = speaksAgainst(p);
       p.score = _score(p, style: style, feels: feels, rainy: rainy, palette: palette, guide: guide, rules: rules) +
           (_cutFor(fit, p) ? 0.4 : 0) +
-          0.3 * _daily('${day.year}-${day.month}-${day.day} $style ${p.item['id'] ?? p.name}');
+          0.3 * daily('${day.year}-${day.month}-${day.day} $style ${p.item['id'] ?? p.name}');
     }
     final looks = _looks(pieces, style, need: need, feels: feels, rainy: rainy, training: training, cools: cooler != null && !(training && cooler.temp >= 11),
         warms: warmer != null, guide: guide, heritage: heritage, traditional: traditional || plans.traditional);
@@ -267,7 +280,7 @@ class AIService {
         : training
             ? extra('beanie|glove', cold)
             : style == 'Formal' ? extra('scarf|glove', cold) ?? extra('beanie', cold) : extra('beanie|scarf|glove', cold);
-    if ((weather.uv ?? 0) >= 6 && !rainy) extra('sunglass', 'UV is ${weather.uv!.round()} today.');
+    if (weather.sun >= 6 && !wet) extra('sunglass', 'UV is ${weather.uv!.round()} today.');
 
     // ─── Explanation built from the actual picks ──────────────────────────────
     final t = formatTemp(weather.wearTemp, useCelsius: useCelsius, showUnit: true);
@@ -462,19 +475,6 @@ class AIService {
     s += guide.weigh(p.name, p.type) * 0.1;
     if (p.item['favorite'] == true) s += 0.2;
     return s;
-  }
-
-  /// 0 to 1, the same for the same words on every phone and every start.
-  static double _daily(String words) {
-    var h = 17;
-    for (final c in words.codeUnits) {
-      h = (h * 31 + c) & 0x1fffffff;
-    }
-    // Mixed well, or the next day adds the same to every piece and they keep their order.
-    for (var i = 0; i < 3; i++) {
-      h = ((h ^ h >> 14) * 9176141) & 0x1fffffff;
-    }
-    return (h ^ h >> 14) / 0x20000000;
   }
 
   static bool _belongsTo(Tradition t, String name) {

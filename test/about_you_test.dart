@@ -149,7 +149,7 @@ void main() {
       expect(_names(own), 'White T-shirt, Stone Chinos, Denim Jacket');
       expect(own.reasoning, contains('It warms up to 25° by 3 PM, so the layer can come off.'));
       final idea = _idea(day, Occasion.everyday);
-      expect(_all(idea), allOf(contains('Light enough for 25° by 3 PM'), contains('jacket')));
+      expect(_all(idea), allOf(contains('Light enough for 25° by 3 PM'), contains('so add a layer')));
     });
   });
 

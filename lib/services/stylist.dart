@@ -2,7 +2,7 @@ import 'dart:math';
 
 import '../theme/app_theme.dart' show formatTemp, isRainy, isSnowy;
 import 'about_rules.dart';
-import 'ai_service.dart' show RecommendationResult;
+import 'ai_service.dart' show RecommendationResult, daily;
 import 'avoid_rules.dart';
 import 'catalog.dart';
 import 'color_harmony.dart';
@@ -39,7 +39,7 @@ class _Day {
   _Day._(this.weather, this.occasion, this.style, this.about, this.date, this.recent, this.feels, this.rules, this.guide,
       ({HourlyForecast? cooler, HourlyForecast? warmer}) later)
       : wet = isRainy(weather.condition) || isSnowy(weather.condition) || weather.falling.chance > kLikelyRain,
-        strongSun = (weather.uv ?? 0) >= 6 && feels >= 22,
+        strongSun = weather.sun >= 6 && feels >= 22,
         fit = FitGuide.of(style?.body) ?? guide.fit,
         palette = Palette.of(style),
         cooler = later.cooler,
@@ -109,7 +109,7 @@ class _Day {
 
   /// How well a look suits the person, the weather's finer points and the day.
   double worth(CatalogLook l) {
-    var s = 0.7 * _daily('${date.year}-${date.month}-${date.day} ${occasion?.name} ${l.id}');
+    var s = 0.7 * daily('${date.year}-${date.month}-${date.day} ${occasion?.name} ${l.id}');
     for (final (i, garment) in l.worn.indexed) {
       if (garment.type == 'Accessory') continue;
       s += 0.11 * min(guide.weigh(garment.name, garment.type), 8);
@@ -145,7 +145,12 @@ class _Day {
     if (better.isEmpty && now && occasion != Occasion.workout && !suits(own)) {
       better = [for (final g in right) if (feels < g.high && (legs || !g.name.contains('knee-high'))) g];
     }
-    return better.isEmpty ? null : better[(_daily(l.id) * better.length).floor() % better.length];
+    // Snow asks for grip, also of someone who trains in it.
+    final (:name, :chance) = weather.falling;
+    if (now && occasion == Occasion.workout && own.rain < 2 && (isSnowy(weather.condition) || name == 'Snow' && chance > kLikelyRain)) {
+      better = [for (final g in right) if (g.rain == 2 && g.name.contains('running')) g];
+    }
+    return better.isEmpty ? null : better[(daily(l.id) * better.length).floor() % better.length];
   }
 
   /// The cut of [g] that suits them, when it is something with a cut to choose.
@@ -155,15 +160,6 @@ class _Day {
 
   /// The cut to ask for by name: only where the garment is made in every cut.
   String? cutToAskFor(CatalogGarment g) => g.cut == null && occasion != Occasion.workout && occasion != null ? _cutFor(g) : null;
-}
-
-/// 0 to 1, the same for the same words on every phone and every start.
-double _daily(String words) {
-  var h = 17;
-  for (final c in words.codeUnits) {
-    h = (h * 31 + c) & 0x1fffffff;
-  }
-  return (h * 2654435 % 1000003) / 1000003;
 }
 
 bool _breathes(CatalogGarment g) => RegExp('linen|cotton|wicking|seersucker|chambray').hasMatch('${g.name} ${g.material}');
@@ -424,7 +420,7 @@ class Stylist {
       final own = c == pieces[leads].color;
       // Left to the couple, and in many places to mourning.
       if (guests && !own && (look.place == null ? const {'White', 'Cream', 'Stone'} : const {'White', 'Black'}).contains(c.name)) continue;
-      var s = shown(lead, c) + (own ? 0.25 : 0) + 0.5 * _daily('${day.date.day} ${look.id} ${c.name}');
+      var s = shown(lead, c) + (own ? 0.25 : 0) + 0.5 * daily('${day.date.day} ${look.id} ${c.name}');
       if (palette != null) {
         final at = palette.wear.indexOf(c);
         s += at >= 0 ? 1 - 0.05 * at : palette.avoid.contains(c) ? -1 : 0;
@@ -602,7 +598,8 @@ class Stylist {
           case 'Accessory':
             // Small things only when today has a use for them.
             if (day.suits(garment) && feels >= garment.low - 4 && feels < garment.high + 4 && !(rainy && garment.rain == 0) &&
-                !(day.wet && RegExp(r'\b(hat|cap)\b').hasMatch(garment.name))) {
+                !(day.wet && RegExp(r'\b(hat|cap)\b').hasMatch(garment.name)) &&
+                !(weather.sun < 3 && garment.name.contains('sun hat'))) {
               add(garment, color, _finish(garment, matches: color != null && color == shoes?.color, suit: layers.isNotEmpty, f: f, day: day));
             }
           default:
@@ -621,7 +618,7 @@ class Stylist {
     if ((weather.aqi ?? 0) > 100) {
       extra('Accessory', 'N95 mask', 'Air quality is ${aqiLabel(weather.aqi!).toLowerCase()} (AQI ${weather.aqi}), so cover up outdoors.');
     }
-    if ((weather.uv ?? 0) >= 6 && !rainy) {
+    if (weather.sun >= 6 && !day.wet) {
       extra('Accessory', 'Sunglasses', 'UV is ${weather.uv!.round()} today. Wear sunscreen too.');
     }
     final running = _all.garments['running-gloves'];
@@ -635,7 +632,7 @@ class Stylist {
       final free = [...?has?.colors.where((c) => c.base && !taken.contains(c))];
       final colour = free.isEmpty
           ? styleColors.firstWhere((c) => c.name == 'Charcoal')
-          : free[(_daily('${look.id} scarf') * free.length).floor() % free.length];
+          : free[(daily('${look.id} scarf') * free.length).floor() % free.length];
       if (has == null) {
         extra('Accessory', '${colour.name} wool scarf', 'At $f you’ll want this too.');
       } else {
@@ -709,7 +706,7 @@ class Stylist {
     if (is_('clutch')) return 'Just big enough for the few things you need.';
     if (is_('bag|backpack')) return 'Room for what you carry.';
     if (is_('belt') && matches) return 'It matches the shoes.';
-    if (is_(r'\bhat|\bcap\b') && (day.weather.uv ?? 0) >= 3 && !day.wet) return 'Shade for your face.';
+    if (is_(r'\bhat|\bcap\b') && day.weather.sun >= 3 && !day.wet) return 'Shade for your face.';
     if (suit && is_(r'\btie\b|pocket square|waistcoat')) return 'Finishes the jacket.';
     return 'A small finishing touch.';
   }
