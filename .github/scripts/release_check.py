@@ -14,13 +14,17 @@ import xml.etree.ElementTree as xml
 import pictures
 
 APP = "io.github.shivanjayb.clothesly"
-JEANS = "https://images.unsplash.com/photo-1542272604-787c3835535d?w=1600&q=88&fm=jpg"  # also in app_test.dart
+# All three are also in app_test.dart, where the phone reads each of them.
+JEANS = "https://images.unsplash.com/photo-1542272604-787c3835535d?w=1600&q=88&fm=jpg"
+FACE = "https://images.unsplash.com/photo-1624835567150-0c530a20d8cc?h=1600&q=80&fm=jpg"
+BODY = "https://images.unsplash.com/photo-1733043014211-8d699f6a82b1?h=1600&q=80&fm=jpg"
 DUMP = "/data/local/tmp/screen.xml"
 
 device, apk = sys.argv[1:]
 shots = pathlib.Path("shots/release")
 shots.mkdir(parents=True, exist_ok=True)
 notes = []  # said again at the end
+library = []  # the photos put on the phone so far
 latest = time.time() + 15 * 60  # stop by itself and say why, before the workflow does
 wide, high = 1080, 2400  # the screen, the way it is held now; look() keeps it right
 
@@ -420,6 +424,9 @@ def visit():
     with step("Find clothes in a photo"):
         scan(owned)
 
+    with step("Read a face and a body photo"):
+        people()
+
     with step("Open it three more times"):
         speeds = []
         for _ in range(3):
@@ -429,24 +436,27 @@ def visit():
         say(f"cold starts: {speeds} ms, the middle one {statistics.median(speeds)} ms")
 
 
-def scan(owned):
-    """Clothes from a photo in the phone's library, which runs all four models."""
-    jeans = shots / "jeans.jpg"
+def put(name, url):
+    """A photo in the phone's library, as its newest. False when it can't be had."""
+    file = shots / f"{name}.jpg"
     try:
-        ask = urllib.request.Request(JEANS, headers={"User-Agent": "curl/8"})
-        jeans.write_bytes(urllib.request.urlopen(ask, timeout=60).read())
+        ask = urllib.request.Request(url, headers={"User-Agent": "curl/8"})
+        file.write_bytes(urllib.request.urlopen(ask, timeout=60).read())
     except OSError as e:
-        notes.append(f"No photo to look for clothes in: {e}")
-        return
-    adb("push", str(jeans), "/sdcard/Pictures/jeans.jpg")
-    jeans.unlink()
+        notes.append(f"No {name} photo to read: {e}")
+        return False
+    adb("push", str(file), f"/sdcard/Pictures/{name}.jpg")
+    file.unlink()
     shell("content call --uri content://media --method scan_volume --arg external_primary")
-    open_tab("Wardrobe", "^Everything you own$")
-    press(max(match(look(), "^Add a piece$"), key=lambda n: -n.y, default=None) or wait_for("^Add a piece$"))
-    press(wait_for("^Scan with photos$"))
-    press(scroll_to("^Choose from your photos$"))
-    # Android's own page, which looks different from one version to the next.
+    library.append(name)
+    return True
+
+
+def choose(name):
+    """Takes the newest photo on Android's own page, which looks different from one
+    version to the next. False when that couldn't be done from here."""
     end, picked, nodes = time.time() + 90, False, []
+    patient = time.time() + 30  # the page may not know the newest photo yet
     time.sleep(5)
     while time.time() < end:
         try:
@@ -455,24 +465,45 @@ def scan(owned):
             continue
         if ours(nodes):
             if picked:
-                break
-        elif not picked and (tile := match(nodes, r"(?i)^(photo|media|image|jeans).*(taken|jpg|\d{4})")):
-            press(tile[0])
-            picked = True
+                return True
+        elif not picked and (tile := match(nodes, rf"(?i)^(photo|media|image|{name}).*(taken|jpg|\d{{4}})")):
+            if len(tile) >= len(library) or time.time() > patient:
+                best = next((t for t in tile if t.words.lower().startswith(name)), tile[0])
+                say(f"Android shows {len(tile)} photos of {len(library)}; taking {best}")
+                press(best)
+                picked = True
         elif picked and (button := match(nodes, r"(?i)^(add|done|select|open)\b(?! all)")):
             press(button[-1])
         time.sleep(1)
-    else:
-        notes.append(f"Couldn't use Android's photo library from here, so no photo was read. It shows: {nodes}")
-        for _ in range(3):
-            if not ours(look()):
-                shell("input keyevent KEYCODE_BACK")
-                time.sleep(3)
+    notes.append(f"Couldn't use Android's photo library from here, so the {name} photo wasn't read. It shows: {nodes}")
+    for _ in range(3):
+        if not ours(look()):
+            shell("input keyevent KEYCODE_BACK")
+            time.sleep(3)
+    return False
+
+
+def reasons(mark):
+    """What the native code wrote in the log when it couldn't read a photo: the page doesn't say why."""
+    found = re.findall(r" W Clothesly *: (.*)", since(mark))
+    return "\n".join(["The phone's log says:", *found[:25]]) if found else "The phone's log doesn't say why."
+
+
+def scan(owned):
+    """Clothes from a photo in the phone's library, which runs all four models."""
+    if not put("jeans", JEANS):
+        return
+    shell("log -t clothesly-check jeans")
+    open_tab("Wardrobe", "^Everything you own$")
+    press(max(match(look(), "^Add a piece$"), key=lambda n: -n.y, default=None) or wait_for("^Add a piece$"))
+    press(wait_for("^Scan with photos$"))
+    press(scroll_to("^Choose from your photos$"))
+    if not choose("jeans"):
         return
     began = time.time()
     button = wait_for(r"^Add \d+ pieces?$|^Read again$", seconds=240, what="the clothes in the photo")
     if button.words == "Read again":
-        raise Broken("The app couldn't read the photo")
+        raise Broken(f"The app couldn't read the photo. {reasons('jeans')}")
     say(f"read the photo in about {time.time() - began:.0f} s")
     memory("with the models that find clothes")
     say(f"found {match(look(), r'Change$')}")
@@ -480,6 +511,66 @@ def scan(owned):
     wait_for("^Everything you own$", what="Wardrobe with the new clothes")
     if pieces() != owned + int(re.search(r"\d+", button.words)[0]):
         raise Broken("The clothes from the photo aren't in the wardrobe")
+
+
+# What the page says when the phone failed, not the photo: photo_analysis.dart,
+# photo_picker.dart and style_setup_screen.dart. Every other answer is about the photo.
+FAILED = (r"Your phone couldn.t read|That photo couldn.t be read|can.t be read on this device|isn.t a photo we can open"
+          r"|didn.t open|can.t use your")
+
+
+def people():
+    """A face and a body, which only ML Kit reads, and only if R8 left in what it looks up by name."""
+    open_tab("Profile", PROFILE)
+    press(scroll_to("^Set up my style$"))
+    wait_for("^Your face$", what="the page for colors and fits")
+    read("face", FACE, "^For your colors and necklines$")
+    read("body", BODY, "^For the fits that suit your shape$")
+
+
+def card(part):
+    """What the page says about the face or the body, and the button under it when that is in sight."""
+    words, inside = [], False
+    for node in look():
+        if re.search("^(Add a photo|Use another photo)", node.words):
+            if inside:
+                return " ".join(words), node
+        elif inside:
+            words.append(node.words)
+        inside |= node.words == f"Your {part}"
+    return " ".join(words), None
+
+
+def read(part, url, before):
+    """Chooses a photo on the page for colors and fits, and waits for what the app says about it."""
+    if not put(part, url):
+        return
+    shell(f"log -t clothesly-check {part}")
+    for _ in range(6):
+        if button := card(part)[1]:
+            break
+        shell(f"input swipe {wide // 40} {int(high * .7)} {wide // 40} {int(high * .5)} 600")
+        time.sleep(1.5)
+    else:
+        raise Broken(f"No button to add a {part} photo. On the screen: {look()}")
+    press(button)
+    press(wait_for("^Choose from your photos$"))
+    if not choose(part):
+        return
+    began, said = time.time(), ""
+    while time.time() < began + 120:
+        said, button = card(part)
+        if re.search(FAILED, said):
+            raise Broken(f"The app can't read a {part} photo. It says: {said}\n{reasons(part)}")
+        if button and button.words == "Use another photo":
+            return say(f"read the {part} in about {time.time() - began:.0f} s: {said}")
+        if button and button.words == "Add a photo" and said and not re.search(before, said):
+            # ML Kit ran and the app refused the photo. The device test after this one insists on an answer.
+            notes.append(f"The app read the {part} photo, but couldn't judge it. It says: {said}")
+            return
+        time.sleep(2)
+    raise Broken(f"A {part} photo was chosen {time.time() - began:.0f} seconds ago and nothing came of it. "
+                 f"The page says: {said or 'nothing'}\n{reasons(part)}")
 
 
 def main():
@@ -496,7 +587,7 @@ def main():
                 problem += "\nThe app reported errors:\n" + "\n\n".join(wrong[:5])
     # The next test must find a phone that is new to it.
     for command in ("settings put system user_rotation 0", f"settings put system accelerometer_rotation {sensor}",
-                    "rm -f /sdcard/Pictures/jeans.jpg", f"pm uninstall {APP}"):
+                    "cd /sdcard/Pictures && rm -f jeans.jpg face.jpg body.jpg", f"pm uninstall {APP}"):
         with contextlib.suppress(Broken):
             shell(command)
     with contextlib.suppress(Broken):
@@ -504,7 +595,7 @@ def main():
     if problem:
         log = shots / "log.txt"
         print("The end of the phone's log:")
-        print("\n".join([l for l in (log.read_text() if log.exists() else "").splitlines() if re.search(rf"flutter|AndroidRuntime|DEBUG|{APP}|ActivityManager", l)][-150:]))
+        print("\n".join([l for l in (log.read_text() if log.exists() else "").splitlines() if re.search(rf"flutter|AndroidRuntime|DEBUG|{APP}|ActivityManager| W Clothesly", l)][-150:]))
     pictures.show(shots)
     for note in notes:
         print(f"::warning::{note}")
