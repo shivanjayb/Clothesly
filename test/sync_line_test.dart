@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:shivanjay/main.dart';
 import 'package:shivanjay/screens/profile_screen.dart';
 import 'package:shivanjay/screens/signin_screen.dart';
 import 'package:shivanjay/services/database_service.dart';
@@ -35,6 +36,7 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
+      onGenerateRoute: namedPage,
       theme: AppTheme.theme,
       builder: (context, child) =>
           MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(text)), child: child!),
