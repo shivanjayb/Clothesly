@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/painting.dart';
@@ -36,6 +37,19 @@ void main() {
     final photo = _photo(0x23262F); // very dark
     for (final name in ['Red shirt', 'Yellow shirt', 'White shirt']) {
       expect(tint(name, photo), swatchIn(name)!.color, reason: name);
+    }
+  });
+
+  test('dark denim stays dark denim, never a brighter blue than the photo or the name', () {
+    double strength(Color c) {
+      final (_, a, b) = rgbToLab((c.r * 255).round(), (c.g * 255).round(), (c.b * 255).round());
+      return sqrt(a * a + b * b);
+    }
+
+    const cloth = 0x1E4463; // an ordinary pair of dark jeans
+    for (final name in ['Navy jeans', 'Blue jeans', 'Denim jacket']) {
+      final most = max(strength(const Color(0xFF000000 | cloth)), strength(swatchIn(name.toLowerCase())!.color));
+      expect(strength(tint(name, _photo(cloth))), lessThan(most + 1), reason: name);
     }
   });
 

@@ -255,12 +255,12 @@ class AIService {
       } else if (p.type == 'Dress') {
         add(p, '${fromStyle(p, 'dresses')}${suits(p)}');
       } else if (_isBottom(p)) {
-        final short = _isShorts(p);
+        final short = _isShorts(p) || p.bareLegs; // most skirts end at the knee
         add(p, !short && rainy
             ? 'Full length, because rain is ${likely ? 'likely' : 'around'}.'
             : !short && feels < kCold
                 ? 'Full length, because it’s $f for you.'
-                : fromStyle(p, 'pants'));
+                : fromStyle(p, p.name.contains('skirt') ? 'skirts and pants' : 'pants'));
       } else {
         top = p;
         add(p, '${_topWhy(p, layer, need, f, ownsWarm: ownsWarm)}${suits(p)}');

@@ -7,6 +7,7 @@ import 'package:shivanjay/screens/signin_screen.dart';
 import 'package:shivanjay/services/database_service.dart';
 import 'package:shivanjay/services/local_store.dart';
 import 'package:shivanjay/services/local_store_io.dart' as disk;
+import 'package:shivanjay/services/style_profile.dart';
 import 'package:shivanjay/services/sync.dart';
 import 'package:shivanjay/theme/app_theme.dart';
 import 'package:shivanjay/widgets/sync_line.dart';
@@ -149,6 +150,10 @@ void main() {
     await tester.runAsync(Supabase.instance.client.auth.signOut);
     await show(tester, ProfileScreen(onNavTap: (_) {}));
     await run(tester, () => db.addCloth(name: 'Navy Tee', category: 'Top - Casual'));
+    await run(tester, () => db.updateProfile(location: 'Lisbon'));
+    await run(tester, () => db.saveAbout(const AboutYou(job: 'Teacher')));
+    await wait(tester);
+    expect(find.text('Teacher'), findsOneWidget);
     for (final kept in ['recent-looks', 'scan/list', 'scan/theirs', 'photo_use', 'forecast']) {
       await tester.runAsync(() => LocalStore.write(kept, <String, Object>{}));
     }
@@ -158,6 +163,11 @@ void main() {
     await wait(tester);
     expect(disk.memory, isNotEmpty);
     await tester.tap(find.text('Delete everything'));
+    await wait(tester);
+    expect(disk.memory, isEmpty);
+    expect(find.text('Teacher'), findsNothing);
+    expect(find.text('Lisbon'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
     await wait(tester);
     expect(disk.memory, isEmpty);
     expect(tester.takeException(), isNull);

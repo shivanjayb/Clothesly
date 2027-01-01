@@ -276,7 +276,7 @@ if (chosen('feature')) {
     const page = await open(sky, 3, { who });
     await today(page);
     const at = await find(page, model);
-    people.push(inline(await page.screenshot({ clip: { x: 168, y: at.y - 4, width: 178, height: at.height - 40 } })));
+    people.push(inline(await page.screenshot({ clip: { x: 168, y: at.y - 4, width: 178, height: at.height - 44 } })));
     await page.context().close();
   }
   const cut = 'linear-gradient(90deg,transparent,#000 8% 95%,transparent)';

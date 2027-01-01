@@ -760,7 +760,7 @@ class _TopRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: Space.md),
-            IconCircleButton(icon: CupertinoIcons.plus, semanticLabel: 'Add a piece to your wardrobe', onPressed: onAdd),
+            IconCircleButton(icon: CupertinoIcons.plus, semanticLabel: 'Add a piece to your wardrobe', onPressed: onAdd, within: Alignment.centerRight),
           ],
         ),
       );

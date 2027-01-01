@@ -360,7 +360,7 @@ class StepBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(Space.gutter, Space.md, Space.sm, 0),
+        padding: EdgeInsets.fromLTRB(onBack == null ? Space.gutter : Space.gutter - 2, Space.md, Space.sm, 0),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Row(

@@ -86,12 +86,17 @@ class PhotoColour {
   Color? as(Swatch name) {
     final said = switch (name.name) { 'denim' => 'blue', 'grey' => 'gray', final n => n };
     final colour = garmentColours.where((c) => c.name.toLowerCase() == said).firstOrNull;
-    final (cloth, swatch) = (this.cloth, swatchIn(said)?.color);
-    if (cloth == null || colour == null || swatch == null || colour.far(cloth) > 2.5) return null;
+    final (cloth, swatch) = (this.cloth, name.color); // denim's own, which is duller than blue
+    if (cloth == null || colour == null || colour.far(cloth) > 2.5) return null;
     final to = rgbToLab((swatch.r * 255).round(), (swatch.g * 255).round(), (swatch.b * 255).round());
     final seen = colour.seen;
+    var (a, b) = (cloth.$2 + to.$2 - seen.$2, cloth.$3 + to.$3 - seen.$3);
+    double strength(double a, double b) => sqrt(a * a + b * b);
+    // Never stronger than both the photo and the swatch, or dark jeans turn bright blue.
+    final most = max(strength(cloth.$2, cloth.$3), strength(to.$2, to.$3)), much = strength(a, b);
+    if (much > most) (a, b) = (a * most / much, b * most / much);
     // No darker than Black and no lighter than White, or the folds don't show.
-    return labToColor((cloth.$1 + to.$1 - seen.$1).clamp(14, 95), cloth.$2 + to.$2 - seen.$2, cloth.$3 + to.$3 - seen.$3);
+    return labToColor((cloth.$1 + to.$1 - seen.$1).clamp(14, 95), a, b);
   }
 }
 
@@ -240,15 +245,22 @@ class GarmentPicture extends StatelessWidget {
     return LayoutBuilder(builder: (context, box) {
       final ratio = MediaQuery.devicePixelRatioOf(context);
       return Image(
+        key: photo == null ? ValueKey(imageUrl) : null,
         image: _AsShown(picture, box.biggest * ratio),
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
-        gaplessPlayback: photo != null,
+        // While its card grows, a photo is read again for the new size. It stays
+        // in sight meanwhile: then there is no frame yet, but a picture there is.
+        gaplessPlayback: true,
         // An empty card until the photo is in: a drawing first would flicker.
         frameBuilder: (context, child, frame, atOnce) => atOnce || photo != null
             ? child
-            : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: Motion.of(context, Motion.base), child: child),
+            : AnimatedOpacity(
+                opacity: frame == null && child is RawImage && child.image == null ? 0 : 1,
+                duration: Motion.of(context, Motion.base),
+                child: child,
+              ),
         errorBuilder: (_, _, _) => drawing,
         excludeFromSemantics: true,
       );
