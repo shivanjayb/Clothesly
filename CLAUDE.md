@@ -110,7 +110,7 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 - Everything Ideas and Looks to try suggest comes from `tool/catalog` (its README says how to change it). Never edit `assets/catalog.json` or the rows in a migration by hand.
 - Once the first catalog migration is applied, leave that file alone: raise `VERSION` and send later data as a new migration.
 - Phones ask for `catalog_version` at most once a day, fetch the rest only when it is newer, check it, and use it from the next start. Without the tables or a connection the bundled copy is used.
-- `test/taste_test.dart` holds what Ideas, traditional dress and My clothes suggest against the rules in `test/taste.dart`, which are written apart from the app's: don't import the app's rules there. `TASTE=all TASTE_OUT=/some/file flutter test test/taste_test.dart` runs every day, plan and person (about 5 minutes) and writes out each outfit.
+- `test/taste_test.dart` holds what Ideas, traditional dress and My clothes suggest against the rules in `test/taste.dart`, which are written apart from the app's: don't import the app's rules there. `TASTE=all TASTE_OUT=/some/file flutter test test/taste_test.dart` runs every day, plan and person (about 5 minutes) and writes out each outfit. `test/about_you_test.dart` holds own clothes against the words of `wearTip`: when you change a headline, change what it asks for there and in `AIService` too.
 - `near` in `build.py` compares a look only with looks for the same air and leaves big coats out; otherwise frost and heat run out of looks.
 - No brands, no scraped data. Describe a tradition accurately and with respect; a new place also needs a line in `traditions.dart`.
 
@@ -126,7 +126,7 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 - Bent pictures are drawn with `drawVertices`, where Impeller ignores a paint's color filter: dye through the vertex colors, and check drawing changes with `flutter test --enable-impeller` too.
 - The model's pictures are decoded at a size that fits the screen and drawn with `FilterQuality.low`: mipmaps left thin lines round the clothes on OpenGL. `DressedModel` keeps the last whole outfit until the next one's pictures are loaded.
 - The model shows what a piece is and its color, not the exact fit.
-- The color of a piece is the one in its name. When its photo is the person's own cut-out and fits that name, `GarmentTint` shades it as in the photo; a name far from the photo wins, because the person may have put it right.
+- The color of a piece is the one in its name. When its photo is the person's own cut-out and fits that name, `GarmentTint` shades it as in the photo; a name far from the photo wins, because the person may have put it right. The result is never stronger than both the photo and the swatch, or dark jeans turn bright blue.
 
 ## Android and iOS
 - App ID `io.github.shivanjayb.clothesly` on both, permanent once released. Store signing comes from `android/key.properties`, which is never committed; without it the test key signs.
@@ -168,11 +168,11 @@ Temperatures arrive in Celsius; display through `formatTemp(c, useCelsius: profi
 - Destructive actions confirm with `showAppAlert`; inline errors sit under their field, not in snackbars.
 - Empty states sell the next action (`EmptyState`). Failed loads use `ErrorState` with Try again.
 - Never show invented data or report success for a write that didn't happen. Say when something is only on this phone. No prices, sizes or bag: this is a wardrobe, not a shop.
-- Words are short and plain, US spelling. Text must keep >= 4.5:1, also over the room picture (`test/showroom_test.dart` checks); new tap targets take touches in 48pt, even when drawn at 44 (only the clothes beside the model on Today are 44); fixed heights scale with `MediaQuery.textScalerOf`.
+- Words are short and plain, US spelling. Text must keep >= 4.5:1, also over the room picture (`test/showroom_test.dart` checks); new tap targets take touches in 48pt, even when drawn at 44 (only the clothes beside the model on Today are 44; a round button at the edge of a page passes `within:` to `IconCircleButton`, so the 44 drawn stays in line); fixed heights scale with `MediaQuery.textScalerOf`.
 - Orange words never go on the room picture: in rain they are under 4.5:1.
 - A grid of picture cards is `PictureCards` (`piece_screen.dart`): one to a row with large text. Never put a `SliverLayoutBuilder` around a grid, because it builds every card again with each step of a scroll.
 - What moves all the time (wind, rain, a pulse) goes in `WhileSeen`, so it rests while it is off the screen.
-- `AppTextField` scrolls clear of the keyboard; `showAppSheet` already stands on the keyboard and removes the view insets below it. The sheet to add or edit a piece asks before something typed is thrown away.
+- `AppTextField` scrolls clear of the keyboard; `showAppSheet` already stands on the keyboard and removes the view insets below it. The sheet to add or edit a piece asks before something typed is thrown away: a sheet that may refuse to close passes `asks: true`, because Flutter closes a pulled sheet without asking its PopScope.
 - In widget tests use `pump`, not `pumpAndSettle`: the rain and wind tiles never settle. Load `OutfitCatalog`, `RecentLooks` and `PhotoLibrary` in `setUpAll`.
 - `test/fits_test.dart` opens every tab on small, large and sideways screens. An overlap throws nothing, so check positions as `outfitClearOfHours` does.
 - `test/everyone_test.dart` walks every page and sheet for screen readers, 200% text, tap targets and contrast: add a new page or sheet to its `_places`. `test/quick_test.dart` keeps a wardrobe of 300 pieces quick. Both use the sample account in `test/whole_app.dart`.
