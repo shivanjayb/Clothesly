@@ -149,7 +149,8 @@ ONLY_WITH = [
 ]
 # Pairs that pass every other rule and still look wrong together.
 CLASHES = [
-    ('hoodie|graphic|tank|rugby|resort|camp-collar|ringer|boxy|jersey', TAILORED),
+    ('hoodie|graphic|tank|rugby|resort|camp-collar|ringer|boxy|jersey|overshirt', TAILORED),
+    ('(tweed|corduroy|oversized) blazer', 'parka'),
     ('hoodie|sweatshirt|pullover|T-shirt', 'silk scarf|pearl'),
     ('tank|graphic|cropped T-shirt|ribbed tank', 'coat$|coat,'),
     ('tank|T-shirt|camp-collar|resort|henley', '(over|pea |wool |wrap |car |duffle )coat'),
@@ -253,7 +254,8 @@ def fits_together(top, bottom, dress, layers, shoes, occasion):
         for a, needs in ONLY_WITH:
             if any(re.search(a, g['name']) for g in main) and not any(re.search(needs, g['name']) for g in main if not re.search(a, g['name'])): return None
     if top and layers and 'big' in top['_f'] and 'big' in layers[0]['_f'] and layers[0]['warmth'] < 15: return None
-    if len(layers) > 1 and layers[0]['low'] > 12: return None  # nobody wears linen under a winter coat
+    # Nobody wears linen under a coat, or cotton and jersey under a winter one.
+    if len(layers) > 1 and layers[0]['low'] > (10 if layers[-1]['warmth'] >= 20 else 12): return None
     if top and 'warm' in top['_f'] and layers and layers[0]['warmth'] < 10: return None
     if dress and 'gown' in dress['name'] and layers and not re.search('coat', layers[0]['name']): return None
     if occasion == 'wedding' and not dress and max(level) < 4: return None
