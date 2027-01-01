@@ -186,7 +186,7 @@ void main() {
     await tester.runAsync(Supabase.instance.client.auth.signOut);
     await tester.runAsync(AuthService.forgetPhone);
     Sync.restart(); // the sign-out was another day
-    await tester.pumpWidget(MaterialApp(theme: AppTheme.theme, home: const SignInScreen()));
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.theme, onGenerateRoute: namedPage, home: const SignInScreen()));
     await wait(tester);
     expect(await DatabaseService.guestIsHere(), isFalse);
     tester.widget<TextLink>(find.widgetWithText(TextLink, 'Browse as a guest', skipOffstage: false)).onTap();
