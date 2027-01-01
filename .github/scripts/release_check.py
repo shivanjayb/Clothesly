@@ -8,7 +8,7 @@ It fails when a page doesn't come, or when the app crashes, hangs or reports an
 error in the phone's log. Speeds and memory are only printed: an emulator without
 a graphics card says little about a phone, but a jump between two runs says a lot.
 """
-import contextlib, pathlib, re, statistics, subprocess, sys, time, traceback, urllib.request
+import contextlib, http.client, pathlib, re, statistics, subprocess, sys, time, traceback, urllib.request
 import xml.etree.ElementTree as xml
 
 import pictures
@@ -31,6 +31,10 @@ wide, high = 1080, 2400  # the screen, the way it is held now; look() keeps it r
 
 class Broken(Exception):
     pass
+
+
+class Skip(Exception):
+    """Android's own pages wouldn't let us go on, which isn't the app's fault."""
 
 
 def adb(*command, seconds=60):
@@ -80,7 +84,11 @@ def look(seconds=120):
     while time.time() < end:
         if time.time() > latest:
             raise Broken("This check takes too long")
-        answer = shell(f"rm -f {DUMP}; uiautomator dump {DUMP} 2>&1; cat {DUMP} 2>/dev/null")
+        try:
+            answer = shell(f"rm -f {DUMP}; uiautomator dump {DUMP} 2>&1; cat {DUMP} 2>/dev/null")
+        except Broken as e:  # it got stuck once
+            why = str(e)
+            continue
         start = answer.find("<?xml")
         if start < 0:
             why = answer.strip()[:300]
@@ -92,12 +100,13 @@ def look(seconds=120):
             why = f"{e} in {answer[-200:]}"
             continue
         wide, high = max((n.right for n in nodes), default=wide), max((n.bottom for n in nodes), default=high)
-        wait = next((n for n in nodes if n.id == "android:id/aerr_wait"), None)
-        if wait:  # "… isn't responding"
+        # "… isn't responding" has a button to wait, "… keeps stopping" only one to close.
+        wait = next((n for name in ("wait", "close") for n in nodes if n.id == f"android:id/aerr_{name}"), None)
+        if wait:
             about = " ".join(n.words for n in nodes)
             if "Clothesly" in about:
                 raise Broken(f"Android says: {about}")
-            say(f"Android says: {about}. Waiting for it.")
+            say(f"Android says: {about}. Going on without it.")
             press(wait)
             continue
         # An empty field has no words, and Android's questions are known by their buttons' names.
@@ -147,6 +156,24 @@ def scroll_to(pattern, tries=25):
 
 def press(node, x=None):
     shell(f"input tap {x or node.x} {node.y}")
+
+
+def go(node, pattern, seconds=120, what=None, x=None):
+    """Presses something and waits for what comes of it. A tap can miss while a page
+    is still moving, so it is pressed again when it is still there much later."""
+    press(node, x)
+    end, again, nodes = time.time() + seconds, time.time() + 25, []
+    while time.time() < end:
+        nodes = look()
+        if found := match(nodes, pattern):
+            return found[0]
+        still = next((n for n in nodes if n.words and (n.words, n.id) == (node.words, node.id)), None)
+        if still and time.time() > again:
+            notes.append(f"{node} was pressed again, because nothing came of it")
+            press(still, x)
+            again = time.time() + 25
+        time.sleep(1)
+    raise Broken(f"Pressed {node} and waited {seconds} seconds for {what or pattern}. On the screen: {nodes}")
 
 
 def open_tab(name, page):
@@ -213,7 +240,9 @@ def log_errors():
 def airplane(on):
     shell(f"cmd connectivity airplane-mode {'enable' if on else 'disable'}")
     for _ in range(60):
-        if ("Active default network: none" in shell("dumpsys connectivity")) == on:
+        # Nothing at all when switching cut the connection to the emulator for a moment.
+        network = re.search(r"Active default network: (\w+)", shell("dumpsys connectivity"))
+        if network and (network[1] == "none") == on:
             return
         time.sleep(2)
     raise Broken(f"The emulator's network didn't go {'off' if on else 'back on'}")
@@ -221,7 +250,14 @@ def airplane(on):
 
 def allow():
     """Yes to a question of Android's own."""
-    press(wait_for(r"id/permission_allow(_foreground_only|_one_time)?_button$", what="Android's question"))
+    yes = r"id/permission_allow(_foreground_only|_one_time)?_button$"
+    press(wait_for(yes, what="Android's question"))
+    for _ in range(5):
+        time.sleep(3)
+        if not (still := match(look(), yes)):
+            return
+        press(still[0])
+    raise Broken("Android's question didn't go away")
 
 
 def turn(sideways):
@@ -288,9 +324,14 @@ WARDROBE = "^Your wardrobe is empty$|^Everything you own$"
 PROFILE = "Everything is kept on this phone"
 
 
-def pieces():
-    """How many clothes the wardrobe says it has."""
-    return int(re.search(r"(\d+) piece", wait_for(r"^\d+ pieces?\. ").words)[1])
+def pieces(wanted=None):
+    """How many clothes the wardrobe says it has, once that is [wanted] or stays something else."""
+    for _ in range(10):
+        n = int(re.search(r"(\d+) piece", wait_for(r"^\d+ pieces?\. ").words)[1])
+        if wanted in (None, n):
+            break
+        time.sleep(2)
+    return n
 
 
 def visit():
@@ -307,8 +348,7 @@ def visit():
         wait_for("^Browse as a guest$|^Dress for the weather", seconds=240, what="the sign in page")
 
     with step("Go in as a guest"):
-        press(scroll_to("^Browse as a guest$"))
-        first = wait_for(f"id/permission_allow|{TODAY}", seconds=180, what="Today")
+        first = go(scroll_to("^Browse as a guest$"), f"id/permission_allow|{TODAY}", seconds=180, what="Today")
         if "permission" in first.id:  # where the phone is
             allow()
         weather = wait_for(TODAY, seconds=180, what="Today").words
@@ -316,9 +356,10 @@ def visit():
 
     if weather == "Where are you?":  # this emulator doesn't know
         with step("Set a city"):
-            press(scroll_to("^Set my city$"))
-            wait_for(PROFILE, what="Profile")
-            press(scroll_to("EditText$"))
+            # Profile opens at the city, and moves until the keyboard is there.
+            go(scroll_to("^Set my city$"), "EditText$", what="the city in Profile")
+            time.sleep(5)
+            press(wait_for("EditText$"))
             time.sleep(5)
             shell("input text Seattle; input keyevent KEYCODE_ENTER")
             time.sleep(15)  # it asks the weather service first
@@ -334,8 +375,7 @@ def visit():
         open_tab("Wardrobe", WARDROBE)
 
     with step("Fill the wardrobe"):
-        press(scroll_to("^Load a sample wardrobe$"))
-        wait_for("^Everything you own$")
+        go(scroll_to("^Load a sample wardrobe$"), "^Everything you own$", what="the sample wardrobe")
         owned = pieces()
         say(f"{owned} pieces")
 
@@ -350,7 +390,7 @@ def visit():
         row = scroll_to("^Tell me when to get dressed")
         # One thing to a screen reader, but only the switch at its end answers a finger.
         dot = int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
-        press(row, x=int(row.right - 45 * dot))
+        go(row, "id/permission_allow", x=int(row.right - 45 * dot), what="Android's question about notifications")
         allow()
         for _ in range(20):
             if any(n.checked for n in match(look(), "^Tell me when to get dressed")):
@@ -391,7 +431,7 @@ def visit():
             raise Broken("The app is still running")
         start()
         wait_for("^Everything you own$", what="Wardrobe, where it was left", seconds=180)
-        if pieces() != owned:
+        if pieces(owned) != owned:
             raise Broken("Clothes are missing after a restart")
 
     with step("Back button"):
@@ -413,17 +453,19 @@ def visit():
             said = scroll_to("^Saved forecast from").words
         say(f"Today says: {said}")
         open_tab("Wardrobe", "^Everything you own$")
-        if pieces() != owned:
+        if pieces(owned) != owned:
             raise Broken("Clothes are missing without internet")
         if f"{APP}.RING" not in shell("dumpsys alarm"):
             raise Broken("The reminder's alarm is gone after a restart")
         airplane(False)
 
     with step("Find clothes in a photo"):
-        scan(owned)
+        with contextlib.suppress(Skip):
+            scan(owned)
 
     with step("Read a face and a body photo"):
-        people()
+        with contextlib.suppress(Skip):
+            people()
 
     with step("Open it three more times"):
         speeds = []
@@ -437,12 +479,16 @@ def visit():
 def put(name, url):
     """A photo in the phone's library, as its newest. False when it can't be had."""
     file = shots / f"{name}.jpg"
-    try:
-        ask = urllib.request.Request(url, headers={"User-Agent": "curl/8"})
-        file.write_bytes(urllib.request.urlopen(ask, timeout=60).read())
-    except OSError as e:
-        notes.append(f"No {name} photo to read: {e}")
-        return False
+    ask = urllib.request.Request(url, headers={"User-Agent": "curl/8"})
+    for last in (False, False, True):
+        try:
+            file.write_bytes(urllib.request.urlopen(ask, timeout=30).read())
+            break
+        except (OSError, http.client.HTTPException) as e:  # the second when it stops half way
+            if last:
+                notes.append(f"No {name} photo to read: {e!r}")
+                return False
+            time.sleep(5)
     adb("push", str(file), f"/sdcard/Pictures/{name}.jpg")
     file.unlink()
     shell("content call --uri content://media --method scan_volume --arg external_primary")
@@ -452,7 +498,7 @@ def put(name, url):
 
 def choose(name):
     """Takes the newest photo on Android's own page, which looks different from one
-    version to the next. False when that couldn't be done from here."""
+    version to the next. Skip when that couldn't be done from here."""
     end, picked, nodes = time.time() + 90, False, []
     patient = time.time() + 30  # the page may not know the newest photo yet
     time.sleep(5)
@@ -462,8 +508,10 @@ def choose(name):
         except Broken:  # not our page, so not our fault
             continue
         if ours(nodes):
+            if said := match(nodes, r"didn.t open|can.t use your"):
+                raise Broken(f"The app couldn't open the phone's photos. It says: {said[0]}")
             if picked:
-                return True
+                return
         elif not picked and (tile := match(nodes, rf"(?i)^(photo|media|image|{name}).*(taken|jpg|\d{{4}})")):
             if len(tile) >= len(library) or time.time() > patient:
                 best = next((t for t in tile if t.words.lower().startswith(name)), tile[0])
@@ -474,11 +522,8 @@ def choose(name):
             press(button[-1])
         time.sleep(1)
     notes.append(f"Couldn't use Android's photo library from here, so the {name} photo wasn't read. It shows: {nodes}")
-    for _ in range(3):
-        if not ours(look()):
-            shell("input keyevent KEYCODE_BACK")
-            time.sleep(3)
-    return False
+    start(stop=True)  # whatever Android shows now, the next step begins on a tab
+    raise Skip
 
 
 def reasons(mark):
@@ -493,11 +538,10 @@ def scan(owned):
         return
     shell("log -t clothesly-check jeans")
     open_tab("Wardrobe", "^Everything you own$")
-    press(max(match(look(), "^Add a piece$"), key=lambda n: -n.y, default=None) or wait_for("^Add a piece$"))
-    press(wait_for("^Scan with photos$"))
+    add = min(match(look(), "^Add a piece$"), key=lambda n: n.y, default=None) or wait_for("^Add a piece$")
+    go(go(add, "^Scan with photos$"), "^Choose from your photos$")
     press(scroll_to("^Choose from your photos$"))
-    if not choose("jeans"):
-        return
+    choose("jeans")
     began = time.time()
     button = wait_for(r"^Add \d+ pieces?$|^Read again$", seconds=240, what="the clothes in the photo")
     if button.words == "Read again":
@@ -507,7 +551,8 @@ def scan(owned):
     say(f"found {match(look(), r'Change$')}")
     press(button)
     wait_for("^Everything you own$", what="Wardrobe with the new clothes")
-    if pieces() != owned + int(re.search(r"\d+", button.words)[0]):
+    now = owned + int(re.search(r"\d+", button.words)[0])
+    if pieces(now) != now:  # the page is back before the new ones are on it
         raise Broken("The clothes from the photo aren't in the wardrobe")
 
 
@@ -520,8 +565,7 @@ FAILED = (r"Your phone couldn.t read|That photo couldn.t be read|can.t be read o
 def people():
     """A face and a body, which only ML Kit reads, and only if R8 left in what it looks up by name."""
     open_tab("Profile", PROFILE)
-    press(scroll_to("^Set up my style$"))
-    wait_for("^Your face$", what="the page for colors and fits")
+    go(scroll_to("^Set up my style$"), "^Your face$", what="the page for colors and fits")
     read("face", FACE, "^For your colors and necklines$")
     read("body", BODY, "^For the fits that suit your shape$")
 
@@ -545,16 +589,15 @@ def read(part, url, before):
         return
     shell(f"log -t clothesly-check {part}")
     for _ in range(6):
-        if button := card(part)[1]:
+        button = card(part)[1]  # also one just below the screen has a place
+        if button and button.y < high * 0.9:
             break
         shell(f"input swipe {wide // 40} {int(high * .7)} {wide // 40} {int(high * .5)} 600")
         time.sleep(1.5)
     else:
         raise Broken(f"No button to add a {part} photo. On the screen: {look()}")
-    press(button)
-    press(wait_for("^Choose from your photos$"))
-    if not choose(part):
-        return
+    press(go(button, "^Choose from your photos$"))
+    choose(part)
     began, said = time.time(), ""
     while time.time() < began + 120:
         said, button = card(part)
@@ -566,6 +609,8 @@ def read(part, url, before):
             # ML Kit ran and the app refused the photo. The device test after this one insists on an answer.
             notes.append(f"The app read the {part} photo, but couldn't judge it. It says: {said}")
             return
+        if said and not button:  # longer words pushed it below the screen
+            shell(f"input swipe {wide // 40} {int(high * .7)} {wide // 40} {int(high * .6)} 600")
         time.sleep(2)
     raise Broken(f"A {part} photo was chosen {time.time() - began:.0f} seconds ago and nothing came of it. "
                  f"The page says: {said or 'nothing'}\n{reasons(part)}")

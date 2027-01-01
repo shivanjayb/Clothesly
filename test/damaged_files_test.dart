@@ -12,6 +12,7 @@ import 'package:shivanjay/services/garment_reader.dart';
 import 'package:shivanjay/services/garment_reader_queue.dart';
 import 'package:shivanjay/services/local_store.dart';
 import 'package:shivanjay/services/local_store_io.dart' as disk;
+import 'package:shivanjay/services/local_store_web.dart' as web;
 import 'package:shivanjay/services/outfit_catalog.dart';
 import 'package:shivanjay/services/own_photos.dart';
 import 'package:shivanjay/services/style_profile.dart';
@@ -110,6 +111,13 @@ void main() {
       }
     });
   }
+
+  test('a browser also knows that it kept a document', () async {
+    await web.writeText('account/guest', 'half of i');
+    expect(await web.hasText('account/guest'), isTrue);
+    await web.deleteText('account/guest');
+    expect(await web.hasText('account/guest'), isFalse);
+  });
 }
 
 class _NoReader implements GarmentReader {
