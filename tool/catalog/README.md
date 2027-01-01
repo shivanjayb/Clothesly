@@ -20,6 +20,7 @@ from general knowledge; corrections from people who wear them are welcome.
 2. Raise `VERSION` in `build.py`, or phones keep the copy they have.
 3. `python3 tool/catalog/build.py --report` (about three minutes) and read the looks it prints.
 4. `flutter test test/catalog_test.dart` holds every look against the app's own rules.
+   `flutter test test/taste_test.dart` then checks what people would be shown.
 
 Once the first migration is applied, leave that file alone and send later data as a new one:
 

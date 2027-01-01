@@ -34,7 +34,7 @@ These three are new. Apply them in this order, which is also the order of their 
 
 The app keeps working without them. Without the older files, saving looks, favorites and answers fails, and so does **Delete account**.
 
-From the project folder, with the [Supabase CLI](https://supabase.com/docs/guides/cli), `supabase db push --dry-run` lists what is missing and `supabase db push` applies it, after `supabase login` and `supabase link --project-ref cmfllxmnkyepzgvzwuub`. Or paste one file after the other into the **SQL Editor**. All three can safely run twice. Once the collection is applied, never edit that file: [`tool/catalog/README.md`](../tool/catalog/README.md) says how to send new looks.
+From the project folder, with the [Supabase CLI](https://supabase.com/docs/guides/cli), `supabase db push --dry-run` lists what is missing and `supabase db push` applies it, after `supabase login` and `supabase link --project-ref cmfllxmnkyepzgvzwuub`. Or paste one file after the other into the **SQL Editor**. All three can safely run twice. The first and the third give up after three seconds when a table is busy; nothing is changed then, so run them again. Once the collection is applied, never edit that file: [`tool/catalog/README.md`](../tool/catalog/README.md) says how to send new looks.
 
 Then check in the app: change your model, close the app and open it on a second phone with the same account.
 
@@ -65,7 +65,9 @@ flutter build appbundle --release --build-number=1
 flutter build apk --release
 ANDROID_HOME=~/Android/Sdk python3 .github/scripts/check_android.py build/app/outputs/bundle/release/app-release.aab build/app/outputs/flutter-apk/app-release.apk
 ```
-The last line checks what Google Play checks: 16 KB memory pages, Android 16 (API 36) and the permissions. Raise the build number every time. Without `key.properties` the test key signs the bundle, and Google Play refuses it.
+The last line checks what Google Play checks: 16 KB memory pages, Android 16 (API 36), the permissions and less than 10 MB of code. It also checks that shrinking left everything the app finds by name, so run it right after the two builds, in the same folder. Raise the build number every time. Without `key.properties` the test key signs the bundle, and Google Play refuses it.
+
+The mapping file, which turns a crash report back into our own names, is inside the bundle, so Google Play gets it with the upload. Nothing is renamed today, so crash reports can be read without it.
 
 Expect a download of 80 to 84 MB from Google Play, depending on the phone, about twice what it was before the app could find clothes in photos (31 MB) and dress three models (18 MB). Google Play allows 200 MB; **App size** in Play Console has the exact number. Warn testers who pay for mobile data. The APK holds all three kinds of phone and is about 196 MB, so share the Play link rather than the APK.
 
@@ -96,6 +98,8 @@ A personal account made after November 13, 2023 can't publish before [a closed t
 - The Android version Google Play asks for goes up most summers, usually on August 31. Since August 31, 2026 it is [API 36](https://support.google.com/googleplay/android-developer/answer/11926878); Flutter's own number (`flutter.targetSdkVersion`) follows when Flutter is upgraded.
 - From February 1, 2027, updates must work with [16 KB memory pages](https://developer.android.com/guide/practices/page-sizes). The check in step 3 covers it, and so does every pull request.
 - A new permission, service or kind of data: change `store/play/data-safety.md` and Play Console's form before the release.
+- From February 15, 2027, [Google Play](https://developer.android.com/google/play/vitals/code-optimization) may show an app less often when it has 10 MB or more of code and is not shrunk, optimized and renamed by at least 25% each. We stay below 10 MB, so a code optimization tip in Play Console is only advice. If `check_android.py` says the code has reached 10 MB, first look at what the new library brought in. If it has to stay, remove `-dontoptimize` and `-dontobfuscate` from `android/app/proguard-rules.pro`, keep fewer packages whole, and try everything on a real phone again.
+- From April 2027, Google Play asks apps with sign-in to sign people in again by themselves on a new phone, with Android's Restore Credentials. Not built yet.
 
 ## App Store
 Apple's [guideline 4.8](https://developer.apple.com/app-store/review/guidelines/#login-services) asks apps that offer Google sign-in to also offer a sign-in that can hide the email address, such as **Sign in with Apple**. The app doesn't have one yet: add it, or leave Google out on iPhone, before the App Store release.
