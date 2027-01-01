@@ -207,7 +207,7 @@ void main() {
 
     await tester.drag(find.bySemanticsLabel(RegExp('^A model wearing')), const Offset(150, 0));
     await shot(tester, 'turned');
-    await show(find.text('Another outfit'));
+    await show(find.text('Another outfit', skipOffstage: false)); // just under the edge of some phones
     await tester.tap(find.text('Another outfit'));
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.bySemanticsLabel('Save this look'));
