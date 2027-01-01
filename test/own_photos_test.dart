@@ -43,6 +43,27 @@ void main() {
     });
   });
 
+  testWidgets('odd photos are made smaller or refused', (tester) async {
+    await tester.runAsync(() async {
+      final wide = img.decodeJpg(await OwnPhotos.shrink(img.encodeJpg(img.Image(width: 20000, height: 100))))!;
+      expect((wide.width, wide.height), (900, 5));
+
+      // Red, in the four colors of a printer.
+      final printed = img.decodeJpg(await OwnPhotos.shrink(base64Decode(_cmyk)))!.getPixel(8, 4);
+      expect([printed.r, printed.g, printed.b], [closeTo(200, 12), closeTo(40, 12), closeTo(40, 12)]);
+
+      final whole = img.encodeJpg(img.Image(width: 1600, height: 1200));
+      for (final bad in [
+        Uint8List(0),
+        Uint8List.sublistView(whole, 0, whole.length ~/ 2),
+        img.encodePng(img.Image(width: 20000, height: 1)), // nothing left of it at this size
+        Uint8List.fromList([0, 0, 0, 24, ...ascii.encode('ftypheic'), 0, 0, 0, 0, ...ascii.encode('mif1heic'), ...List.filled(400, 7)]),
+      ]) {
+        await expectLater(OwnPhotos.shrink(bad), throwsA(isA<PhotoProblem>()));
+      }
+    });
+  });
+
   test('only paths are own photos', () {
     expect(OwnPhotos.isOwn('some-id/abc.jpg'), isTrue);
     expect(OwnPhotos.isOwn('https://images.unsplash.com/x'), isFalse);
@@ -51,3 +72,5 @@ void main() {
     expect(OwnPhotos.source('https://a/b').files, isNull);
   });
 }
+
+const _cmyk = '/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwAbEhQXFBEbFxYXHhwbIChCKyglJShROj0wQmBVZWRfVV1baniZgWpxkHNbXYW1hpCeo6utq2eAvMm6pseZqKuk/8AAFAgACAAQBEMRAE0RAFkRAEsRAP/EABYAAQEBAAAAAAAAAAAAAAAAAAAFBv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBEMATQBZAEsAAD8AqoqK0wA//9k=';

@@ -1,0 +1,7 @@
+[
+  {"file": "bomber-jacket.jpg", "type": "Outerwear", "kind": "bomber jacket", "colour": "Navy", "sure": 1.0, "credit": "Bulbul Ahmed", "source": "https://unsplash.com/photos/blue-zip-up-hoodie-jacket-TcRaVI3LXds"},
+  {"file": "sweater.jpg", "type": "Top", "kind": "sweater", "colour": "Chocolate", "sure": 1.0, "credit": "Yuliia Pakhomova", "source": "https://unsplash.com/photos/a-brown-knitted-sweater-hangs-on-a-white-hanger-g3AwbdZut70"},
+  {"file": "jeans.jpg", "type": "Pants", "kind": "jeans", "colour": "Navy", "sure": 1.0, "credit": "TuanAnh Blue", "source": "https://unsplash.com/photos/a-pair-of-blue-jeans-on-a-white-background-9yoXrG6Er_g"},
+  {"file": "running-shoes.jpg", "type": "Shoes", "kind": "running shoes", "colour": "Gray", "sure": 1.0, "credit": "Martin Katler", "source": "https://unsplash.com/photos/pair-of-gray-running-shoes-Y4fKN-RlMV4"},
+  {"file": "shirt.jpg", "type": "Top", "kind": "shirt", "colour": "White", "sure": 1.0, "credit": "Beatriz Cattel", "source": "https://unsplash.com/photos/young-man-in-a-light-blue-collared-shirt-smiling-az3QxXQ7Fqc"}
+]

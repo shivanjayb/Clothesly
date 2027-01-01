@@ -23,15 +23,19 @@
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Clothesly">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="apple-touch-icon" href="icons/Icon-maskable-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>Clothesly</title>
   <link rel="manifest" href="manifest.json">
+
+  <!-- AppColors.canvas in lib/theme/app_theme.dart, until the app draws itself. -->
+  <meta name="theme-color" content="#F5F2ED">
+  <style>html, body { background: #F5F2ED; color-scheme: light; }</style>
 </head>
 <body>
   <!--

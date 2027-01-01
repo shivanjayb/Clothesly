@@ -1,0 +1,27 @@
+/* The app's colors: AppColors in lib/theme/app_theme.dart. */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f5f2ed; color: #16150f; font: 17px/1.6 "Hanken Grotesk", system-ui, sans-serif; }
+main { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
+h1 { font-size: clamp(2rem, 7vw, 2.75rem); font-weight: 800; letter-spacing: -.035em; line-height: 1.08; margin: 0 0 .75rem; text-wrap: balance; }
+h2 { font-size: 1.3rem; font-weight: 750; letter-spacing: -.02em; line-height: 1.2; margin: 2.5rem 0 .5rem; }
+a { color: #b0410a; text-underline-offset: .15em; }
+li { margin: .4rem 0; }
+.muted { color: #57534c; }
+.eyebrow { margin: 0 0 .5rem; color: #b0410a; font-size: .75rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.icon { display: block; width: 88px; height: 88px; margin: 0 0 1.5rem -4px; }
+.card { background: #fff; border-radius: 28px; padding: 1.5rem; margin: 2rem 0; box-shadow: 0 12px 28px #3a2c221f, 0 1px 4px #3a2c220f; }
+.links { list-style: none; padding: .5rem 1.5rem; }
+.links li { margin: 0; border-top: 1px solid #16150f14; }
+.links li:first-child { border-top: 0; }
+.links a { display: flex; justify-content: space-between; align-items: center; min-height: 56px; color: inherit; font-weight: 600; text-decoration: none; }
+.links a::after { content: ""; width: .5rem; height: .5rem; border: solid #68645c; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.links a:hover { color: #b0410a; }
+label { display: block; margin: 1.25rem 0 .35rem; font-weight: 600; }
+label:first-child { margin-top: 0; }
+input, button { font: inherit; width: 100%; min-height: 52px; }
+input { background: #efebe4; color: inherit; border: 1px solid #68645c; border-radius: 14px; padding: .6rem 1rem; }
+button { margin-top: 1.75rem; padding: .6rem 1.4rem; border: 0; border-radius: 999px; background: #b3271e; color: #fff; font-weight: 700; cursor: pointer; }
+button:hover { background: #96201a; }
+button:disabled { opacity: .6; cursor: wait; }
+:focus-visible { outline: 3px solid #b0410a; outline-offset: 2px; }

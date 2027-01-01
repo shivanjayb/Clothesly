@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- AppColors.canvas in lib/theme/app_theme.dart -->
-    <color name="canvas">#141A2C</color>
+    <color name="canvas">#F5F2ED</color>
+    <!-- AppColors.accent -->
+    <color name="accent">#B0410A</color>
 </resources>

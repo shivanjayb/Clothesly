@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
 import 'ui.dart';
 
-/// Ruler of the coming hours with a red "you are here" marker.
+/// Ruler of the coming hours with an orange "you are here" marker.
 ///
 /// Tap or drag to look ahead, or press play to step through. It only ever
 /// stops on hours the forecast really has, never between them.
@@ -21,7 +21,7 @@ class HourTimeline extends StatefulWidget {
 }
 
 class _HourTimelineState extends State<HourTimeline> {
-  static const _step = Duration(milliseconds: 1600); // long enough for the scene to change
+  static const _step = Duration(milliseconds: 1600); // long enough to read the new hour
   Timer? _timer;
 
   int get _last => widget.labels.length - 1;
@@ -65,18 +65,18 @@ class _HourTimelineState extends State<HourTimeline> {
       children: [
         Pressable(
           onTap: _togglePlay,
-          glass: true,
           semanticLabel: playing ? 'Pause' : 'Play the next hours',
           focusRadius: BorderRadius.circular(Radii.pill),
           child: Container(
             width: 44,
             height: 44,
+            margin: const EdgeInsets.fromLTRB(0, Space.xxs, Space.xs, Space.xxs), // takes touches in 48, in line with the page
             decoration: const BoxDecoration(color: AppColors.ink, shape: BoxShape.circle),
             child: Icon(playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
                 size: 18, color: AppColors.onInk),
           ),
         ),
-        const SizedBox(width: Space.md),
+        const SizedBox(width: Space.sm),
         Expanded(
           child: Semantics(
             slider: true,
@@ -129,7 +129,7 @@ class _RulerPainter extends CustomPainter {
       final x = 1.5 + m / marks * (size.width - 3);
       final major = m % _between == 0;
       final half = major ? 9.0 : 5.0;
-      paint.color = AppColors.ink.withValues(alpha: major ? 0.95 : 0.55);
+      paint.color = AppColors.ink.withValues(alpha: major ? 0.8 : 0.3);
       canvas.drawLine(Offset(x, mid - half), Offset(x, mid + half), paint);
     }
     final x = 1.5 + value / slots * (size.width - 3);
@@ -137,7 +137,7 @@ class _RulerPainter extends CustomPainter {
       Offset(x, mid - 15),
       Offset(x, mid + 15),
       Paint()
-        ..color = AppColors.marker
+        ..color = AppColors.glow
         ..strokeWidth = 3
         ..strokeCap = StrokeCap.round,
     );

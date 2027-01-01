@@ -21,25 +21,35 @@ dependencies:
   image: ^4.13.1
   flutter_cache_manager: ^3.6.0
   cached_network_image_platform_interface: ^4.1.1
+  path_provider: ^2.1.7
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   integration_test:
     sdk: flutter
-  shared_preferences: ^2.3.0
   flutter_lints: ^6.0.0
   image_picker_platform_interface: ^2.11.2
 
 flutter:
   uses-material-design: true
-  shaders:
-    - shaders/foggy_glass.frag
-    - shaders/liquid_glass.frag
   assets:
     - assets/fonts/OFL.txt
     - assets/photos.json
+    - assets/catalog.json
+    - assets/showroom/
+    - assets/licences/garments.txt
   fonts:
-    - family: Rubik
+    - family: Hanken Grotesk
       fonts:
-        - asset: assets/fonts/Rubik.ttf
+        - asset: assets/fonts/HankenGrotesk-400.ttf
+          weight: 400
+        - asset: assets/fonts/HankenGrotesk-500.ttf
+          weight: 500
+        - asset: assets/fonts/HankenGrotesk-600.ttf
+          weight: 600
+        - asset: assets/fonts/HankenGrotesk-700.ttf
+          weight: 700
+        - asset: assets/fonts/HankenGrotesk-800.ttf
+          weight: 800

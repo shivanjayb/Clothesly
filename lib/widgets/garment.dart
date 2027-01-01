@@ -8,17 +8,39 @@ import 'package:cached_network_image_platform_interface/cached_network_image_pla
 import 'package:flutter/material.dart';
 
 import '../services/catalog.dart';
+import '../services/color_harmony.dart';
+import '../services/garment_kinds.dart';
+import '../services/garment_reader_find.dart' show Lab, middleOf;
 import '../services/own_photos.dart';
-import '../services/style_rules.dart';
+import '../services/photo_analysis.dart' show labToColor, rgbToLab;
 import '../theme/app_theme.dart';
+import 'garment3d.dart';
 
-/// Colour of a piece, read from its name ("Navy tee") until its photo loads.
+/// The colour a piece's name gives it ("Navy tee"), or null.
+Color? _colorInName(String name) => swatchIn(name)?.color;
+
+/// What some pieces are usually made in, for a drawing of one whose name
+/// doesn't say. Never given as its color in words.
+final _usual = [
+  (RegExp(r'gold|kundan|temple jewel|nath|\bmuga\b|tussar|kente|chut thai|sabai|samping'), const Color(0xFFC39A45)),
+  (RegExp(r'silver|pearl|wristwatch|solje'), const Color(0xFFB9BDC4)),
+  (RegExp(r'jade'), const Color(0xFF6E9C7C)),
+  (RegExp(r'abaya|shayla|bisht|songkok|charro suit|prince charlie|traje corto|chokha|cordoba|montera|sporran|silver-buckle|khan dong'
+      r'|dark trousers|hakama|bunad|toghu|isiagu|karakou|najdi|tatreez|jordanian|tupenu|vakataga|faitaga|nehru vest|waistcoat|cepken|fermeli|haori|doppa|heeled shoes|cloth shoes|glasses\b|umbrella'),
+      const Color(0xFF2B2B2E)),
+  (RegExp(r'tartan|chechia|tsarouchi|shemagh|gamcha|\bgho\b|plakhta|fota\b|obi sash|krajka|safa turban|phulkari|chullo|lliclla|uc etek|poblana'), const Color(0xFFA63A36)),
+  (RegExp(r'\bloden'), const Color(0xFF55694F)),
+  (RegExp(r'kasavu|dho?ti\b|panch[ae]\b|garad|mekhela|barong|dishdasha|jalabiya|kanzu|foustanella|vyshyvanka|\bie blouse|romanian shirt|guayabera|huipil'
+      r'|panamanian|kemis|gabi|netela|kofia|kumma|ghutra|keffiyeh|marama|churidar|pajama|gamosa|gomusin|kkotsin|djellaba|gandoura|jebba|burnous'
+      r'|punjabi (salwar|tehmat)|daura|raj pattern|(?<!nyonya )kebaya|eingyi|filipiniana|maria clara|holoku|kosovorotka|kediyu|\blei\b|wreath|massar|bombachas|\bmask\b'), const Color(0xFFF0E8D8)),
+  (RegExp(r'straw|leaf hat|sombrero|chupalla|pintado|espadrille|zori|\bgeta\b|\bmat\b|kiekie|woven clutch|babouche'), const Color(0xFFCDB37E)),
+  (RegExp(r'lederhosen|pakol|chappal|jutti|mojari|khussa|opinci|boots|brogue|haferl|ahenema|tweed|gaucho|mdamma|fedora|batik|blangkon|sarong|longyi|ruana'), const Color(0xFF7C5A40)),
+];
+
+/// Colour of a piece from its name, or a likely one for its kind.
 Color garmentColor(String name, String type) {
-  if (styleColorIn(name) case final c?) return c.color;
-  final words = name.toLowerCase();
-  for (final MapEntry(:key, :value) in _named.entries) {
-    if (words.contains(key)) return value;
-  }
+  if (_colorInName(name) case final c?) return c;
+  if (_usual.where((e) => e.$1.hasMatch(name.toLowerCase())).firstOrNull case (_, final c)?) return c;
   return switch (type) {
     'Hoodie' => const Color(0xFF6E8FB8),
     'Outerwear' => const Color(0xFFB98A4E),
@@ -29,24 +51,57 @@ Color garmentColor(String name, String type) {
   };
 }
 
-const _named = {
-  'black': Color(0xFF2B2D38), 'white': Color(0xFFF1F0EC), 'grey': Color(0xFF8C929C), 'gray': Color(0xFF8C929C),
-  'navy': Color(0xFF2C3E6B), 'denim': Color(0xFF4A6694), 'indigo': Color(0xFF3F4F86), 'blue': Color(0xFF4774B8),
-  'green': Color(0xFF4E8A5C), 'olive': Color(0xFF7A7D45), 'khaki': Color(0xFFB59E70), 'beige': Color(0xFFCDB892),
-  'cream': Color(0xFFEBDFC6), 'tan': Color(0xFFBF9566), 'brown': Color(0xFF7C543A), 'leather': Color(0xFF6B4632),
-  'red': Color(0xFFBF4540), 'burgundy': Color(0xFF7A2E3C), 'pink': Color(0xFFD98AA0), 'orange': Color(0xFFD9813F),
-  'yellow': Color(0xFFDDB341), 'purple': Color(0xFF7E5FA8), //
-};
+/// What a photo says about a piece's colour: the strongest one in it, null when
+/// it's mostly grey, and that of the cloth, when the piece is cut out on white.
+class PhotoColour {
+  final Color? strongest;
+  final Lab? cloth;
+  const PhotoColour(this.strongest, this.cloth);
 
-/// The light card colour that goes with a piece. Always pale enough for
-/// [AppColors.onLabel] text, whatever the piece looks like.
-Color cardTint(Color c) {
-  final h = HSLColor.fromColor(c);
-  if (h.saturation < 0.12) return h.lightness > 0.6 ? AppColors.tintCool : AppColors.tintWarm;
-  return HSLColor.fromAHSL(1, h.hue, (h.saturation * 0.9).clamp(0.26, 0.62), 0.83).toColor();
+  /// Reads a tiny copy, as red, green, blue and alpha.
+  factory PhotoColour.of(ByteData rgba, int width) {
+    var r = 0.0, g = 0.0, b = 0.0, total = 0.0;
+    var sides = 0, white = 0;
+    final cloth = <Lab>[];
+    for (var i = 0; i < rgba.lengthInBytes; i += 4) {
+      final (pr, pg, pb) = (rgba.getUint8(i), rgba.getUint8(i + 1), rgba.getUint8(i + 2));
+      final strength = (max(pr, max(pg, pb)) - min(pr, min(pg, pb))) / 255;
+      final w = strength * strength;
+      (r, g, b, total) = (r + pr * w, g + pg * w, b + pb * w, total + w);
+      final x = i ~/ 4 % width, side = x == 0 || x == width - 1, empty = min(pr, min(pg, pb)) > 243;
+      if (side) sides++;
+      if (side && empty) white++;
+      if (!empty) cloth.add(rgbToLab(pr, pg, pb));
+    }
+    return PhotoColour(
+      total / (rgba.lengthInBytes / 4) < 0.004 ? null : Color.fromARGB(255, r ~/ total, g ~/ total, b ~/ total),
+      white > sides * 0.9 && cloth.length >= 20 ? middleOf(cloth) : null,
+    );
+  }
+
+  /// This cloth in good light, when it can be the colour the [name] says.
+  /// Photos show each colour darker and duller than its swatch, by as much as
+  /// [GarmentColour.seen] says. A name far from the photo is right and the photo
+  /// isn't: null then.
+  Color? as(Swatch name) {
+    final said = switch (name.name) { 'denim' => 'blue', 'grey' => 'gray', final n => n };
+    final colour = garmentColours.where((c) => c.name.toLowerCase() == said).firstOrNull;
+    final (cloth, swatch) = (this.cloth, name.color); // denim's own, which is duller than blue
+    if (cloth == null || colour == null || colour.far(cloth) > 2.5) return null;
+    final to = rgbToLab((swatch.r * 255).round(), (swatch.g * 255).round(), (swatch.b * 255).round());
+    final seen = colour.seen;
+    var (a, b) = (cloth.$2 + to.$2 - seen.$2, cloth.$3 + to.$3 - seen.$3);
+    double strength(double a, double b) => sqrt(a * a + b * b);
+    // Never stronger than both the photo and the swatch, or dark jeans turn bright blue.
+    final most = max(strength(cloth.$2, cloth.$3), strength(to.$2, to.$3)), much = strength(a, b);
+    if (much > most) (a, b) = (a * most / much, b * most / much);
+    // No darker than Black and no lighter than White, or the folds don't show.
+    return labToColor((cloth.$1 + to.$1 - seen.$1).clamp(14, 95), a, b);
+  }
 }
 
-/// Builds with the piece's card colour, moving to the photo's own once known.
+/// Builds with the piece's own colour: the one in its name, as the photo shows
+/// it, or else the photo's once that is known.
 class GarmentTint extends StatefulWidget {
   final String name;
   final String type;
@@ -59,15 +114,20 @@ class GarmentTint extends StatefulWidget {
 
   /// The colour as known right now, without waiting for the photo.
   static Color of(String name, String type, String? imageUrl) =>
-      cardTint(_GarmentTintState._photos[imageUrl] ?? garmentColor(name, type));
+      tint(name, type, _GarmentTintState._photos[imageUrl]);
+
+  static Color tint(String name, String type, PhotoColour? photo) {
+    final said = swatchIn(name);
+    return said == null ? photo?.strongest ?? garmentColor(name, type) : photo?.as(said) ?? said.color;
+  }
 
   @override
   State<GarmentTint> createState() => _GarmentTintState();
 }
 
 class _GarmentTintState extends State<GarmentTint> {
-  static final _photos = <String, Color?>{};
-  Color? _photo;
+  static final _photos = <String, PhotoColour?>{};
+  PhotoColour? _photo;
 
   @override
   void initState() {
@@ -86,7 +146,7 @@ class _GarmentTintState extends State<GarmentTint> {
     _photo = null;
     if (url == null || url.isEmpty) return;
     if (!_photos.containsKey(url)) {
-      _photos[url] = await _mainColor(_provider(url));
+      _photos[url] = await _look(_provider(url));
       GarmentTint.known.value++;
     }
     if (mounted && url == widget.imageUrl) setState(() => _photo = _photos[url]);
@@ -97,8 +157,7 @@ class _GarmentTintState extends State<GarmentTint> {
     return CachedNetworkImageProvider(url, cacheManager: files, imageRenderMethodForWeb: _webRender(files));
   }
 
-  /// The strongest colour in a tiny copy of the photo; null when it's mostly grey.
-  static Future<Color?> _mainColor(ImageProvider provider) async {
+  static Future<PhotoColour?> _look(ImageProvider provider) async {
     final stream = ResizeImage(provider, width: 24).resolve(ImageConfiguration.empty);
     final done = Completer<ui.Image?>();
     final listener = ImageStreamListener(
@@ -111,17 +170,8 @@ class _GarmentTintState extends State<GarmentTint> {
     );
     stream.addListener(listener);
     try {
-      final data = await (await done.future)?.toByteData();
-      if (data == null) return null;
-      var r = 0.0, g = 0.0, b = 0.0, total = 0.0;
-      for (var i = 0; i < data.lengthInBytes; i += 4) {
-        final (pr, pg, pb) = (data.getUint8(i), data.getUint8(i + 1), data.getUint8(i + 2));
-        final strength = (max(pr, max(pg, pb)) - min(pr, min(pg, pb))) / 255;
-        final w = strength * strength;
-        (r, g, b, total) = (r + pr * w, g + pg * w, b + pb * w, total + w);
-      }
-      if (total / (data.lengthInBytes / 4) < 0.004) return null;
-      return Color.fromARGB(255, r ~/ total, g ~/ total, b ~/ total);
+      final image = await done.future, data = await image?.toByteData();
+      return data == null ? null : PhotoColour.of(data, image!.width);
     } catch (_) {
       return null; // colour is a nicety: keep the one from the name
     } finally {
@@ -131,7 +181,7 @@ class _GarmentTintState extends State<GarmentTint> {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<Color?>(
-        tween: ColorTween(end: cardTint(_photo ?? garmentColor(widget.name, widget.type))),
+        tween: ColorTween(end: GarmentTint.tint(widget.name, widget.type, _photo)),
         duration: Motion.of(context, Motion.slow),
         builder: (context, tint, _) => widget.builder(context, tint!),
       );
@@ -141,44 +191,84 @@ class _GarmentTintState extends State<GarmentTint> {
 ImageRenderMethodForWeb _webRender(Object? files) =>
     files == null ? ImageRenderMethodForWeb.HtmlImage : ImageRenderMethodForWeb.HttpGet;
 
-/// The piece's photo, or a drawing of its kind when there is none.
+/// A photo decoded only as large as it covers its card. A whole one takes three
+/// times the memory of what a card shows, and a wardrobe has many.
+class _AsShown extends ImageProvider<(Object, int, int)> {
+  final ImageProvider photo;
+  final int width, height;
+
+  /// In steps, so that a card a little wider doesn't read its photo again.
+  _AsShown(this.photo, Size size) : width = _step(size.width), height = _step(size.height);
+  static int _step(double pixels) => pixels.isFinite ? (pixels / 64).ceil() * 64 : 4096;
+
+  @override
+  Future<(Object, int, int)> obtainKey(ImageConfiguration configuration) =>
+      photo.obtainKey(configuration).then((key) => (key, width, height));
+
+  @override
+  ImageStreamCompleter loadImage((Object, int, int) key, ImageDecoderCallback decode) => photo.loadImage(
+        key.$1,
+        (buffer, {getTargetSize}) => decode(buffer, getTargetSize: (w, h) {
+          final scale = max(width / w, height / h);
+          return ui.TargetImageSize(width: scale < 1 ? (w * scale).ceil() : w);
+        }),
+      )..addEphemeralErrorListener((_, _) => scheduleMicrotask(() => imageCache.evict(key))); // or it never tries again
+}
+
+/// The piece's photo. Without one, its 3D model, or a drawing when there is no
+/// model of its kind or [flat] asks for one.
 class GarmentPicture extends StatelessWidget {
   final String? imageUrl;
   final Uint8List? photo; // just taken, not saved yet
   final String name;
   final String type;
-  const GarmentPicture({super.key, required this.imageUrl, this.photo, required this.name, required this.type});
+  final bool flat;
+  const GarmentPicture(
+      {super.key, required this.imageUrl, this.photo, required this.name, required this.type, this.flat = false});
 
   @override
   Widget build(BuildContext context) {
     final drawing = Padding(
       padding: const EdgeInsets.all(Space.md),
-      child: CustomPaint(
-        size: Size.infinite,
-        painter: _GarmentPainter(GarmentShape.of(name, type), garmentColor(name, type)),
-      ),
+      child: flat || GarmentModel.of(name, type) == null
+          ? CustomPaint(size: Size.infinite, painter: _GarmentPainter(GarmentShape.of(name, type), garmentColor(name, type)))
+          : GarmentView(item: {'name': name, 'category': type}, angle: -0.35),
     );
+    final ImageProvider picture;
     if (photo case final bytes?) {
-      return Image.memory(bytes, fit: BoxFit.cover, width: double.infinity, height: double.infinity, gaplessPlayback: true);
+      picture = MemoryImage(bytes);
+    } else if (imageUrl case final url? when url.isNotEmpty) {
+      picture = _GarmentTintState._provider(url);
+    } else {
+      return drawing;
     }
-    if (imageUrl == null || imageUrl!.isEmpty) return drawing;
-    final (:url, :files) = OwnPhotos.source(imageUrl!);
-    return CachedNetworkImage(
-      imageUrl: url,
-      cacheManager: files,
-      imageRenderMethodForWeb: _webRender(files),
-      fit: BoxFit.cover,
-      width: double.infinity,
-      height: double.infinity,
-      fadeInDuration: Motion.of(context, Motion.base),
-      // An empty card until the photo is in: a drawing first would flicker.
-      placeholder: (_, _) => const SizedBox.expand(),
-      errorWidget: (_, _, _) => drawing,
-    );
+    return LayoutBuilder(builder: (context, box) {
+      final ratio = MediaQuery.devicePixelRatioOf(context);
+      return Image(
+        key: photo == null ? ValueKey(imageUrl) : null,
+        image: _AsShown(picture, box.biggest * ratio),
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        // While its card grows, a photo is read again for the new size. It stays
+        // in sight meanwhile: then there is no frame yet, but a picture there is.
+        gaplessPlayback: true,
+        // An empty card until the photo is in: a drawing first would flicker.
+        frameBuilder: (context, child, frame, atOnce) => atOnce || photo != null
+            ? child
+            : AnimatedOpacity(
+                opacity: frame == null && child is RawImage && child.image == null ? 0 : 1,
+                duration: Motion.of(context, Motion.base),
+                child: child,
+              ),
+        errorBuilder: (_, _, _) => drawing,
+        excludeFromSemantics: true,
+      );
+    });
   }
 }
 
-/// A piece on a card in its own colour: picture, name, and what it is.
+/// A piece on a white card: picture, name, and what it is.
 class GarmentCard extends StatelessWidget {
   final Map<String, dynamic> item;
   final Widget? badge; // sits at the end of the caption
@@ -190,121 +280,116 @@ class GarmentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = (item['name'] ?? '').toString();
     final type = Catalog.typeOf(item);
-    final url = item['image_url'] as String?;
-    final pad = compact ? Space.xs + Space.xxs : Space.sm;
-    final radius = compact ? Radii.lg : Radii.xl - Space.xs;
-    return GarmentTint(
-      name: name,
-      type: type,
-      imageUrl: url,
-      builder: (context, tint) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: tint,
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: const [BoxShadow(color: AppColors.shadow, blurRadius: 22, offset: Offset(0, 12))],
-        ),
-        child: Padding(
-          padding: EdgeInsets.all(pad),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(radius - pad),
-                  child: ColoredBox(
-                    color: Color.lerp(tint, Colors.white, 0.4)!,
-                    child: GarmentPicture(imageUrl: url, photo: photo, name: name, type: type),
+    const pad = Space.sm;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(Radii.lg),
+        boxShadow: Shadows.card,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(pad),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(Radii.lg - pad),
+                child: ColoredBox(
+                  color: AppColors.surfaceMuted,
+                  child: SizedBox.expand(
+                    child: GarmentPicture(imageUrl: item['image_url'] as String?, photo: photo, name: name, type: type),
                   ),
                 ),
               ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(Space.xs, Space.sm, 0, compact ? Space.xxs : Space.xs),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(name,
-                              style: compact
-                                  ? AppText.footnote(color: AppColors.onLabel, weight: FontWeight.w600)
-                                  : AppText.callout(color: AppColors.onLabel, weight: FontWeight.w600),
-                              maxLines: compact ? 1 : 3,
-                              overflow: TextOverflow.ellipsis),
-                          if (!compact)
-                            Text(type,
-                                style: AppText.footnote(color: AppColors.onLabelSecondary),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis),
-                        ],
-                      ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.xs, Space.sm, Space.xxs, Space.xs),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name,
+                            style: compact
+                                ? AppText.footnote(color: AppColors.ink, weight: FontWeight.w600)
+                                : AppText.callout(weight: FontWeight.w700),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis),
+                        if (!compact) Text(type, style: AppText.footnote(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ],
                     ),
-                    ?badge,
-                  ],
-                ),
+                  ),
+                  ?badge,
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// A sewn-in care label: cream cloth with a line of stitching.
-class CareLabel extends StatelessWidget {
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  const CareLabel({super.key, required this.child, this.padding = const EdgeInsets.all(Space.xl)});
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.label,
-          borderRadius: BorderRadius.circular(Radii.xl - Space.xs),
-          boxShadow: const [BoxShadow(color: AppColors.shadow, blurRadius: 22, offset: Offset(0, 12))],
-        ),
-        child: CustomPaint(
-          painter: const _StitchPainter(),
-          child: Padding(padding: padding, child: child),
-        ),
-      );
-}
-
-class _StitchPainter extends CustomPainter {
-  const _StitchPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius((Offset.zero & size).deflate(8), const Radius.circular(Radii.xl - Space.md)));
-    final thread = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round
-      ..color = AppColors.onLabel.withValues(alpha: 0.28);
-    for (final metric in path.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += 9) {
-        canvas.drawPath(metric.extractPath(d, d + 5), thread);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_StitchPainter old) => false;
-}
-
 /// Drawings for pieces without a photo, on a 100 by 100 grid.
 enum GarmentShape {
-  tee, hoodie, jacket, dress, trousers, shorts, shoe, umbrella, beanie, hanger; //
+  tee, hoodie, jacket, dress, trousers, shorts, shoe, umbrella, beanie, hanger, //
+  skirt, robe, pair, vest, cape, hat, roundCap, turban, bag, belt, band, tie, gloves, jewelry, cloth, wrap, glasses, mask; //
+
+  static final _words = {
+    for (final (shape, words) in const [
+      (umbrella, 'umbrella'),
+      (glasses, 'sunglasses|glasses'),
+      (mask, 'mask'),
+      (gloves, 'gloves?'),
+      (tie, 'tie'),
+      (vest, 'vest|waistcoat'),
+      (bag, r'\w*bags?|backpack|clutch|sporran'),
+      (turban, r'turban|headwrap|baung'),
+      (roundCap, 'topi|pakol|doppa|fila|kofia|chechia|songkok|kumma|blangkon|kokoshnik'),
+      (beanie, 'beanie|chullo'),
+      (hat, 'hats?|fedora|sombrero'),
+      (belt, 'belt'),
+      (band, 'girdle|obi|wonju|headband|wreath'),
+      (jewelry, r'\w*rings?|necklace|bangles?|jewelry|beads|brooch|\w*watch|norigae|lei|hair flowers'),
+      (cape, 'poncho|ruana|chamanto|cloak|toub|boubou|fugu|agbada'),
+      (cloth, r'\w*scarf|shawl|stole|dupatta|sash|gamosa|gamcha|samping|keffiyeh|veil|taovala|square'),
+    ])
+      shape: RegExp('\\b($words)\\b(?!-)'),
+  };
+
+  // Traditional dress by its outline; what isn't named here is drawn as a dress.
+  static final _skirts = RegExp(r'(?<!lehenga.*)(skirt$|kilt|foustanella)');
+  static final _wraps = RegExp(r'sarong|longyi|mundu|veshti|tehmat|macawiis|^tupenu|ie faitaga|sulu vakataga');
+  static final _pairs = RegExp(r'suruwal|tunban|baju melayu|and baji|bandhgala|beskap|traje corto|chokha|jabador|karakou|breeches|suit$|kameez|poshak|^punjabi salwar suit');
+  static final _robes = RegExp(r'robe|kimono|yukata|kandura|dishdasha|galabeya|jalabiya|djellaba|gandoura|jebba|daraa|abaya|\bdeel|\bgho\b|'
+      r'pheran|kanzu|toghu|thobe|kaftan|jubba|takchita|muumuu|ao dai|kurta|haori|overcoat');
+  static final _tops = RegExp(r'shirt$|(?<!with )blouse$|barong|kediyu|isiagu|huipil|(?<!mekhela )kebaya$');
 
   static GarmentShape of(String name, String type) {
-    final n = '$type $name'.toLowerCase();
+    final n = '$type $name'.toLowerCase(), own = name.toLowerCase().trim();
     bool has(List<String> words) => words.any(n.contains);
-    if (has(['umbrella'])) return umbrella;
-    if (has(['beanie', 'hat', 'cap'])) return beanie;
-    if (has(['dhoti', 'churidar', 'salwar', 'mundu', 'veshti']) && !has(['suit', 'kameez'])) return trousers;
-    if (type == 'Dress' || (type == 'Traditional' && !has(['shirt', 'jacket']))) return dress;
+    if (type == 'Accessory' || has(['umbrella', 'beanie', 'waistcoat'])) {
+      for (final MapEntry(key: shape, value: words) in _words.entries) {
+        if (words.hasMatch(own)) return shape;
+      }
+    }
+    if (type != 'T-shirt' && RegExp(r'\b(hat|cap)\b').hasMatch(own)) return beanie;
+    if (type == 'Traditional') {
+      if (_skirts.hasMatch(own) && !own.contains(' set ')) return skirt;
+      if (_wraps.hasMatch(own) && !own.contains(' set ')) return wrap;
+      if (own.contains('lederhosen')) return shorts;
+      if (has(['jacket', 'janker']) && !own.contains('skirt')) return jacket;
+      if (_words[cape]!.hasMatch(own)) return cape;
+      if (_pairs.hasMatch(own)) return pair;
+      if (_robes.hasMatch(own)) return robe;
+      if (_tops.hasMatch(own)) return tee;
+      return has(['dhoti', 'churidar', 'salwar', 'trousers', 'bombachas', 'pants', 'kben', 'kraben']) && !has(['suit', 'set', 'shirt']) ? trousers : dress;
+    }
+    if (_robes.hasMatch(own) && type != 'Top') return robe;
+    if (type == 'Dress') return dress;
+    if (has(['skirt'])) return skirt;
     if (has(['short']) && has(['pants', 'shorts'])) return shorts;
     if (has(['pants', 'jean', 'trouser', 'chino', 'jogger', 'tights'])) return trousers;
     if (has(['shoe', 'sneaker', 'boot', 'loafer', 'sandal', 'heel'])) return shoe;
@@ -330,14 +415,33 @@ class _GarmentPainter extends CustomPainter {
     final fill = Paint()..color = color;
     final shade = Paint()..color = Color.lerp(color, dark, 0.3)!;
     final line = Paint()
-      ..color = dark
+      ..color = Color.lerp(color, dark, 0.6)!
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
+      ..strokeWidth = 1.2
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    void body(Path p) => canvas
-      ..drawPath(p, fill)
-      ..drawPath(p, line);
+    MaskFilter soft(double sigma) => MaskFilter.blur(BlurStyle.normal, sigma);
+    // Lit from the upper left like the 3D clothes: a shadow on the card, a
+    // darker lower right edge, a lighter upper left one.
+    void solid(Path p, Paint fill, {double depth = 0.5}) {
+      Paint edge(Color c) => Paint()
+        ..color = c
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 9
+        ..maskFilter = soft(4);
+      canvas
+        ..drawPath(p.shift(const Offset(3, 5)), Paint()
+          ..color = AppColors.ink.withValues(alpha: 0.16)
+          ..maskFilter = soft(4))
+        ..drawPath(p, fill)
+        ..save()
+        ..clipPath(p)
+        ..drawPath(p.shift(const Offset(-1.5, -2)), edge(dark.withValues(alpha: depth)))
+        ..drawPath(p.shift(const Offset(2.5, 3)), edge(AppColors.surface.withValues(alpha: 0.16)))
+        ..restore();
+    }
+
+    void body(Path p) => solid(p, fill);
     void stroke(Path p) => canvas.drawPath(p, line);
 
     Path sleeves({required double drop, required double hem}) => Path()
@@ -370,9 +474,7 @@ class _GarmentPainter extends CustomPainter {
           ..quadraticBezierTo(32, 5, 50, 5)
           ..quadraticBezierTo(68, 5, 67, 22)
           ..close();
-        canvas
-          ..drawPath(hood, shade)
-          ..drawPath(hood, line);
+        solid(hood, shade);
         body(sleeves(drop: 74, hem: 90));
         stroke(Path()
           ..moveTo(37, 78)
@@ -416,9 +518,7 @@ class _GarmentPainter extends CustomPainter {
           ..lineTo(58, 9)
           ..lineTo(42, 9)
           ..close();
-        canvas
-          ..drawPath(collar, shade)
-          ..drawPath(collar, line);
+        solid(collar, shade);
         stroke(Path()
           ..moveTo(50, 30)
           ..lineTo(50, 90)
@@ -455,17 +555,25 @@ class _GarmentPainter extends CustomPainter {
           ..lineTo(9, 70)
           ..close());
         final sole = RRect.fromLTRBR(6, 69, 95, 80, const Radius.circular(5));
-        canvas
-          ..drawRRect(sole, Paint()..color = AppColors.label)
-          ..drawRRect(sole, line);
+        solid(Path()..addRRect(sole), Paint()..color = AppColors.surface, depth: 0.12);
         stroke(Path()
           ..moveTo(40, 45)
-          ..lineTo(47, 37)
+          ..lineTo(45, 41)
           ..moveTo(48, 51)
-          ..lineTo(55, 43)
+          ..lineTo(52.5, 47.5)
           ..moveTo(10, 52)
           ..quadraticBezierTo(22, 56, 24, 69));
       case GarmentShape.umbrella:
+        final pole = Path()
+          ..moveTo(50, 6)
+          ..lineTo(50, 82)
+          ..quadraticBezierTo(50, 92, 60, 92)
+          ..quadraticBezierTo(68, 92, 68, 84);
+        canvas.drawPath(pole, Paint()
+          ..color = AppColors.ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.6
+          ..strokeCap = StrokeCap.round);
         body(Path()
           ..moveTo(8, 50)
           ..quadraticBezierTo(14, 14, 50, 12)
@@ -478,25 +586,296 @@ class _GarmentPainter extends CustomPainter {
           ..moveTo(50, 12)
           ..quadraticBezierTo(38, 28, 36, 50)
           ..moveTo(50, 12)
-          ..quadraticBezierTo(62, 28, 64, 50)
-          ..moveTo(50, 6)
-          ..lineTo(50, 82)
-          ..quadraticBezierTo(50, 92, 60, 92)
-          ..quadraticBezierTo(68, 92, 68, 84));
+          ..quadraticBezierTo(62, 28, 64, 50));
       case GarmentShape.beanie:
         body(Path()
           ..moveTo(18, 64)
           ..quadraticBezierTo(18, 24, 50, 24)
           ..quadraticBezierTo(82, 24, 82, 64)
           ..close());
-        canvas
-          ..drawCircle(const Offset(50, 18), 9, shade)
-          ..drawCircle(const Offset(50, 18), 9, line);
+        solid(Path()..addOval(Rect.fromCircle(center: const Offset(50, 18), radius: 9)), shade);
         final cuff = RRect.fromLTRBR(12, 60, 88, 80, const Radius.circular(8));
-        canvas
-          ..drawRRect(cuff, shade)
-          ..drawRRect(cuff, line);
+        solid(Path()..addRRect(cuff), shade);
+      case GarmentShape.skirt:
+        body(Path()
+          ..moveTo(33, 14)
+          ..lineTo(67, 14)
+          ..quadraticBezierTo(74, 48, 84, 86)
+          ..quadraticBezierTo(50, 94, 16, 86)
+          ..quadraticBezierTo(26, 48, 33, 14)
+          ..close());
+        stroke(Path()
+          ..moveTo(32, 22)
+          ..lineTo(68, 22)
+          ..moveTo(42, 34)
+          ..lineTo(36, 82)
+          ..moveTo(58, 34)
+          ..lineTo(64, 82));
+      case GarmentShape.wrap: // one length of cloth, folded over in front
+        body(Path()
+          ..moveTo(30, 10)
+          ..lineTo(70, 10)
+          ..lineTo(73, 94)
+          ..lineTo(27, 94)
+          ..close());
+        stroke(Path()
+          ..moveTo(30, 17)
+          ..lineTo(70, 17)
+          ..moveTo(44, 17)
+          ..lineTo(47, 94)
+          ..moveTo(56, 17)
+          ..quadraticBezierTo(60, 56, 59, 94)
+          ..moveTo(27, 88)
+          ..lineTo(73, 88));
+      case GarmentShape.robe:
+        body(Path()
+          ..moveTo(38, 7)
+          ..lineTo(62, 7)
+          ..lineTo(76, 14)
+          ..lineTo(92, 50)
+          ..lineTo(79, 56)
+          ..lineTo(69, 38)
+          ..lineTo(74, 95)
+          ..lineTo(26, 95)
+          ..lineTo(31, 38)
+          ..lineTo(21, 56)
+          ..lineTo(8, 50)
+          ..lineTo(24, 14)
+          ..close());
+        stroke(Path()
+          ..moveTo(39, 8)
+          ..quadraticBezierTo(50, 22, 61, 8)
+          ..moveTo(50, 16)
+          ..lineTo(50, 48));
+      case GarmentShape.pair:
+        solid(
+          Path()
+            ..moveTo(35, 52)
+            ..lineTo(65, 52)
+            ..lineTo(68, 96)
+            ..lineTo(54, 96)
+            ..lineTo(50, 66)
+            ..lineTo(46, 96)
+            ..lineTo(32, 96)
+            ..close(),
+          shade,
+        );
+        body(Path()
+          ..moveTo(40, 6)
+          ..lineTo(60, 6)
+          ..lineTo(73, 12)
+          ..lineTo(86, 44)
+          ..lineTo(75, 49)
+          ..lineTo(67, 32)
+          ..lineTo(70, 66)
+          ..lineTo(30, 66)
+          ..lineTo(33, 32)
+          ..lineTo(25, 49)
+          ..lineTo(14, 44)
+          ..lineTo(27, 12)
+          ..close());
+        stroke(Path()
+          ..moveTo(50, 12)
+          ..lineTo(50, 64)
+          ..moveTo(41, 7)
+          ..quadraticBezierTo(50, 17, 59, 7));
+      case GarmentShape.vest:
+        body(Path()
+          ..moveTo(34, 10)
+          ..lineTo(50, 44)
+          ..lineTo(66, 10)
+          ..lineTo(74, 14)
+          ..quadraticBezierTo(68, 30, 80, 42)
+          ..lineTo(80, 82)
+          ..lineTo(60, 90)
+          ..lineTo(50, 82)
+          ..lineTo(40, 90)
+          ..lineTo(20, 82)
+          ..lineTo(20, 42)
+          ..quadraticBezierTo(32, 30, 26, 14)
+          ..close());
+        stroke(Path()
+          ..moveTo(50, 44)
+          ..lineTo(50, 82)
+          ..moveTo(27, 66)
+          ..lineTo(38, 64)
+          ..moveTo(73, 66)
+          ..lineTo(62, 64));
+      case GarmentShape.cape:
+        body(Path()
+          ..moveTo(40, 12)
+          ..quadraticBezierTo(50, 22, 60, 12)
+          ..quadraticBezierTo(84, 30, 94, 78)
+          ..quadraticBezierTo(50, 98, 6, 78)
+          ..quadraticBezierTo(16, 30, 40, 12)
+          ..close());
+        stroke(Path()
+          ..moveTo(50, 19)
+          ..lineTo(50, 40)
+          ..moveTo(9, 70)
+          ..quadraticBezierTo(50, 89, 91, 70));
+      case GarmentShape.hat:
+        body(Path()..addOval(const Rect.fromLTRB(4, 54, 96, 80)));
+        body(Path()
+          ..moveTo(27, 66)
+          ..quadraticBezierTo(29, 26, 50, 28)
+          ..quadraticBezierTo(71, 26, 73, 66)
+          ..quadraticBezierTo(50, 74, 27, 66)
+          ..close());
+        stroke(Path()
+          ..moveTo(27.5, 58)
+          ..quadraticBezierTo(50, 66, 72.5, 58));
+      case GarmentShape.roundCap:
+        body(Path()
+          ..moveTo(18, 70)
+          ..lineTo(24, 38)
+          ..quadraticBezierTo(50, 24, 76, 38)
+          ..lineTo(82, 70)
+          ..quadraticBezierTo(50, 82, 18, 70)
+          ..close());
+        stroke(Path()
+          ..moveTo(20, 60)
+          ..quadraticBezierTo(50, 72, 80, 60)
+          ..moveTo(24, 38)
+          ..quadraticBezierTo(50, 50, 76, 38));
+      case GarmentShape.turban:
+        body(Path()
+          ..moveTo(14, 66)
+          ..quadraticBezierTo(6, 24, 50, 20)
+          ..quadraticBezierTo(94, 24, 86, 66)
+          ..quadraticBezierTo(70, 82, 50, 60)
+          ..quadraticBezierTo(30, 82, 14, 66)
+          ..close());
+        stroke(Path()
+          ..moveTo(50, 60)
+          ..quadraticBezierTo(30, 56, 13, 46)
+          ..moveTo(50, 60)
+          ..quadraticBezierTo(70, 56, 87, 46)
+          ..moveTo(52, 50)
+          ..quadraticBezierTo(38, 34, 22, 32)
+          ..moveTo(48, 50)
+          ..quadraticBezierTo(62, 34, 78, 32));
+      case GarmentShape.bag:
+        line.strokeWidth = 3;
+        stroke(Path()
+          ..moveTo(32, 42)
+          ..quadraticBezierTo(32, 10, 50, 10)
+          ..quadraticBezierTo(68, 10, 68, 42));
+        line.strokeWidth = 1.2;
+        body(Path()..addRRect(RRect.fromLTRBR(14, 38, 86, 88, const Radius.circular(9))));
+        stroke(Path()
+          ..moveTo(14, 54)
+          ..quadraticBezierTo(50, 66, 86, 54));
+      case GarmentShape.belt || GarmentShape.band:
+        body(Path()
+          ..addRRect(RRect.fromLTRBR(10, 26, 90, 74, const Radius.circular(24)))
+          ..addRRect(RRect.fromLTRBR(20, 34, 80, 62, const Radius.circular(14)))
+          ..fillType = PathFillType.evenOdd);
+        if (shape == GarmentShape.belt) stroke(Path()..addRRect(RRect.fromLTRBR(42, 60, 58, 77, const Radius.circular(2.5))));
+      case GarmentShape.tie:
+        body(Path()
+          ..moveTo(46, 22)
+          ..lineTo(54, 22)
+          ..lineTo(62, 78)
+          ..lineTo(50, 94)
+          ..lineTo(38, 78)
+          ..close());
+        solid(
+          Path()
+            ..moveTo(42, 8)
+            ..lineTo(58, 8)
+            ..lineTo(55, 23)
+            ..lineTo(45, 23)
+            ..close(),
+          shade,
+        );
+      case GarmentShape.gloves:
+        for (final flip in const [false, true]) {
+          double x(double v) => flip ? 100 - v : v;
+          body(Path()
+            ..moveTo(x(16), 86)
+            ..lineTo(x(16), 34)
+            ..quadraticBezierTo(x(17), 16, x(28), 15)
+            ..quadraticBezierTo(x(38), 16, x(39), 34)
+            ..lineTo(x(39), 48)
+            ..quadraticBezierTo(x(48), 42, x(47), 52)
+            ..lineTo(x(39), 66)
+            ..lineTo(x(39), 86)
+            ..close());
+          stroke(Path()
+            ..moveTo(x(16), 76)
+            ..lineTo(x(39), 76)
+            ..moveTo(x(24), 18)
+            ..lineTo(x(24), 38)
+            ..moveTo(x(32), 18)
+            ..lineTo(x(32), 38));
+        }
+      case GarmentShape.jewelry:
+        line.strokeWidth = 3;
+        stroke(Path()
+          ..moveTo(20, 14)
+          ..quadraticBezierTo(24, 60, 50, 64)
+          ..quadraticBezierTo(76, 60, 80, 14));
+        body(Path()..addOval(Rect.fromCircle(center: const Offset(50, 74), radius: 11)));
+      case GarmentShape.cloth:
+        body(Path()
+          ..moveTo(20, 14)
+          ..lineTo(80, 14)
+          ..lineTo(80, 84)
+          ..lineTo(20, 84)
+          ..close());
+        stroke(Path()
+          ..moveTo(40, 14)
+          ..lineTo(40, 84)
+          ..moveTo(60, 14)
+          ..lineTo(60, 84)
+          ..moveTo(20, 76)
+          ..lineTo(80, 76));
+        for (var x = 24.0; x <= 76; x += 6.5) {
+          stroke(Path()
+            ..moveTo(x, 85)
+            ..lineTo(x, 92));
+        }
+      case GarmentShape.glasses:
+        line.strokeWidth = 3;
+        stroke(Path()
+          ..moveTo(42, 46)
+          ..quadraticBezierTo(50, 40, 58, 46)
+          ..moveTo(10, 44)
+          ..lineTo(5, 38)
+          ..moveTo(90, 44)
+          ..lineTo(95, 38));
+        for (final flip in const [false, true]) {
+          double x(double v) => flip ? 100 - v : v;
+          body(Path()
+            ..moveTo(x(9), 41)
+            ..lineTo(x(43), 41)
+            ..quadraticBezierTo(x(45), 66, x(27), 67)
+            ..quadraticBezierTo(x(10), 66, x(9), 41)
+            ..close());
+        }
+      case GarmentShape.mask:
+        line.strokeWidth = 1.8;
+        stroke(Path()
+          ..moveTo(24, 40)
+          ..quadraticBezierTo(0, 34, 8, 52)
+          ..quadraticBezierTo(14, 62, 26, 60)
+          ..moveTo(76, 40)
+          ..quadraticBezierTo(100, 34, 92, 52)
+          ..quadraticBezierTo(86, 62, 74, 60));
+        line.strokeWidth = 1.2;
+        body(Path()
+          ..moveTo(50, 24)
+          ..quadraticBezierTo(62, 32, 77, 36)
+          ..quadraticBezierTo(80, 66, 50, 80)
+          ..quadraticBezierTo(20, 66, 23, 36)
+          ..quadraticBezierTo(38, 32, 50, 24)
+          ..close());
+        stroke(Path()
+          ..moveTo(50, 25)
+          ..lineTo(50, 79));
       case GarmentShape.hanger:
+        line.strokeWidth = 2.6;
         stroke(Path()
           ..moveTo(42, 28)
           ..quadraticBezierTo(42, 18, 50, 18)

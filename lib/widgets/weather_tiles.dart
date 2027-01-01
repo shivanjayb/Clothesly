@@ -22,24 +22,26 @@ class WhyTiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tiles = [
-      _RainTile(chance: weather.rainChance),
+      _RainTile(name: weather.falling.name, chance: weather.falling.chance.toDouble(), now: isWet(weather.condition)),
       if (weather.windKmh case final wind?) _WindTile(kmh: wind, metric: celsius),
-      if (weather.humidity case final humidity?) _humidity(humidity),
+      if (weather.humidity case final humidity?) _humidity(humidity, weather.wearTemp),
       if (weather.uv case final uv?) _uv(uv),
       if (weather.aqi case final aqi?) _air(aqi),
     ];
+    // Large text needs the whole width for a figure.
+    final across = MediaQuery.textScalerOf(context).scale(10) > 14 ? 1 : 2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _FeelsTile(weather: weather, feels: feels, celsius: celsius),
-        for (var i = 0; i < tiles.length; i += 2) ...[
+        for (var i = 0; i < tiles.length; i += across) ...[
           const SizedBox(height: Space.md),
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: tiles[i]),
-                if (i + 1 < tiles.length) ...[
+                if (across == 2 && i + 1 < tiles.length) ...[
                   const SizedBox(width: Space.md),
                   Expanded(child: tiles[i + 1]),
                 ],
@@ -47,23 +49,26 @@ class WhyTiles extends StatelessWidget {
             ),
           ),
         ],
-        if (weather.aqi != null) ...[
-          const SizedBox(height: Space.xs),
+        const SizedBox(height: Space.xs),
+        if (weather.aqi != null)
           const CreditLink('Air quality by Open-Meteo, from Copernicus Atmosphere data', url: 'https://open-meteo.com/'),
-        ],
+        const CreditLink('Place names © OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright'),
       ],
     );
   }
 }
 
-Widget _humidity(double percent) => _Tile(
+// Moist air is only sticky when it's warm.
+String _damp(double feels) => feels >= 20 ? 'Sticky: loose, breathable fabric' : (feels > 0 ? 'Damp air' : 'Frosty air');
+
+Widget _humidity(double percent, double feels) => _Tile(
       title: 'Humidity',
       value: CountTo(percent, from: 0, format: (v) => '${v.round()}%', style: AppText.figure()),
-      note: percent >= 65 ? 'Sticky: loose, breathable fabric' : (percent < 30 ? 'Dry air' : 'Comfortable'),
+      note: percent >= 65 ? _damp(feels) : (percent < 30 ? 'Dry air' : 'Comfortable'),
     );
 
 Widget _uv(double index) => _Tile(
-      title: 'UV at its peak',
+      title: 'UV today',
       value: CountTo(index, from: 0, format: (v) => '${v.round()}', style: AppText.figure()),
       note: index >= 6 ? 'Sunglasses, a hat and sunscreen' : (index >= 3 ? 'Sunscreen if you’re out long' : 'Low'),
     );
@@ -85,29 +90,26 @@ class _Tile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(Radii.lg),
-          child: Glass(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: _tileHeight),
-              child: Stack(
-                children: [
-                  if (behind != null) Positioned.fill(child: ExcludeSemantics(child: behind!)),
-                  Padding(
-                    padding: const EdgeInsets.all(Space.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: AppText.footnote(color: AppColors.ink, weight: FontWeight.w500)),
-                        const SizedBox(height: Space.xs),
-                        value,
-                        const SizedBox(height: Space.lg),
-                        Text(note, style: AppText.footnote(color: AppColors.ink)),
-                      ],
-                    ),
+        child: Panel(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: _tileHeight),
+            child: Stack(
+              children: [
+                if (behind != null) Positioned.fill(child: ExcludeSemantics(child: behind!)),
+                Padding(
+                  padding: const EdgeInsets.all(Space.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: AppText.footnote(weight: FontWeight.w600)),
+                      const SizedBox(height: Space.xs),
+                      value,
+                      const SizedBox(height: Space.lg),
+                      Text(note, style: AppText.footnote(color: AppColors.ink)),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -148,15 +150,17 @@ class _LoopState extends State<_Loop> with SingleTickerProviderStateMixin {
 }
 
 class _RainTile extends StatelessWidget {
+  final String name; // Rain or Snow
   final double chance;
-  const _RainTile({required this.chance});
+  final bool now;
+  const _RainTile({required this.name, required this.chance, required this.now});
 
   @override
   Widget build(BuildContext context) => _Tile(
-        title: 'Rain today',
+        title: '$name today',
         value: CountTo(chance, from: 0, format: (v) => '${v.round()}%', style: AppText.figure()),
-        note: chance > 60 ? 'Expect to get wet' : (chance > 30 ? 'Might catch a shower' : 'Should stay dry'),
-        behind: _Loop((t) => _WaterPainter(t, chance / 100)),
+        note: chance > 60 ? (name == 'Snow' ? 'Wrap up and watch your step' : 'Expect to get wet') : (chance > 30 ? 'Might catch a ${name == 'Snow' ? 'flurry' : 'shower'}' : (now ? 'There’s ${name.toLowerCase()} around right now' : 'Should stay dry')),
+        behind: WhileSeen.child(_Loop((t) => _WaterPainter(t, chance / 100))),
       );
 }
 
@@ -194,13 +198,13 @@ class _WindTile extends StatelessWidget {
   Widget build(BuildContext context) => _Tile(
         title: 'Wind',
         value: CountTo(
-          metric ? kmh : kmh / 1.609,
+          kmh,
           from: 0,
-          format: (v) => '${v.round()} ${metric ? 'km/h' : 'mph'}',
+          format: (v) => formatWind(v, metric: metric),
           style: AppText.figure(),
         ),
-        note: kmh < 8 ? 'Barely moves the line' : (kmh < 25 ? 'Enough to stir the line' : 'Hold on to your hat'),
-        behind: _Loop((t) => _WindPainter(t, (kmh / 45).clamp(0.05, 1))),
+        note: kmh < 8 ? 'Barely a breeze' : (kmh < 25 ? 'Enough to open a loose jacket' : 'Hold on to your hat'),
+        behind: WhileSeen.child(_Loop((t) => _WindPainter(t, (kmh / 45).clamp(0.05, 1)))),
       );
 }
 
@@ -225,7 +229,7 @@ class _WindPainter extends CustomPainter {
       for (var d = 6.0; d <= length; d += 6) {
         path.lineTo(head + d, y + 4 * sin((head + d) * 0.03 + i));
       }
-      canvas.drawPath(path, paint..color = AppColors.ink.withValues(alpha: 0.10 + 0.03 * i));
+      canvas.drawPath(path, paint..color = AppColors.ink.withValues(alpha: 0.05 + 0.02 * i));
     }
   }
 
@@ -255,7 +259,7 @@ class _FeelsTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(own || air ? 'Dressed for' : 'Dressed for, right now',
-                style: AppText.footnote(color: AppColors.ink, weight: FontWeight.w500)),
+                style: AppText.footnote(weight: FontWeight.w600)),
             const SizedBox(height: Space.xs),
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -324,14 +328,14 @@ class _ScalePainter extends CustomPainter {
       final near = (1 - (t - at).abs() * 9).clamp(0.0, 1.0); // ticks swell around you
       final half = (today ? 7.0 : 4.0) + 6 * near;
       paint.color = today
-          ? Color.lerp(AppColors.cold, AppColors.warm, (t - from!) / max(0.01, to! - from!))!
-          : AppColors.ink.withValues(alpha: 0.45);
+          ? Color.lerp(AppColors.coldGlow, AppColors.warmGlow, (t - from!) / max(0.01, to! - from!))!
+          : AppColors.ink.withValues(alpha: 0.2);
       final x = 2 + t * (size.width - 4);
       canvas.drawLine(Offset(x, mid - half), Offset(x, mid + half), paint);
     }
     double px(double t) => 2 + t * (size.width - 4);
     canvas
-      ..drawCircle(Offset(px(outside), mid), 5, Paint()..color = AppColors.canvas)
+      ..drawCircle(Offset(px(outside), mid), 5, Paint()..color = AppColors.surface)
       ..drawCircle(
           Offset(px(outside), mid),
           5,
@@ -345,7 +349,7 @@ class _ScalePainter extends CustomPainter {
           Paint()
             ..strokeWidth = 4
             ..strokeCap = StrokeCap.round
-            ..color = AppColors.marker);
+            ..color = AppColors.glow);
   }
 
   @override

@@ -5,7 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
-import '../widgets/foggy_window.dart';
+import '../widgets/google_button.dart';
+import '../widgets/showroom.dart';
 import '../widgets/ui.dart';
 import 'signin_screen.dart' show AuthHero, LegalNote, goToApp, validateEmail;
 
@@ -88,7 +89,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         setState(() => _awaitingConfirmation = true); // must confirm before signing in
       }
     } on AuthException catch (e) {
-      if (mounted) setState(() => _formError = e.message);
+      if (mounted) setState(() => _formError = e is AuthRetryableFetchException ? "Couldn't create your account. Check your connection and try again." : e.message);
       HapticFeedback.heavyImpact();
     } catch (_) {
       if (mounted) setState(() => _formError = "Couldn't create your account. Check your connection and try again.");
@@ -103,7 +104,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       backgroundColor: AppColors.canvas,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: AppTheme.systemBars,
-        child: FoggyWindow(
+        child: Showroom(
           child: ContentWidth(
           child: CustomScrollView(
             clipBehavior: Clip.none,
@@ -111,7 +112,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             slivers: [
               SliverToBoxAdapter(
                 child: AuthHero(
-                  headline: 'Your closet, matched to every forecast.',
+                  eyebrow: _awaitingConfirmation ? 'Almost there' : 'Create account',
+                  headline: _awaitingConfirmation ? 'Check your inbox' : 'Your closet, matched to every forecast.',
+                  text: _awaitingConfirmation ? null : 'A few questions about you come next. You can skip any of them.',
                   leading: IconCircleButton(
                     icon: CupertinoIcons.chevron_back,
                     semanticLabel: 'Back to sign in',
@@ -121,7 +124,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
               ),
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.xxl, Space.xxl, Space.xxl, 0),
+                  padding: const EdgeInsets.fromLTRB(Space.xxl, Space.xxxl, Space.xxl, 0),
                   child: _awaitingConfirmation ? _confirmation() : _form(),
                 ),
               ),
@@ -137,10 +140,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(header: true, child: Text('Check your inbox', style: AppText.title1())),
-        const SizedBox(height: Space.lg),
         FormMessage(
-          'We sent a confirmation link to ${_emailCtrl.text.trim()}. Open it, then sign in to start saving your wardrobe.',
+          'We sent a confirmation link to ${_emailCtrl.text.trim()}. Open it, then sign in. Anything you kept on this phone moves into your account.',
           isError: false,
         ),
         const SizedBox(height: Space.xxl),
@@ -155,8 +156,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(header: true, child: Text('Create account', style: AppText.title1())),
-          const SizedBox(height: Space.xxl),
           AppTextField(
             label: 'Name',
             controller: _nameCtrl,
@@ -216,13 +215,15 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           const SizedBox(height: Space.xxl),
           AppButton(label: 'Create account', loading: _loading, onPressed: _signUp),
           const SizedBox(height: Space.md),
+          GoogleButton(enabled: !_loading, onSignedIn: () => goToApp(context)),
+          const SizedBox(height: Space.md),
           AppButton(
             label: 'I already have an account',
             variant: ButtonVariant.secondary,
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           const SizedBox(height: Space.lg),
-          const LegalNote(prefix: 'By creating an account, you agree to the'),
+          const LegalNote(),
           SizedBox(height: MediaQuery.paddingOf(context).bottom + Space.xxl),
         ],
       ),

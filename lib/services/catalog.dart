@@ -19,6 +19,16 @@ class Catalog {
   /// Older pieces were saved with "Sport"; treat it as "Sporty".
   static String normaliseStyle(String style) => style == 'Sport' ? 'Sporty' : style;
 
+  /// Where a piece comes when an outfit is read from top to toe. Traditional
+  /// tops and bottoms share a place, because their type doesn't say which.
+  static int wornOrder(Map<String, dynamic> item) => switch (typeOf(item)) {
+        'Pants' => 1,
+        'Outerwear' => 2,
+        'Shoes' => 3,
+        'Accessory' => 4,
+        _ => 0,
+      };
+
   static List<String> weatherTagsFor(String type) => switch (type) {
         'Hoodie' || 'Outerwear' => ['cold', 'rainy'],
         'Accessory' || 'Traditional' => ['any'],
@@ -30,11 +40,12 @@ class Catalog {
 enum Occasion {
   everyday('Everyday', 'Casual'),
   office('Office', 'Formal'),
-  formal('Business formal', 'Formal'),
+  formal('Business', 'Formal'),
+  college('College', 'Casual'),
+  date('Date', 'Minimalist'),
+  party('Party', 'Streetwear'),
   wedding('Wedding', 'Formal'),
   festival('Festival', 'Formal'),
-  party('Party', 'Streetwear'),
-  date('Date', 'Minimalist'),
   workout('Workout', 'Sporty'),
   travel('Travel', 'Casual');
 

@@ -1,0 +1,21 @@
+// Maven Central refuses GitHub's build machines at busy times (HTTP 429), so
+// Gradle asks Google's official copy of it first. Only the workflow uses this.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+beforeSettings { s ->
+    s.pluginManagement.repositories {
+        maven { url = mirror }
+        google()
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+if (gradle.parent == null) {
+    allprojects {
+        buildscript.repositories { maven { url = mirror } }
+        repositories { maven { url = mirror } }
+    }
+} else {
+    beforeSettings { s -> s.dependencyResolutionManagement.repositories { maven { url = mirror } } }
+}
+// Robolectric fetches its own copies of Android.
+allprojects { tasks.withType(Test).configureEach { systemProperty 'robolectric.dependency.repo.url', mirror } }

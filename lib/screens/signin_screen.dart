@@ -6,11 +6,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../main.dart';
 import '../services/auth_service.dart';
 import '../services/database_service.dart';
+import '../services/style_profile.dart';
 import '../theme/app_theme.dart';
-import '../widgets/clothesline.dart';
-import '../widgets/foggy_window.dart';
+import '../widgets/google_button.dart';
+import '../widgets/links.dart';
 import '../widgets/motion.dart';
+import '../widgets/rail.dart';
+import '../widgets/showroom.dart';
 import '../widgets/ui.dart';
+import 'about_you_screen.dart';
 import 'create_account_screen.dart';
 import 'style_setup_screen.dart';
 
@@ -26,19 +30,26 @@ String? validateEmail(String email) {
 /// Replaces the whole stack with the app (works whether sign-in was the first
 /// screen or was opened from inside the app by a guest).
 ///
-/// Someone signed in who has no style yet is asked for their photos first.
+/// Someone signed in who has said nothing about themselves yet gets the
+/// questions first; without a style, just the photos.
 Future<void> goToApp(BuildContext context) async {
   final navigator = Navigator.of(context);
-  void open(Widget screen) =>
-      navigator.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => screen), (route) => false);
+  void open(Widget screen) => replaceAll(navigator, screen);
 
-  var ask = false;
+  void done(BuildContext _) => open(const MainShell());
+
   if (DatabaseService.isSignedIn) {
     try {
-      ask = !await DatabaseService().bringGuestStyle();
-    } catch (_) {} // offline: Today offers it later
+      final db = DatabaseService();
+      if (!await db.bringGuestStyle()) {
+        final profile = await db.getProfile();
+        return open(nothingAbout(AboutYou.fromRow(profile))
+            ? AboutYouScreen(profile: profile, onDone: done)
+            : StyleSetupScreen(initial: styleToStart(profile), onDone: done));
+      }
+    } catch (_) {} // offline: Today and Profile offer it later
   }
-  open(ask ? StyleSetupScreen(onDone: (_) => open(const MainShell())) : const MainShell());
+  open(const MainShell());
 }
 
 class SignInScreen extends StatefulWidget {
@@ -95,13 +106,22 @@ class _SignInScreenState extends State<SignInScreen> {
       if (mounted) await goToApp(context);
     } on AuthException catch (e) {
       if (!mounted) return;
-      setState(() => _formError = e.message);
+      setState(() => _formError = e is AuthRetryableFetchException ? "Couldn't sign in. Check your connection and try again." : e.message);
       HapticFeedback.heavyImpact();
     } catch (_) {
       if (mounted) setState(() => _formError = "Couldn't sign in. Check your connection and try again.");
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _browse() {
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+    DatabaseService.browse().ignore();
+    goToApp(context);
   }
 
   void _goToCreate() {
@@ -115,7 +135,7 @@ class _SignInScreenState extends State<SignInScreen> {
       backgroundColor: AppColors.canvas,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: AppTheme.systemBars,
-        child: FoggyWindow(
+        child: Showroom(
           child: ContentWidth(
           child: CustomScrollView(
             clipBehavior: Clip.none,
@@ -123,7 +143,9 @@ class _SignInScreenState extends State<SignInScreen> {
             slivers: [
               SliverToBoxAdapter(
                 child: AuthHero(
+                  eyebrow: 'Sign in',
                   headline: 'Dress for the weather you’ll actually get.',
+                  text: 'Outfit picks for your forecast and closet.',
                   leading: canGoBack
                       ? IconCircleButton(
                           icon: CupertinoIcons.chevron_back,
@@ -135,15 +157,11 @@ class _SignInScreenState extends State<SignInScreen> {
               ),
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.xxl, Space.xxl, Space.xxl, 0),
+                  padding: const EdgeInsets.fromLTRB(Space.xxl, Space.xxxl, Space.xxl, 0),
                   child: AutofillGroup(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Semantics(header: true, child: Text('Sign in', style: AppText.title1())),
-                        const SizedBox(height: Space.xs),
-                        Text('Get outfit picks for your forecast and your closet.', style: AppText.subhead()),
-                        const SizedBox(height: Space.xxl),
                         AppTextField(
                           label: 'Email',
                           controller: _emailCtrl,
@@ -182,6 +200,8 @@ class _SignInScreenState extends State<SignInScreen> {
                         const SizedBox(height: Space.xxl),
                         AppButton(label: 'Sign in', loading: _loading, onPressed: _signIn),
                         const SizedBox(height: Space.md),
+                        GoogleButton(enabled: !_loading, onSignedIn: () => goToApp(context)),
+                        const SizedBox(height: Space.md),
                         AppButton(
                           label: 'Create an account',
                           variant: ButtonVariant.secondary,
@@ -189,21 +209,13 @@ class _SignInScreenState extends State<SignInScreen> {
                         ),
                         const SizedBox(height: Space.sm),
                         Center(
-                          child: Pressable(
-                            onTap: () => canGoBack ? Navigator.of(context).maybePop() : goToApp(context),
-                            semanticLabel: 'Browse as a guest without saving',
-                            focusRadius: BorderRadius.circular(Radii.pill),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 44),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.md),
-                                child: Text('Browse as a guest', style: AppText.subhead(weight: FontWeight.w600)),
-                              ),
-                            ),
+                          child: TextLink(
+                            'Browse as a guest',
+                            onTap: _browse,
                           ),
                         ),
                         const SizedBox(height: Space.lg),
-                        const LegalNote(prefix: 'By continuing, you agree to the'),
+                        const LegalNote(),
                         SizedBox(height: MediaQuery.paddingOf(context).bottom + Space.xxl),
                       ],
                     ),
@@ -219,48 +231,58 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 }
 
-/// The wordmark pegged to a clothesline, then a headline on the glass. Shared
-/// by sign-in and sign-up.
+/// The wordmark hanging in the showroom, then what the page is for. Shared by
+/// sign-in and sign-up.
 class AuthHero extends StatelessWidget {
   final String headline;
+  final String? eyebrow, text;
   final Widget? leading;
 
-  const AuthHero({super.key, required this.headline, this.leading});
+  const AuthHero({super.key, required this.headline, this.eyebrow, this.text, this.leading});
 
   @override
   Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(height: MediaQuery.paddingOf(context).top + Space.md),
-        if (leading != null)
-          Padding(padding: const EdgeInsets.symmetric(horizontal: Space.gutter), child: leading)
-        else
-          const SizedBox(height: Space.xxl),
-        const SizedBox(height: Space.md),
-        const HangingWordmark(),
-        const SizedBox(height: Space.xxl),
+        RoomStage(
+          height: top + 208,
+          child: Stack(
+            children: [
+              Positioned(left: 0, right: 0, top: top + 56, child: const HangingWordmark()),
+              if (leading != null) Positioned(left: Space.gutter - 2, top: top + Space.md - 2, child: leading!),
+            ],
+          ),
+        ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.xxl),
-          child: RevealWords(headline, style: AppText.display()),
+          padding: const EdgeInsets.fromLTRB(Space.xxl, Space.lg, Space.xxl, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (eyebrow != null) ...[
+                Text(eyebrow!.toUpperCase(), style: AppText.eyebrow()),
+                const SizedBox(height: Space.sm),
+              ],
+              RevealWords(headline, key: ValueKey(headline), style: large ? AppText.title2() : AppText.display()),
+              if (text != null) ...[
+                const SizedBox(height: Space.sm),
+                Text(text!, style: AppText.body(color: AppColors.inkSecondary)),
+              ],
+            ],
+          ),
         ),
       ],
     );
   }
 }
 
-/// Plain text: there are no Terms / Privacy pages to link to yet, so nothing
-/// here pretends to be tappable.
+/// Opens the privacy policy, before anyone hands over an email or a photo.
 class LegalNote extends StatelessWidget {
-  final String prefix;
-  const LegalNote({super.key, required this.prefix});
+  const LegalNote({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Text(
-      '$prefix Clothesly Terms and Privacy Policy.',
-      style: AppText.footnote(),
-      textAlign: TextAlign.center,
-    );
-  }
+  Widget build(BuildContext context) =>
+      const Center(child: CreditLink('Privacy policy', url: privacyPolicyUrl));
 }

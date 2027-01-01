@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../services/style_profile.dart';
 import '../services/style_rules.dart';
 import '../theme/app_theme.dart';
-import 'garment.dart';
+import 'ui.dart';
 
-/// What suits someone, written on a care label: colours, neckline and cuts.
+/// What suits someone on a white card: colours, cuts and necklines.
 class StyleCard extends StatelessWidget {
   final StyleProfile style;
   const StyleCard(this.style, {super.key});
@@ -23,7 +23,8 @@ class StyleCard extends StatelessWidget {
             if (style.wears != Wears.menswear) '${fit.dress == 'A-line' ? fit.dress : fit.dress.toLowerCase()} dresses',
           ].join(', ');
 
-    return CareLabel(
+    return SurfaceCard(
+      radius: Radii.xl,
       padding: const EdgeInsets.all(Space.xxl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -34,19 +35,19 @@ class StyleCard extends StatelessWidget {
             _Swatches(palette.wear),
             const SizedBox(height: Space.md),
             _text(palette.why),
-            const SizedBox(height: Space.lg),
+            const SizedBox(height: Space.xl),
             _title('Keep away from your face'),
             const SizedBox(height: Space.xs),
             _text('${palette.avoid.map((c) => c.name).join(', ')}.'),
           ],
           if (fit != null) ...[
-            if (palette != null) const SizedBox(height: Space.lg),
+            if (palette != null) const SizedBox(height: Space.xl),
             _title('Fits to look for'),
             const SizedBox(height: Space.xs),
             _text('$cuts. ${fit.why[0].toUpperCase()}${fit.why.substring(1)}.'),
           ],
           if (neck != null) ...[
-            if (palette != null || fit != null) const SizedBox(height: Space.lg),
+            if (palette != null || fit != null) const SizedBox(height: Space.xl),
             _title('Necklines'),
             const SizedBox(height: Space.xs),
             _text(neck),
@@ -56,9 +57,8 @@ class StyleCard extends StatelessWidget {
     );
   }
 
-  Widget _title(String s) =>
-      Semantics(header: true, child: Text(s, style: AppText.headline(color: AppColors.onLabel)));
-  Widget _text(String s) => Text(s, style: AppText.subhead(color: AppColors.onLabelSecondary));
+  Widget _title(String s) => Semantics(header: true, child: Text(s, style: AppText.headline()));
+  Widget _text(String s) => Text(s, style: AppText.subhead());
 }
 
 class _Swatches extends StatelessWidget {
@@ -82,15 +82,16 @@ class _Swatches extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
-                        height: 44,
+                        height: 56,
                         decoration: BoxDecoration(
                           color: c.color,
-                          borderRadius: BorderRadius.circular(Radii.sm),
-                          border: Border.all(color: AppColors.onLabel.withValues(alpha: 0.16)),
+                          borderRadius: BorderRadius.circular(Radii.md),
+                          border: Border.all(color: AppColors.ink.withValues(alpha: 0.08)),
                         ),
                       ),
                       const SizedBox(height: Space.xs),
-                      Text(c.name, style: AppText.caption(color: AppColors.onLabel)),
+                      // "Chocolate" is a little too long for a small phone, and must not break.
+                      FittedBox(fit: BoxFit.scaleDown, child: Text(c.name, style: AppText.caption(), softWrap: false)),
                     ],
                   ),
                 ),

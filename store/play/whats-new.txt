@@ -1,0 +1,6 @@
+The first version of Clothesly:
+• An outfit for today's weather, on a 3D model you can shape like you
+• Hundreds of looks to try
+• Photograph your clothes to fill your wardrobe
+• Works offline, with or without an account
+Tell us what works for you and what does not.

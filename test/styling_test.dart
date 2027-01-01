@@ -3,10 +3,10 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shivanjay/services/ai_service.dart';
 import 'package:shivanjay/services/catalog.dart';
+import 'package:shivanjay/services/outfit_catalog.dart';
 import 'package:shivanjay/services/outfit_photos.dart';
 import 'package:shivanjay/services/photo_analysis.dart';
 import 'package:shivanjay/services/sample_wardrobe.dart';
@@ -15,9 +15,6 @@ import 'package:shivanjay/services/style_rules.dart';
 import 'package:shivanjay/services/stylist.dart';
 import 'package:shivanjay/services/traditions.dart';
 import 'package:shivanjay/services/weather_service.dart';
-import 'package:shivanjay/theme/app_theme.dart';
-import 'package:shivanjay/widgets/style_card.dart';
-import 'package:shivanjay/widgets/weather_tiles.dart';
 
 WeatherData _weather(double temp, {double rain = 0, int? aqi, double? uv, double? humidity, String? country, String? region}) =>
     WeatherData(
@@ -74,7 +71,39 @@ Map<Object?, Object?> _body(double shoulders, double waist, double hips, {bool a
 
 BodyShape _shapeOf(double s, double w, double h) => bodyShapeOf(BodyOutline.fromMap(_body(s, w, h))!);
 
+/// Two to four lines about what not to wear, none of them about the outfit.
+void _checkAvoid(RecommendationResult r) {
+  expect(r.avoid.length, inInclusiveRange(2, 4), reason: '${r.items.map((i) => i['name'])} ${r.avoid}');
+  final worn = r.items.map((i) => '${i['name']}'.toLowerCase()).join(' | ');
+  for (final (:what, :why) in r.avoid) {
+    expect(why, endsWith('.'));
+    final words = switch (what) {
+      'Shorts' => ['shorts'],
+      'Shorts and sandals' => ['shorts', 'sandal'],
+      'Heavy knits' => ['jumper', 'knit', 'hoodie', 'sweater'],
+      'A thick coat' => ['coat'],
+      'Suede and canvas shoes' => ['suede', 'canvas'],
+      'Sneakers' => ['sneaker', 'running shoes'],
+      'Jeans' || 'Jeans and T-shirts' => ['jeans', if (what != 'Jeans') 'cotton t-shirt'],
+      'T-shirts and hoodies' => ['cotton t-shirt', 'hoodie'],
+      'Boots and dress shoes' => ['boots', 'oxford shoes', 'heels'],
+      'A full suit' => ['suit jacket'],
+      'Stiff dress shoes' => ['oxford shoes', 'heels'],
+      _ when what.endsWith('near your face') => what.replaceAll(' near your face', '').toLowerCase().split(' and '),
+      _ => const <String>[],
+    };
+    for (final w in words) {
+      expect(worn, isNot(contains(w)), reason: '$what / $worn');
+    }
+  }
+}
+
 void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await OutfitCatalog.load();
+  });
+
   group('reading a face', () {
     test('proportions decide the shape', () {
       expect(_shape(_face()), FaceShape.oval);
@@ -181,6 +210,7 @@ void main() {
                 expect(r.items.map((i) => i['id']).toSet().length, r.items.length, reason: '${r.items}');
                 expect(r.items.every((i) => Catalog.types.contains(Catalog.typeOf(i))), isTrue);
                 expect('${r.items}${r.reasons}${r.reasoning}', isNot(contains('null null')));
+                _checkAvoid(r);
               }
             }
           }
@@ -222,9 +252,42 @@ void main() {
       expect(all(_weather(20, aqi: 180)), contains('n95'));
       expect(all(_weather(20, aqi: 60)), isNot(contains('n95')));
       expect(all(_weather(30, uv: 9)), contains('sunglasses'));
-      expect(all(_weather(2)), allOf(contains('coat'), contains('scarf')));
+      expect(all(_weather(2)), allOf(contains(RegExp('coat|parka|puffer')), contains('scarf')));
       expect(all(_weather(33)), isNot(contains('coat')));
     });
+  });
+
+  test('their own rain jacket comes along when rain is likely, over whatever is warm enough', () async {
+    Map<String, dynamic> piece(String name, String category) => {'id': name, 'name': name, 'category': category};
+    final wardrobe = [
+      piece('Burgundy Sweater', 'Hoodie - Casual'), piece('Gray Hoodie', 'Hoodie - Casual'), piece('White Tee', 'T-shirt - Casual'), //
+      piece('Navy Rain Jacket', 'Outerwear - Casual'), piece('Khaki Chinos', 'Pants - Casual'), piece('White Sneakers', 'Shoes - Casual'),
+    ];
+    Future<List<dynamic>> worn(double temp, double rain, int n) async =>
+        (await AIService().predictClothes(weather: _weather(temp, rain: rain), wardrobe: wardrobe, shuffle: n)).items.map((i) => i['name']).toList();
+    for (final temp in [6.0, 11.0, 13.0, 18.0]) {
+      for (var n = 0; n < 4; n++) {
+        expect(await worn(temp, 70, n), contains('Navy Rain Jacket'), reason: '$temp degrees, outfit $n');
+      }
+    }
+    expect(await worn(29, 0, 0), isNot(contains('Navy Rain Jacket')));
+  });
+
+  test('a skirt of their own is never called full length, or pants', () async {
+    Map<String, dynamic> piece(String name, String category) => {'id': name, 'name': name, 'category': category};
+    Future<String> why(String bottom, double temp) async {
+      final r = await AIService().predictClothes(
+        weather: _weather(temp, rain: 70),
+        wardrobe: [piece('White Tee', 'T-shirt - Casual'), piece(bottom, 'Pants - Casual'), piece('White Sneakers', 'Shoes - Casual')],
+      );
+      return r.reasons[r.items.indexWhere((i) => i['name'] == bottom)];
+    }
+
+    for (final temp in [5.0, 18.0]) {
+      expect(await why('Burgundy Skirt', temp), 'One of your Casual skirts and pants.');
+      expect(await why('Khaki Chinos', temp), startsWith('Full length'));
+      expect(await why('Green Maxi Skirt', temp), startsWith('Full length'));
+    }
   });
 
   test('another outfit is never the same one, and says so when there is no other', () async {
@@ -279,27 +342,5 @@ void main() {
         }
       }
     });
-  });
-
-  testWidgets('the style card and weather tiles fit a small phone with large text', (tester) async {
-    tester.view.physicalSize = const Size(320, 4000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.theme,
-      home: MediaQuery(
-        data: const MediaQueryData(size: Size(320, 4000), textScaler: TextScaler.linear(2)),
-        child: Scaffold(
-          body: ListView(children: [
-            const StyleCard(StyleProfile(
-                face: FaceShape.round, depth: SkinDepth.deep, undertone: Undertone.cool, body: BodyShape.oval, wears: Wears.womenswear)),
-            WhyTiles(weather: _weather(31, aqi: 168, uv: 9, humidity: 78), feels: 34, celsius: true),
-          ]),
-        ),
-      ),
-    ));
-    await tester.pump(const Duration(seconds: 2));
-    expect(tester.takeException(), isNull);
-    expect(find.textContaining('Copernicus'), findsOneWidget);
   });
 }

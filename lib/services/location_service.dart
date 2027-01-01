@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:geolocator/geolocator.dart';
 
 import 'weather_service.dart';
@@ -9,8 +9,19 @@ import 'weather_service.dart';
 class LocationService {
   static Future<({double lat, double lon})?> _asked = Future.value();
   static bool _refused = false;
+
+  /// Whether they said no to sharing where the phone is.
+  static bool get refused => _refused;
   static ({double lat, double lon})? _found;
   static DateTime _foundAt = DateTime(0);
+
+  /// As if the app had just been opened.
+  @visibleForTesting
+  static void forget() {
+    _asked = Future.value();
+    _refused = false;
+    _found = null;
+  }
 
   /// The phone's position, or null when it's off or refused. Asks for
   /// permission once per launch, so moving between tabs never nags.
