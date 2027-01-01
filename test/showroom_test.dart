@@ -278,6 +278,10 @@ void main() {
     }
     expect(wearTip(_day(7, 'Clear')).text, isNot(contains('Warm coat')));
     expect(wearTip(_day(-3, 'Snow'), snowChance: 90, training: true).text, 'Warm layers and shoes with grip');
+    // A wool coat is fine in the snow, and nobody trains in a rain jacket when it is mild.
+    expect(wearTip(_day(-3, 'Snow'), snowChance: 90).text, 'Warm coat and shoes with grip');
+    expect(wearTip(_day(16, 'Light rain'), training: true).text, isNot(contains('Waterproof')));
+    expect(wearTip(_day(8, 'Light rain'), training: true).text, contains('Waterproof'));
   });
 
   test('the timeline starts with the measured weather, then real forecast hours', () {

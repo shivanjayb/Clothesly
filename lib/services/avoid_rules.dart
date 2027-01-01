@@ -80,7 +80,7 @@ class AvoidRules {
             : AvoidRule._words('Shorts', '$feel.', r'\bshorts\b'),
       if (feels < 5 && occasion != Occasion.workout)
         AvoidRule._words('Thin shoes', '$feel.',
-            r'canvas|ballet|mary jane|\bflats\b|\bmules\b' '${feels < -3 ? r'|\bheels\b|\bpumps\b|loafer' : ''}${feels < -12 ? '|oxford|brogue|derby|monk|sneaker|trainer' : ''}', types: feet),
+            r'canvas|ballet|mary jane|\bflats\b|\bmules\b|boat shoe|driving shoe' '${feels < -3 ? r'|\bheels\b|\bpumps\b|loafer' : ''}${feels < -12 ? '|oxford|brogue|derby|monk|sneaker|trainer' : ''}', types: feet),
       if (sky.contains('freezing') || isSnowy(sky))
         AvoidRule._words('Shoes with smooth soles', 'The ground can be slippery in this weather.',
             r'\bheel|loafer|oxford|pump|ballet|\bflats\b|slipper', types: feet),
@@ -101,7 +101,7 @@ class AvoidRules {
       if (feels >= 27 && humidity >= 65 && occasion != Occasion.workout)
         AvoidRule._words('Polyester and nylon', 'They trap sweat, and humidity is ${humidity.round()}%.', 'polyester|nylon|leather jacket'),
       if (feels >= kCold && feels < 24 && (weather.laterToday?.coldest.temp ?? feels) >= 12)
-        AvoidRule._words('A thick coat', '$feel, so you would be too warm.', r'\b(over|top|pea)?coat|parka|puffer'),
+        AvoidRule._words('A thick coat', '$feel, so you would be too warm.', r'(?<!trench |rain |mac )\b(over|top|pea)?coat|parka|puffer'),
       if (wind >= 35)
         wind >= kTooWindy
             ? AvoidRule._words('Umbrellas and wide-brimmed hats', blows, r'umbrella|\bhat\b|brim|sombrero|fedora')
@@ -134,6 +134,7 @@ class AvoidRules {
           sneakers('Leather shoes look sharper for business.'),
           AvoidRule._('T-shirts and hoodies', 'Too casual for business.', (_, type) => type == 'T-shirt' || type == 'Hoodie'),
           AvoidRule._words('Jeans', 'Too casual for business.', 'jean|denim'),
+          gym('Too casual for business.'),
           _dayOff('Too casual for business.'),
           _nightOut,
         ],
@@ -158,7 +159,7 @@ class AvoidRules {
           AvoidRule._words('Jeans', 'Denim doesn’t stretch, and it dries slowly.', 'jean|denim'),
           AvoidRule._words('Thick cotton', 'It stays wet once you sweat.', 'cotton', like: 'hoodie|sweat(shirt|pants| shorts)|jogger|cargo'),
           AvoidRule._words('Boots and dress shoes', 'They give little cushioning when you train.',
-              'boot|sandal|flip-?flop|heel|slipper|oxford|loafer|brogue|derby|ballet|\\bflats\\b|pump', types: feet),
+              'boot|sandal|flip-?flop|heel|slipper|oxford|loafer|brogue|derby|ballet|\\bflats\\b|pump|espadrille|boat shoe', types: feet),
           AvoidRule._('Dressy clothes', 'They don’t stretch or dry fast.', (name, type) =>
               type == 'Traditional' || type == 'Dress' && !name.contains('tennis') ||
               !feet.contains(type) && _dressy.hasMatch(name) && !name.contains('tennis')),

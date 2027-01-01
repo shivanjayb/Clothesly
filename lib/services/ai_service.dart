@@ -209,6 +209,9 @@ class AIService {
       return (firm(rules.weather) ? 1 : 0) +
           (firm(rules.occasion) ? plans.dressy ? 1.5 : 1 : 0) +
           (open && (wet || feels < 14) ? 1 : 0) +
+          (feels < 13 && p.name.contains('linen') ? 1 : 0) +
+          (plain.isNotEmpty && p.name.contains('flip') ? 0.5 : 0) +
+          (style == 'Formal' && feels >= 0 && RegExp('combat|hiking').hasMatch(p.name) ? 0.5 : 0) +
           (plain.contains(p.type) && p.style != style ? 1.5 : 0);
     }
 
@@ -218,7 +221,7 @@ class AIService {
           (_cutFor(fit, p) ? 0.4 : 0) +
           0.3 * daily('${day.year}-${day.month}-${day.day} $style ${p.item['id'] ?? p.name}');
     }
-    final looks = _looks(pieces, style, need: need, feels: feels, rainy: rainy, plans: plans, cools: cooler != null && !(training && cooler.temp >= 11),
+    final looks = _looks(pieces, style, need: need, feels: feels, rainy: rainy, snowy: wet && !rainy, plans: plans, cools: cooler != null && !(training && cooler.temp >= 11),
         warms: warmer != null, guide: guide, heritage: heritage, traditional: traditional || plans.traditional);
 
     final f = formatTemp(feels, useCelsius: useCelsius);
@@ -291,12 +294,12 @@ class AIService {
         ? extra('umbrella|rain', likely ? 'The chance of rain reaches $chance% today.' : 'There’s rain around right now.')
         : null;
     final cold = 'At $f you’ll want this too.';
-    // A beanie with a blazer only when there is no scarf.
+    // The headline asks for a scarf. A beanie with a blazer only when there is nothing else.
     final warmAccessory = feels >= 8
         ? null
         : training
             ? extra('beanie|glove', cold)
-            : style == 'Formal' ? extra('scarf|glove', cold) ?? extra('beanie', cold) : extra('beanie|scarf|glove', cold);
+            : extra('scarf', cold) ?? (style == 'Formal' ? extra('glove', cold) : null) ?? extra('beanie|glove', cold);
     if (weather.sun >= 6 && !wet) extra('sunglass', 'UV is ${weather.uv!.round()} today.');
 
     // ─── Explanation built from the actual picks ──────────────────────────────
@@ -461,7 +464,7 @@ class AIService {
     'Sporty': {'Casual', 'Streetwear'},
   };
 
-  static const _open = r'sandal|flip-?flop|slides?\b|chappal|espadrille|huarache';
+  static const _open = r'sandal|flip-?flop|slides?\b|chappal|espadrille|huarache|strappy|peep-?toe|open-?toe';
 
   static bool _farFrom(String style, _Piece p) => p.style != style && !(_near[style]?.contains(p.style) ?? false);
 
@@ -505,7 +508,7 @@ class AIService {
   List<_Look> _looks(
     List<_Piece> pieces,
     String style, {
-    required int need, required double feels, required bool rainy, required Occasion plans, required bool cools, required bool warms, //
+    required int need, required double feels, required bool rainy, required bool snowy, required Occasion plans, required bool cools, required bool warms, //
     required AboutGuide guide,
     required Tradition? heritage, required bool traditional,
   }) {
@@ -522,7 +525,7 @@ class AIService {
     final bottoms = top(_isBottom, 10);
     final shoes = top((p) => p.type == 'Shoes', 6);
     var dresses = top((p) => p.type == 'Dress', 6, warm: true);
-    if (tops.isNotEmpty && bottoms.isNotEmpty) dresses = training ? [] : dresses.where((p) => !_farFrom(style, p)).toList();
+    if (tops.isNotEmpty && bottoms.isNotEmpty) dresses = dresses.where((p) => !_farFrom(style, p) && !(training && p.wrong)).toList();
     if (tops.isEmpty && dresses.isEmpty) tops = layers; // a jacket is better than nothing
 
     final bodies = <({List<_Piece> body, bool traditional})>[
@@ -567,7 +570,8 @@ class AIService {
           if (warms && body.isNotEmpty && body.first.warmth > 0) wrong += 0.5;
           // The headline asks for a waterproof layer, so one they have is worn.
           if (rain && layer == null && layers.any((l) => l.waterproof && !l.wrong)) wrong += 1.2;
-          if (rain && layer != null && !layer.waterproof && layers.any((l) => l.waterproof && !l.wrong)) wrong += 0.5;
+          if (rain && layer != null && !layer.waterproof && layers.any((l) => l.waterproof && !l.wrong)) wrong += training ? 0.5 : 1.5;
+          if (rain && style == 'Formal' && layer != null && layer.name.contains('parka')) wrong += 0.5; // a trench coat is dressier
           if (need > 1 && !training && layer == null && layers.any((l) => !l.wrong)) wrong += 1;
           if (training && feels >= -8 && (layer?.warmth ?? 0) > 1) wrong += 0.5;
           // Nobody trains in a street coat, unless it is bitter cold or there is nothing else warm.
@@ -579,9 +583,9 @@ class AIService {
           if (feels < 12 && !tights && body.any((p) => p.bareLegs)) wrong += feels < 8 ? 1.5 : 0.5;
           if (feels >= 14 && feels < kCold && !own && shoe != null && RegExp(_open).hasMatch(shoe.name)) wrong += 0.5;
           if (layer != null && layer.jacketOfSuit && body.any(_isShorts)) wrong += 0.5;
-          if (feels < 0 && layer != null && layer.warmth < 2 && !training && layers.any((l) => l.warmth > 1 && !l.wrong)) wrong += 1;
+          if (feels < 5 && layer != null && !shell && layer.warmth < 2 && !training && layers.any((l) => l.warmth > 1 && !l.wrong)) wrong += 1;
           if (worn.where((p) => p.print).length > 1) wrong += 0.5;
-          if (shoe != null && !training && (feels < -3 ? !shoe.name.contains('boot') : feels >= 27 && shoe.name.contains('boot'))) wrong += 0.5;
+          if (shoe != null && !training && (feels < -3 || snowy ? !shoe.name.contains('boot') : feels >= 27 && shoe.name.contains('boot'))) wrong += 0.5;
           final fault = (need - warmth).abs() + wrong;
           var score = total / weights + 1.2 * harmony.score - fault;
           if (guide.oneColor != null && harmony.tonal) score += 0.25;

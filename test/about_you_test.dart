@@ -14,6 +14,8 @@ import 'package:shivanjay/services/traditions.dart';
 import 'package:shivanjay/services/try_on.dart';
 import 'package:shivanjay/services/weather_service.dart';
 
+import 'taste_wardrobes.dart';
+
 final _day = DateTime(2026, 12, 26);
 
 WeatherData _weather(double temp, {double rain = 0, double? uv, double? humidity, double? wind, String condition = 'Overcast', String? country, String? region,
@@ -275,6 +277,46 @@ void main() {
       }
       final wet = _names(await _own(few, _weather(9, rain: 85, condition: 'Light rain')));
       expect(wet, allOf(contains('trench'), contains('jeans'), contains('sneakers')));
+    });
+
+    test('what is worn fits the headline and the plan, for everyone with enough clothes', () async {
+      final wrong = <String>{};
+      for (final w in [
+        for (final t in [-18.0, -3.0, 3.0, 9.0, 21.0, 30.0]) ...[_weather(t), t < 2 ? _weather(t, condition: 'Light snow') : _weather(t, rain: 85, condition: 'Light rain')],
+      ]) {
+        for (final o in Occasion.values) {
+          for (final (who, wardrobe) in [('men', menswear(100)), ('women', womenswear(100))]) {
+            for (var i = 0; i < 4; i++) {
+              final r = await _own(wardrobe, w, occasion: o, shuffle: i);
+              final worn = _names(r).toLowerCase(), t = w.temp, snow = w.condition.contains('snow'), rain = w.rainChance > 0;
+              void no(String what, bool when, String words) {
+                if (when && RegExp(words).hasMatch(worn)) wrong.add('$what: $who ${o.name} at $t in ${w.condition}: $worn');
+              }
+
+              no('thin cloth in the cold', t < 13, 'linen');
+              no('summer shoes', t < 5 || o == Occasion.workout, 'boat shoes|espadrille');
+              no('open shoes', t < 14 || rain, 'strappy|flip');
+              no('too casual', o.style == 'Formal' && t >= 0, 'combat|hiking');
+              no('not for business', o == Occasion.formal, 'track pants|sweatpants|leggings');
+              no('beach shoes', o == Occasion.date || o == Occasion.party, 'flip');
+              if (snow && o != Occasion.workout && !worn.contains('boot')) wrong.add('no grip: $who ${o.name} at $t: $worn');
+              if (o != Occasion.workout && !rain && t < 5 && !RegExp('coat|parka|puffer').hasMatch(worn)) wrong.add('no coat: $who ${o.name} at $t: $worn');
+              if (o != Occasion.workout && t < 5 && !worn.contains('scarf')) wrong.add('no scarf: $who ${o.name} at $t: $worn');
+              if (o != Occasion.workout && rain && t < 26 && !RegExp('rain|trench|parka').hasMatch(worn)) wrong.add('nothing for the rain: $who ${o.name} at $t: $worn');
+            }
+          }
+        }
+      }
+      expect(wrong, isEmpty);
+    });
+
+    test('a tennis dress is for training in, another dress is not', () async {
+      final wardrobe = [
+        _piece('White tennis dress', 'Dress - Sporty'), _piece('Navy midi dress', 'Dress - Casual'), _piece('Black running top', 'T-shirt - Sporty'), //
+        _piece('Black leggings', 'Pants - Sporty'), _piece('Running shoes', 'Shoes - Sporty'),
+      ];
+      final worn = {for (var i = 0; i < 4; i++) _names(await _own(wardrobe, _weather(24), occasion: Occasion.workout, shuffle: i))}.join(' | ');
+      expect(worn, allOf(contains('tennis dress'), contains('leggings'), isNot(contains('midi'))));
     });
 
     test('no shorts under a blazer when there are trousers', () async {

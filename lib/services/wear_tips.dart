@@ -13,11 +13,11 @@ const double kLikelyRain = 40;
 /// workout has its own in the cold, where nobody trains in a coat.
 WearTip wearTip(DailyForecast day, {double rainChance = 0, double snowChance = 0, bool training = false}) {
   if (snowChance > kLikelyRain && snowChance > rainChance) {
-    return (icon: CupertinoIcons.snow, color: AppColors.cold, text: training ? 'Warm layers and shoes with grip' : 'Warm waterproof coat and shoes with grip');
+    return (icon: CupertinoIcons.snow, color: AppColors.cold, text: training ? 'Warm layers and shoes with grip' : 'Warm coat and shoes with grip');
   }
   if (isRainy(day.condition) || rainChance > kLikelyRain) {
-    // Nobody wears a jacket for warm rain.
-    if (day.maxTemp > 26) return (icon: CupertinoIcons.umbrella_fill, color: AppColors.cold, text: 'Light fabrics that dry fast, and closed shoes');
+    // Nobody wears a jacket for warm rain, or trains in one when it is mild.
+    if (day.maxTemp > (training ? 12 : 26)) return (icon: CupertinoIcons.umbrella_fill, color: AppColors.cold, text: 'Light fabrics that dry fast, and closed shoes');
     return (icon: CupertinoIcons.umbrella_fill, color: AppColors.cold, text: 'Waterproof layer and closed shoes');
   }
   if (day.maxTemp < 6) {
