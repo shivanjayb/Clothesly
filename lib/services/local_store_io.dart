@@ -37,6 +37,8 @@ Future<Uint8List?> readBytes(String name) async {
   return await file.exists() ? file.readAsBytes() : null;
 }
 
+Future<bool> hasText(String name) => hasBytes('$name.json');
+
 Future<bool> hasBytes(String name) async => _memory?.containsKey(name) ?? File(await _path(name)).exists();
 
 /// One write at a time for each document, and never half a file.

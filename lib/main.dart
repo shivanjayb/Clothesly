@@ -77,6 +77,8 @@ Widget? _opening;
 /// bring back and the app failed to open. So sign in comes back as sign in, and
 /// anything else as the app itself; the first questions are asked again from there.
 void replaceAll(NavigatorState navigator, Widget page) {
+  // Undo would put a piece of who just left in the next person's wardrobe.
+  ScaffoldMessenger.of(navigator.context).removeCurrentSnackBar();
   _opening = page;
   navigator.restorablePushNamedAndRemoveUntil(page is SignInScreen ? '/sign-in' : '/app', (_) => false);
 }
@@ -84,8 +86,9 @@ void replaceAll(NavigatorState navigator, Widget page) {
 Route<void>? namedPage(RouteSettings route, {bool fromReminder = false}) {
   final page = _opening ??
       switch (route.name) {
-        '/sign-in' => const SignInScreen(),
-        '/app' => MainShell(fromReminder: fromReminder),
+        // They may have signed in just before Android closed it.
+        '/sign-in' when Supabase.instance.client.auth.currentSession == null => const SignInScreen(),
+        '/sign-in' || '/app' => MainShell(fromReminder: fromReminder),
         _ => null,
       };
   _opening = null;

@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:shivanjay/main.dart';
 import 'package:shivanjay/screens/create_account_screen.dart';
 import 'package:shivanjay/screens/ideas_screen.dart' show LookPicture;
+import 'package:shivanjay/screens/piece_screen.dart' show toast;
 import 'package:shivanjay/screens/signin_screen.dart';
 import 'package:shivanjay/services/location_service.dart';
 import 'package:shivanjay/services/reminder.dart';
@@ -226,6 +227,32 @@ void main() {
       await wait(tester);
       expect(tester.takeException(), isNull);
       expect(tester.widget<ClotheslyBottomNav>(find.byType(ClotheslyBottomNav)).activeTab, NavTab.wardrobe);
+    }, () => MockClient(sampleInternet)), variant: reminderHere);
+
+    testWidgets('doesn’t ask someone to sign in again when Android closed it just after they did', (tester) => http.runWithClient(() async {
+      await onScreen(tester, const Size(390, 844), 1, const ClotheslyApp());
+      await tester.runAsync(() => Supabase.instance.client.auth.signOut(scope: SignOutScope.local));
+      replaceAll(tester.state<NavigatorState>(find.byType(Navigator).first), const SignInScreen());
+      await wait(tester);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      await tester.runAsync(signInSample);
+      await tester.restartAndRestore();
+      await wait(tester);
+      expect(find.byType(SignInScreen), findsNothing);
+      expect(find.byType(ClotheslyBottomNav), findsOneWidget);
+    }, () => MockClient(sampleInternet)), variant: reminderHere);
+
+    testWidgets('Undo for a piece goes when its owner signs out', (tester) => http.runWithClient(() async {
+      await onScreen(tester, const Size(390, 844), 1, const ClotheslyApp());
+      toast(tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first), 'Removed “Coat”', action: SnackBarAction(label: 'Undo', onPressed: () {})).ignore();
+      await wait(tester, 4);
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.runAsync(() => Supabase.instance.client.auth.signOut(scope: SignOutScope.local));
+      replaceAll(tester.state<NavigatorState>(find.byType(Navigator).first), const SignInScreen());
+      await wait(tester, 4);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.text('Undo'), findsNothing); // it would put the piece in the next person's wardrobe
+      await wait(tester, 60);
     }, () => MockClient(sampleInternet)), variant: reminderHere);
 
     testWidgets('no reminder where there is no phone', (tester) async {
