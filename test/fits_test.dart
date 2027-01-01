@@ -16,6 +16,7 @@ import 'package:shivanjay/theme/app_theme.dart';
 import 'package:shivanjay/widgets/bottom_nav.dart';
 import 'package:shivanjay/widgets/broken.dart';
 import 'package:shivanjay/widgets/hour_timeline.dart';
+import 'package:shivanjay/widgets/ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'whole_app.dart';
@@ -145,6 +146,14 @@ void main() {
     await onScreen(tester, const Size(390, 844), 1, const ClotheslyApp(), edges: const FakeViewPadding(top: 47, bottom: 34));
     await outfitClearOfHours(tester);
     expect(tester.getRect(find.text('Yellow Umbrella').first).bottom, lessThan(tester.getRect(find.byType(ClotheslyBottomNav)).top));
+
+    // The round buttons are drawn at 44, in line with the page, and take touches in 48.
+    final plus = find.bySemanticsLabel('Add a piece to your wardrobe'), play = find.bySemanticsLabel('Play the next hours');
+    expect(tester.getRect(find.descendant(of: plus, matching: find.byType(Panel))).right, 390 - Space.gutter);
+    expect(tester.getRect(find.descendant(of: play, matching: find.byType(DecoratedBox)).first).left, Space.gutter);
+    for (final button in [plus, play]) {
+      expect(tester.getSize(button).width, greaterThanOrEqualTo(48));
+    }
   }, () => MockClient(sampleInternet)), variant: reminderHere);
 
   testWidgets('opens without internet, says so, and every tab still works', (tester) => http.runWithClient(() async {

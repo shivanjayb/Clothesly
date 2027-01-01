@@ -70,13 +70,13 @@ class _HourTimelineState extends State<HourTimeline> {
           child: Container(
             width: 44,
             height: 44,
-            margin: const EdgeInsets.all(Space.xxs),
+            margin: const EdgeInsets.fromLTRB(0, Space.xxs, Space.xs, Space.xxs), // takes touches in 48, in line with the page
             decoration: const BoxDecoration(color: AppColors.ink, shape: BoxShape.circle),
             child: Icon(playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
                 size: 18, color: AppColors.onInk),
           ),
         ),
-        const SizedBox(width: Space.md),
+        const SizedBox(width: Space.sm),
         Expanded(
           child: Semantics(
             slider: true,

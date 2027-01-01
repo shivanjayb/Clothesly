@@ -252,7 +252,7 @@ class AuthHero extends StatelessWidget {
           child: Stack(
             children: [
               Positioned(left: 0, right: 0, top: top + 56, child: const HangingWordmark()),
-              if (leading != null) Positioned(left: Space.gutter, top: top + Space.md, child: leading!),
+              if (leading != null) Positioned(left: Space.gutter - 2, top: top + Space.md - 2, child: leading!),
             ],
           ),
         ),

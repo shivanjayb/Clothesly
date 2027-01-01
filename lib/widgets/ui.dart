@@ -272,6 +272,7 @@ class IconCircleButton extends StatelessWidget {
   final bool? selected;
   final bool filled; // black, for the one action of a card
   final double size;
+  final Alignment within; // where it sits in the 48: against the edge of a page, in line with it
 
   const IconCircleButton({
     super.key,
@@ -281,6 +282,7 @@ class IconCircleButton extends StatelessWidget {
     this.selected,
     this.filled = false,
     this.size = 44,
+    this.within = Alignment.center,
   });
 
   @override
@@ -304,16 +306,19 @@ class IconCircleButton extends StatelessWidget {
       selected: selected,
       semanticLabel: semanticLabel,
       focusRadius: round,
-      child: Padding(
-        padding: EdgeInsets.all(math.max(0, (48 - size) / 2)),
-        child: SizedBox.square(
-          dimension: size,
-          child: filled
-              ? DecoratedBox(
-                  decoration: const BoxDecoration(color: AppColors.ink, shape: BoxShape.circle),
-                  child: Center(child: mark),
-                )
-              : Panel(floating: true, borderRadius: round, child: Center(child: mark)),
+      child: SizedBox.square(
+        dimension: math.max(48, size),
+        child: Align(
+          alignment: within,
+          child: SizedBox.square(
+            dimension: size,
+            child: filled
+                ? DecoratedBox(
+                    decoration: const BoxDecoration(color: AppColors.ink, shape: BoxShape.circle),
+                    child: Center(child: mark),
+                  )
+                : Panel(floating: true, borderRadius: round, child: Center(child: mark)),
+          ),
         ),
       ),
     );
