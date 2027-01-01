@@ -319,6 +319,20 @@ void main() {
       expect(worn, allOf(contains('tennis dress'), contains('leggings'), isNot(contains('midi'))));
     });
 
+    test('a workout starts with training clothes, whatever color suits someone', () async {
+      for (final tone in Undertone.values) {
+        final palette = Palette.of(StyleProfile(undertone: tone, depth: SkinDepth.medium));
+        for (var d = 1; d <= 14; d++) {
+          for (final t in [10.0, 24.0]) {
+            for (final wardrobe in [menswear(100), womenswear(100)]) {
+              final r = await _own(wardrobe, _weather(t), occasion: Occasion.workout, palette: palette, now: DateTime(2027, 1, d));
+              expect(Catalog.styleOf(r.items.first), 'Sporty', reason: '${tone.name}, day $d at $t: ${_names(r)}');
+            }
+          }
+        }
+      }
+    });
+
     test('no shorts under a blazer when there are trousers', () async {
       final r = await _own([
         _piece('Light blue Oxford shirt', 'Top - Casual'), _piece('Black shorts', 'Pants - Casual'), _piece('Beige chinos', 'Pants - Casual'), //

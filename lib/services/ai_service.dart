@@ -475,6 +475,7 @@ class AIService {
     required Palette? palette, required AboutGuide guide, required AvoidRules rules,
   }) {
     var s = p.style == style ? 1.0 : (_farFrom(style, p) ? -0.6 : 0.4);
+    if (style == 'Sporty' && p.style == style) s += 0.6; // to train in, cloth made for it matters more than its color
     if (_isTop(p) || p.type == 'Dress' || p.type == 'Outerwear' || p.type == 'Traditional') {
       if (palette != null) {
         final name = styleColorIn(p.name);
